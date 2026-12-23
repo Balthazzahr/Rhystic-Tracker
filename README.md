@@ -44,8 +44,10 @@ Why it matters: Arena stopped writing full collections to `Player.log` in 2021, 
 - 📜 **Daily Quests & Reward Tracks** — active daily quests matched to the client, plus daily/weekly win progress.
 - 🕘 **Snapshot History & Rollback** — every sync saves the collection state it replaced and the validated snapshot it applied (with checksum checks), so you can restore a previous collection state at any time while matches, decks, and draw history remain untouched.
 - 🔒 **Safety First** — off by default, own profile data only, no opponent or hidden match state, no writes or injection. Direct read works on Steam/Proton, umu, and Lutris pressure-vessel setups; a tiny `rhystic-memread` fallback helper (or one-off admin sync) exists only for kernels that deny direct access.
+- 👋 **First-Run Welcome Wizard** — the first time you launch v1.10.0, a guided 3-step **Live Library Sync** welcome window explains the feature and its privacy guarantees, then lets you enable it with a single click (or skip for now and enable later in Settings). Brand-new users complete the normal Setup Wizard first, then see the Live Library Sync welcome.
+- 📍 **Sidebar Live Sync Status** — a compact status box above the theme selector shows **Live Sync On** (green, pulsing), **Live Sync Off** (gray), or the error reason in red (for example **Arena Not Running**). Hover for details and a one-click **Turn On / Turn Off Live Sync** toggle without opening Settings. Last-sync failures in Settings now state the reason clearly (e.g. *MTG Arena is not running — open the client to sync*).
 
-> **Coming next on the roadmap:** historical pack-opening capture, an in-app deck building environment, and more of the data the Arena client exposes — layered on top of the Live Library Sync foundation shipped in v1.10.0.
+> **Coming next on the roadmap:** Windows & macOS memory-reading support for Live Library Sync, historical pack-opening capture, an in-app deck building environment, and more of the data the Arena client exposes — layered on top of the Live Library Sync foundation shipped in v1.10.0.
 
 This release also includes Brawl opponent commander capture, dynamic per-printing Universes Beyond card titles, accurate Live Deck Tracker counts, and Linux overlay window fixes.
 
@@ -69,7 +71,7 @@ This release also includes Brawl opponent commander capture, dynamic per-printin
 - 📈 **Lifetime Card Combat Analytics**: Persistent per-card metrics — win rate when cast, total damage dealt (face vs permanent splits), combat vs spell classification, MVP decks, and turn cast frequency histograms.
 - 🎴 **Deck Library & 3-Column Inspector**: Automatic and manual True-decklist management, starter deck exclusions, responsive 3-column decklist expansion for widescreen displays, enlarged mana distribution pie chart, and centered `MANA VALUE` histogram pill overlay.
 - 🖼️ **Card Library & Real-Time Collection Sync**: Visual collection explorer synced with submitted decks and optional **Live Library Sync** for exact client ownership, calibrated 4×3 full-card grid, 4-diamond ownership indicators with live-client tooltip, and persistent alternate set printing selection with dynamic Universes Beyond titles.
-- 🔮 **Live Library Sync & Snapshot Rollback (Linux)**: Opt-in read-only memory reader for exact collection, economy, ranked ladder, daily quests, and daily/weekly wins, with checksum-validated snapshot history and one-click rollback. Also ships the `rhystic-memread` helper for setups requiring `CAP_SYS_PTRACE`.
+- 🔮 **Live Library Sync & Snapshot Rollback (Linux)**: Opt-in read-only memory reader for exact collection, economy, ranked ladder, daily quests, and daily/weekly wins, with checksum-validated snapshot history and one-click rollback. Also ships the `rhystic-memread` helper for setups requiring `CAP_SYS_PTRACE`, a first-run welcome wizard, and a sidebar status box with one-click on/off toggle. Windows & macOS support is on the roadmap.
 - 🎨 **Five Color-Identity Mana Themes**: Dynamic White, Blue, Black, Red, and Green themes that meticulously tint the entire application.
 
 ---

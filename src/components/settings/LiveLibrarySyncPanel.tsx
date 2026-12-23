@@ -69,7 +69,7 @@ type CollectionRestoreResult = {
 };
 
 const ERROR_LABELS: Record<string, string> = {
-  not_running: 'MTG Arena is not running.',
+  not_running: 'MTG Arena is not running — open the client to sync.',
   not_logged_in: 'Arena is running but has not loaded your profile data yet. Log in and open the home screen.',
   in_match:
     'Arena only exposes some profile data from the menus. Rhystic retries automatically and will sync once you are back in the menus.',
@@ -236,10 +236,15 @@ export const LiveLibrarySyncPanel: React.FC = () => {
 
   useEffect(() => {
     refresh();
+    const onChanged = () => {
+      refresh();
+    };
+    window.addEventListener('rhystic-live-sync-changed', onChanged);
     const unlisten = listen('live-library-synced', () => {
       refresh();
     });
     return () => {
+      window.removeEventListener('rhystic-live-sync-changed', onChanged);
       unlisten.then((f) => f());
     };
   }, [refresh]);
@@ -252,6 +257,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
       const next = !status.enabled;
       await invoke<boolean>('set_live_library_sync_enabled', { enabled: next });
       setStatus((prev) => (prev ? { ...prev, enabled: next } : prev));
+      window.dispatchEvent(new Event('rhystic-live-sync-changed'));
       await refresh();
     } catch (e) {
       setPanicMessage(String(e));
@@ -266,6 +272,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
     setRestoreMessage(null);
     try {
       await invoke<LiveSyncReport>(command);
+      window.dispatchEvent(new Event('rhystic-live-sync-changed'));
       await refresh();
     } catch (e) {
       setPanicMessage(String(e));
@@ -485,11 +492,26 @@ export const LiveLibrarySyncPanel: React.FC = () => {
                           : '#a3a3a3',
                 }}
               >
-                {SYNC_OUTCOME_LABELS[lastSync.outcome]}
+                {lastSync.outcome === 'failed' &&
+                (lastSync.detail ?? '').toLowerCase().includes('not running')
+                  ? 'Failed — Arena not running'
+                  : SYNC_OUTCOME_LABELS[lastSync.outcome]}
               </span>
             </div>
             {lastSync.detail && (
-              <p className="text-[11px] font-sans text-neutral-400">{lastSync.detail}</p>
+              <p
+                className="text-[11px] font-sans leading-relaxed"
+                style={{
+                  color:
+                    lastSync.outcome === 'failed'
+                      ? MTG_COLORS.red.text
+                      : lastSync.outcome === 'partial'
+                        ? MTG_COLORS.gold.text
+                        : '#a3a3a3',
+                }}
+              >
+                {lastSync.outcome === 'failed' ? `Reason: ${lastSync.detail}` : lastSync.detail}
+              </p>
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-1">
               {SECTION_LABELS.map(({ key, label }) => {

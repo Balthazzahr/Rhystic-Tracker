@@ -29,6 +29,8 @@ import { LiveHUDView } from './components/LiveHUDView';
 import { CardInspectorModal } from './components/CardInspectorModal';
 import { FirstTimeSetupWizard } from './components/FirstTimeSetupWizard';
 import { AvatarOnboardingModal } from './components/AvatarOnboardingModal';
+import { LiveLibrarySyncWelcomeModal } from './components/LiveLibrarySyncWelcomeModal';
+import { LiveSyncStatusIndicator } from './components/LiveSyncStatusIndicator';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { NewSetReminderModal, DetectedSet } from './components/NewSetReminderModal';
 import { NewAvatarReminderModal } from './components/NewAvatarReminderModal';
@@ -286,6 +288,25 @@ export default function App() {
     };
   }, []);
 
+  // One-time Live Library Sync Welcome Wizard (v1.10.0)
+  const [showLiveSyncWelcome, setShowLiveSyncWelcome] = useState(false);
+  useEffect(() => {
+    const seen = localStorage.getItem('rhystic_live_sync_welcome_v1_10_seen');
+    if (!seen) {
+      setShowLiveSyncWelcome(true);
+    }
+  }, []);
+
+  const handleDismissLiveSyncWelcome = () => {
+    localStorage.setItem('rhystic_live_sync_welcome_v1_10_seen', 'true');
+    setShowLiveSyncWelcome(false);
+  };
+
+  const handleOpenSettingsFromLiveSyncWelcome = () => {
+    handleDismissLiveSyncWelcome();
+    setActiveTab('settings');
+  };
+
   // One-time What's New Splash Modal for v1.8.0 (Live Deck Tracker Pop-Up)
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   useEffect(() => {
@@ -348,6 +369,7 @@ export default function App() {
 
   // First-time Setup Wizard State
   const [showSetupWizard, setShowSetupWizard] = useState(false);
+  const [setupStatusChecked, setSetupStatusChecked] = useState(false);
   useEffect(() => {
     invoke<{ setup_completed: boolean; card_count: number }>('get_setup_status')
       .then(status => {
@@ -355,7 +377,8 @@ export default function App() {
           setShowSetupWizard(true);
         }
       })
-      .catch(err => console.error('Failed to check setup status:', err));
+      .catch(err => console.error('Failed to check setup status:', err))
+      .finally(() => setSetupStatusChecked(true));
 
     const handleOpenWizard = () => setShowSetupWizard(true);
     window.addEventListener('open-setup-wizard', handleOpenWizard);
@@ -1353,6 +1376,14 @@ export default function App() {
           </nav>
         </div>
 
+        {/* Live Library Sync status: above the mana theme selector */}
+        <div className={`shrink-0 ${isSidebarCollapsed ? 'mb-2' : 'mb-2.5'}`}>
+          <LiveSyncStatusIndicator
+            isCollapsed={isSidebarCollapsed}
+            onOpenSettings={() => setActiveTab('settings')}
+          />
+        </div>
+
         {/* Sidebar Footer: mana theme selector + collapse chevron. When the
             sidebar is open the chevron sits on the left of the pips in one row;
             when collapsed the pips stack vertically with the chevron below. */}
@@ -1701,13 +1732,23 @@ export default function App() {
         />
       )}
 
+      {/* ONE-TIME LIVE LIBRARY SYNC WELCOME WIZARD (v1.10.0) */}
+      {setupStatusChecked && showLiveSyncWelcome && !showSplash && !showSetupWizard && (
+        <LiveLibrarySyncWelcomeModal
+          isOpen={showLiveSyncWelcome}
+          palette={palette}
+          onDismiss={handleDismissLiveSyncWelcome}
+          onOpenSettings={handleOpenSettingsFromLiveSyncWelcome}
+        />
+      )}
+
       {/* ONE-TIME AVATAR ONBOARDING MODAL */}
-      {showAvatarOnboarding && !showSplash && !showSetupWizard && (
+      {setupStatusChecked && showAvatarOnboarding && !showSplash && !showSetupWizard && !showLiveSyncWelcome && (
         <AvatarOnboardingModal onClose={() => setShowAvatarOnboarding(false)} />
       )}
 
       {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v1.8.0 LIVE DECK TRACKER) */}
-      {showWhatsNew && !showSplash && !showSetupWizard && !showAvatarOnboarding && (
+      {setupStatusChecked && showWhatsNew && !showSplash && !showSetupWizard && !showAvatarOnboarding && !showLiveSyncWelcome && (
         <WhatsNewModal
           isOpen={showWhatsNew}
           onClose={handleDismissWhatsNew}
@@ -1717,7 +1758,7 @@ export default function App() {
       )}
 
       {/* NEW SETS DETECTED REMINDER MODAL */}
-      {showNewSetReminder && !showSplash && !showSetupWizard && (
+      {setupStatusChecked && showNewSetReminder && !showSplash && !showSetupWizard && !showLiveSyncWelcome && (
         <NewSetReminderModal
           isOpen={showNewSetReminder}
           onClose={() => setShowNewSetReminder(false)}
@@ -1731,7 +1772,7 @@ export default function App() {
       )}
 
       {/* NEW AVATARS DETECTED REMINDER MODAL */}
-      {showAvatarReminder && !showSplash && !showSetupWizard && !showAvatarOnboarding && (
+      {setupStatusChecked && showAvatarReminder && !showSplash && !showSetupWizard && !showAvatarOnboarding && !showLiveSyncWelcome && (
         <NewAvatarReminderModal
           isOpen={showAvatarReminder}
           onClose={() => setShowAvatarReminder(false)}

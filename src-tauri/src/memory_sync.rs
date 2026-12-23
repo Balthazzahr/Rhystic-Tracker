@@ -370,7 +370,10 @@ pub async fn status() -> LiveSyncStatus {
 
 fn classify_section_error(err: &SectionError) -> SectionOutcome {
     match err.error.as_str() {
-        "not_running" => SectionOutcome::skipped("not_running", "MTG Arena is not running"),
+        "not_running" => SectionOutcome::skipped(
+            "not_running",
+            "MTG Arena is not running — open the client to sync.",
+        ),
         "in_match" => SectionOutcome::skipped(
             "in_match",
             "Arena keeps this profile data in the menus; it syncs again once you return to the menus",
@@ -873,7 +876,10 @@ async fn apply_inventory(db: &DatabaseManager, data: &InventorySection) -> Resul
 fn failed_report(transport: &str, error: &str, detail: &str) -> LiveSyncReport {
     let started = Instant::now();
     let section = if error == "not_running" {
-        SectionOutcome::skipped("not_running", "MTG Arena is not running")
+        SectionOutcome::skipped(
+            "not_running",
+            "MTG Arena is not running — open the client to sync.",
+        )
     } else {
         SectionOutcome::failed(error, detail)
     };

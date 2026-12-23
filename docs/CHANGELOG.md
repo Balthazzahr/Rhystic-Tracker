@@ -14,6 +14,9 @@ All notable changes to Rhystic Tracker are documented here.
 - **Flexible Access**: Direct `/proc/<pid>/mem` read on Steam/Proton, umu, and Lutris pressure-vessel setups; tiny `rhystic-memread` helper + one-off polkit **Sync as Admin** fallback when the kernel denies direct access.
 - **Log-Write Guard**: Once exact memory ownership is applied, draws, decklists, and booster log events can no longer overwrite inventory-managed ownership.
 - **Settings Panel**: Full status/access display, per-section sync report, toggle, Sync Now, Sync as Admin, snapshot history & restore, and optional helper setup guide in **Settings → MTGA Connection**.
+- **First-Run Welcome Wizard**: A guided 3-step welcome modal appears once on first launch of v1.10.0, explaining what Live Library Sync reads, its read-only/no-injection safety guarantees, and offering a simple one-click **Enable Live Library Sync** opt-in (or **Not now**). Brand-new users complete the normal Setup Wizard first, then see the Live Library Sync welcome.
+- **Sidebar Live Sync Status**: Compact status box above the theme selector — green pulsing **Live Sync On**, gray **Live Sync Off**, or red error reason (e.g. **Arena Not Running**) — with a hover popover for details, last sync outcome, and a one-click **Turn On / Turn Off Live Sync** toggle.
+- **Clear Failure Reasons & Platform-Accurate Status**: Failed sync reports now show why (e.g. **Failed — Arena not running** with *Reason: MTG Arena is not running — open the client to sync*), and the sidebar no longer mislabels Linux distros as unsupported.
 - **Automatic Refresh Wiring**: Dashboard economy, rank, quests, reward tracks, and mastery widgets plus Card Library refresh immediately on sync/restore events.
 
 ### 🃏 Card Ownership UI & Universes Beyond Titles
@@ -35,6 +38,7 @@ All notable changes to Rhystic Tracker are documented here.
 - **Alexandra Østermark ([@cramt](https://github.com/cramt))**: originated the Linux memory-reader approach and contributed the first `rhystic-memread` prototype, Mono runtime traversal, and collection-sync foundations in PR #22 — the foundation for Live Library Sync.
 
 ### 🗺️ Coming Soon
+- Windows & macOS memory-reading support for Live Library Sync (currently Linux-only).
 - Historical pack-opening capture from the client.
 - In-app deck building environment.
 - Additional memory-backed data and roadmap enhancements.

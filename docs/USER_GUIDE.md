@@ -511,11 +511,13 @@ When inspecting any card, selecting an alternate set printing from the **Card St
 - **Snapshots & Rollback**: every sync stores the collection state before applying, the validated snapshot applied, and checksums; the panel lists recent snapshots with one-click restore.
 
 #### How to Enable & Use
-1. Open **Settings → MTGA Connection** and locate **Live Library Sync (Read-Only Memory Reader)**.
-2. Turn **Enable Live Library Sync** on. While enabled, Rhystic syncs automatically about every 30 seconds whenever Arena is running and logged in.
-3. Use **Sync Now** for an immediate sync, or **Refresh** to re-check status and access mode.
-4. The status panel shows the active transport, last sync time, per-section results, and snapshot history.
-5. If direct read is denied by your kernel, expand **Optional helper setup** for the small `rhystic-memread` helper instructions (or use **Sync as Admin** for a one-time polkit prompt). Direct reading normally works automatically on Steam/Proton, umu, and Lutris pressure-vessel setups.
+1. **First-Launch Welcome Wizard:** The first time you open Rhystic Tracker v1.10.0, a guided 3-step **Live Library Sync Welcome Wizard** explains what it reads and how it keeps your data safe, then offers a one-click **Enable Live Library Sync** button. Brand-new users complete the normal Setup Wizard first and then see the Live Library Sync welcome. You can choose **Not now**; it won't interrupt you again, and you can enable it later in Settings.
+2. **Sidebar Status & One-Click Toggle:** Just above the mana theme selector at the bottom of the sidebar, a status box shows **Live Sync On** (green, pulsing) when connected, **Live Sync Off** (gray) when disabled, or a red error reason such as **Arena Not Running**. Hover it to see details and last sync status, or click **Turn On / Turn Off Live Sync** (or click the box itself) to toggle without visiting Settings.
+3. Open **Settings → MTGA Connection** and locate **Live Library Sync (Read-Only Memory Reader)** at any time.
+4. Turn **Enable Live Library Sync** on. While enabled, Rhystic syncs automatically about every 30 seconds whenever Arena is running and logged in.
+5. Use **Sync Now** for an immediate sync, or **Refresh** to re-check status and access mode.
+6. The status panel shows the active transport, last sync time, per-section results, and snapshot history. If the last attempt failed, the outcome line and red reason explain why (for example **Failed — Arena not running** with *MTG Arena is not running — open the client to sync*).
+7. If direct read is denied by your kernel, expand **Optional helper setup** for the small `rhystic-memread` helper instructions (or use **Sync as Admin** for a one-time polkit prompt). Direct reading normally works automatically on Steam/Proton, umu, and Lutris pressure-vessel setups.
 
 #### Safety & Privacy
 - **Opt-in and off by default**; nothing reads Arena memory while disabled. Log-derived collection and telemetry continue working as the fallback.
@@ -533,7 +535,7 @@ In the Live Library Sync panel, **Collection Snapshot History & Rollback** lists
 Click **Restore → Confirm Restore** to roll collection ownership back. Restoring rewrites only collection ownership/provenance and preserves matches, decks, and draw history. In memory ownership mode the Card Inspector diamonds are display-only; if you restore a log-derived snapshot, manual ownership editing is available again.
 
 #### Platform Notes & What's Next
-Live Library Sync memory reading is currently **Linux-only**; macOS and Windows continue using log-derived collection and telemetry. The helper `rhystic-memread` is bundled with Linux release packages and requires `CAP_SYS_PTRACE` only when the kernel denies direct access. Look for roadmap additions such as historical pack-opening capture and an in-app deck building environment in upcoming releases.
+Live Library Sync memory reading is currently **Linux-only**; macOS and Windows continue using log-derived collection and telemetry. **Windows and macOS memory-reading support is on the roadmap** alongside historical pack-opening capture and an in-app deck building environment. The helper `rhystic-memread` is bundled with Linux release packages and requires `CAP_SYS_PTRACE` only when the kernel denies direct access.
 
 ---
 

@@ -482,7 +482,10 @@ mod linux_impl {
         let mtga = match proc_mem::find_mtga() {
             Some(m) => m,
             None => {
-                return Snapshot::fatal(None, &SectionError::new("not_running", "MTG Arena is not running"));
+                return Snapshot::fatal(
+                    None,
+                    &SectionError::new("not_running", "MTG Arena is not running — open the client to sync."),
+                );
             }
         };
         let process = match Process::open(mtga.pid) {
