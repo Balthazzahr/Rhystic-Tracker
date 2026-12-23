@@ -209,6 +209,7 @@ pub struct MatchAssembler {
     pub card_cmc_map: HashMap<u32, u32>, // grp_id -> cmc
     pub feed_seq: u64,
     pub current_turn: u32,
+    pub completed_games_turns: u32,
     pub turn_1_active_seat: Option<u32>,
     pub match_start_time: Option<chrono::DateTime<Utc>>,
     pub impactful_cards: HashMap<u32, CardDamageStats>, // grp_id -> CardDamageStats
@@ -219,6 +220,22 @@ pub struct MatchAssembler {
     pub processed_msg_ids: HashSet<u64>,
     pub last_completed: Option<(MatchRecord, chrono::DateTime<Utc>)>,
     pub is_live: bool,
+    /// Live Deck Tracker state: initial starting deck card counts (grp_id -> initial_count)
+    pub deck_tracker_initial_cards: HashMap<u32, u32>,
+    /// Live Deck Tracker state: instances currently confirmed outside the library (grp_id -> count outside library)
+    pub deck_tracker_outside_library: HashMap<u32, u32>,
+    /// Live Deck Tracker state: cards currently in hand (grp_id -> count in hand)
+    pub deck_tracker_hand_cards: HashMap<u32, u32>,
+    /// Live Deck Tracker state: cards currently on the battlefield (grp_id -> count on board)
+    pub deck_tracker_battlefield_cards: HashMap<u32, u32>,
+    /// Live Deck Tracker state: cards currently in the graveyard (grp_id -> count in grave)
+    pub deck_tracker_graveyard_cards: HashMap<u32, u32>,
+    /// Live Deck Tracker state: cards currently in exile (grp_id -> count in exile)
+    pub deck_tracker_exile_cards: HashMap<u32, u32>,
+    /// Live Deck Tracker state: explicit library instance IDs reported in ZoneType_Library (zone 32/36)
+    pub deck_tracker_library_instances: Option<Vec<u32>>,
+    /// Staged starting deck captured from GREMessageType_ConnectResp prior to MatchCreated
+    pub pending_connect_deck: Option<(Vec<u32>, Vec<u32>, Vec<u32>)>,
 }
 
 impl MatchAssembler {
@@ -274,6 +291,7 @@ impl MatchAssembler {
             card_cmc_map: HashMap::new(),
             feed_seq: 0,
             current_turn: 0,
+            completed_games_turns: 0,
             turn_1_active_seat: None,
             match_start_time: None,
             impactful_cards: HashMap::new(),
@@ -282,7 +300,69 @@ impl MatchAssembler {
             processed_msg_ids: HashSet::new(),
             last_completed: None,
             is_live: false,
+            deck_tracker_initial_cards: HashMap::new(),
+            deck_tracker_outside_library: HashMap::new(),
+            deck_tracker_hand_cards: HashMap::new(),
+            deck_tracker_battlefield_cards: HashMap::new(),
+            deck_tracker_graveyard_cards: HashMap::new(),
+            deck_tracker_exile_cards: HashMap::new(),
+            deck_tracker_library_instances: None,
+            pending_connect_deck: None,
         }
+    }
+
+    fn default_life_for_format(format_name: &str) -> i32 {
+        let lower_fmt = format_name.to_lowercase();
+        let is_commander = lower_fmt.contains("commander") && !lower_fmt.contains("brawl");
+        let is_brawl = lower_fmt.contains("brawl") || is_commander;
+        if is_commander {
+            40
+        } else if is_brawl {
+            25
+        } else {
+            20
+        }
+    }
+
+    /// Resets per-game state (life totals, zone/instance maps, turn counters, opening hand buffer,
+    /// and processed GRE msg_ids) while preserving match-wide accumulators (`player_cards_seen`,
+    /// `opp_cards_seen`, `turn_events`, `impactful_cards`, `match_start_time`, etc.).
+    pub fn reset_per_game_state(&mut self, default_life: i32) {
+        self.evaluate_ironclad();
+        self.current_player_life = default_life;
+        self.current_opp_life = default_life;
+        self.opp_life_before_combat = default_life;
+        self.current_turn_hero_hits.clear();
+        self.last_hero_damage_hit = None;
+        self.player_opening_hand.clear();
+        self.opening_hand_finalized = false;
+        self.instance_map.clear();
+        self.instance_zone_map.clear();
+        self.instance_owner_map.clear();
+        self.instance_controller_map.clear();
+        self.instance_flicker_pending.clear();
+        self.instance_reanimator_map.clear();
+        self.ability_parent_map.clear();
+        self.creature_instance_ids.clear();
+        self.token_instance_names.clear();
+        self.token_instance_ids.clear();
+        self.counted_token_instances.clear();
+        self.recorded_actions.clear();
+        self.seen_damage_annotation_ids.clear();
+        self.active_life_sources.clear();
+        self.turn_damage_taken_by_instance.clear();
+        self.turn_damage_to_seat.clear();
+        self.turn_mana_by_instance.clear();
+        self.token_spawner_map.clear();
+        self.instance_wipe_counts.clear();
+        self.processed_msg_ids.clear();
+        self.current_turn = 0;
+        self.deck_tracker_outside_library.clear();
+        self.deck_tracker_hand_cards.clear();
+        self.deck_tracker_battlefield_cards.clear();
+        self.deck_tracker_graveyard_cards.clear();
+        self.deck_tracker_exile_cards.clear();
+        self.deck_tracker_library_instances = None;
     }
 
     pub fn set_player_user_id(&mut self, user_id: String) {
@@ -316,6 +396,20 @@ impl MatchAssembler {
     }
 
     pub fn start_match(&mut self, match_id: String, format_name: String, assigned_deck_event: bool) {
+        // If `start_match` is called again with the SAME `match_id` (e.g., duplicate
+        // `matchGameRoomStateChangedEvent` or Bo3 inter-game state transition),
+        // preserve match-wide accumulators (`match_start_time`, `player_cards_seen`,
+        // `opp_cards_seen`, `turn_events`, `impactful_cards`, and `deck_tracker`).
+        if self.active_match.as_ref().map(|m| m.match_id == match_id).unwrap_or(false) {
+            if let Some(m) = &mut self.active_match {
+                if (m.format_name.is_empty() || m.format_name == "Unknown") && !format_name.is_empty() && format_name != "Unknown" {
+                    m.format_name = format_name.clone();
+                }
+            }
+            return;
+        }
+
+        self.completed_games_turns = 0;
         let now = Utc::now();
         let is_brawl = format_name.to_lowercase().contains("brawl") || format_name.to_lowercase().contains("commander");
         if !is_brawl {
@@ -323,7 +417,7 @@ impl MatchAssembler {
         }
         self.last_assigned_deck_event = assigned_deck_event;
 
-        let default_life = if is_brawl { 25 } else { 20 };
+        let default_life = Self::default_life_for_format(&format_name);
 
         self.current_player_life = default_life;
         self.min_player_life = default_life;
@@ -362,12 +456,21 @@ impl MatchAssembler {
         self.token_spawner_map.clear();
         self.turn_mana_by_instance.clear();
         self.turn_damage_to_seat.clear();
+        self.turn_damage_taken_by_instance.clear();
+        self.last_hero_damage_hit = None;
         self.current_turn = 0;
         self.feed_seq = 0;
         self.player_seat_id = 1;
         self.collection_draws.clear();
         self.turn_1_active_seat = None;
         self.match_start_time = Some(now);
+        self.deck_tracker_initial_cards.clear();
+        self.deck_tracker_outside_library.clear();
+        self.deck_tracker_hand_cards.clear();
+        self.deck_tracker_battlefield_cards.clear();
+        self.deck_tracker_graveyard_cards.clear();
+        self.deck_tracker_exile_cards.clear();
+        self.deck_tracker_library_instances = None;
 
         // Resolve deck name from cached deck or catalog lookup by cached_deck_id.
         //
@@ -417,7 +520,7 @@ impl MatchAssembler {
             timestamp: now,
             date_str: now.format("%Y-%m-%d %H:%M:%S").to_string(),
             format_name,
-            player_deck_name: deck_name,
+            player_deck_name: deck_name.clone(),
             player_commander_id: commander_id,
             player_commander_name: None,
             opponent_name: None,
@@ -439,6 +542,37 @@ impl MatchAssembler {
             min_player_life: None,
             hero_seat_id: self.player_seat_id,
         });
+
+        // If a ConnectDeck event arrived prior to start_match, apply it immediately now
+        if let Some((deck_cards, commander_cards, system_seat_ids)) = self.pending_connect_deck.take() {
+            self.set_connect_deck(&deck_cards, &commander_cards, &system_seat_ids);
+        } else if self.deck_tracker_initial_cards.is_empty() {
+            // Check known_decks by cached_deck_id
+            let known_cards = self.cached_deck_id.as_ref()
+                .and_then(|did| self.known_decks.get(did))
+                .map(|(_, _, main)| main.clone())
+                .filter(|main| !main.is_empty())
+                // Or fallback to match by deck_name
+                .or_else(|| {
+                    if !deck_name.is_empty() && deck_name != "Selected Deck" {
+                        self.known_decks.values()
+                            .find(|(name, _, _)| name.eq_ignore_ascii_case(&deck_name))
+                            .map(|(_, _, main)| main.clone())
+                            .filter(|main| !main.is_empty())
+                    } else {
+                        None
+                    }
+                });
+
+            if let Some(main) = known_cards {
+                for gid in &main {
+                    if *gid > 0 {
+                        *self.deck_tracker_initial_cards.entry(*gid).or_insert(0) += 1;
+                        *self.player_cards_seen.entry(*gid).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
     }
 
     pub fn update_reserved_players(&mut self, players: &serde_json::Value) {
@@ -584,6 +718,93 @@ impl MatchAssembler {
         }
     }
 
+    /// Updates zone states from GameStateMessage.zones.
+    pub fn update_zones(&mut self, zones: &[crate::parser::ZoneStateInfo]) {
+        for z in zones {
+            let is_hero_zone = z.owner_seat_id.map(|s| s == self.player_seat_id).unwrap_or(false);
+            if z.zone_type == "ZoneType_Library" && is_hero_zone {
+                self.deck_tracker_library_instances = Some(z.object_instance_ids.clone());
+            }
+            for inst in &z.object_instance_ids {
+                self.instance_zone_map.insert(*inst, z.zone_id);
+                if let Some(seat) = z.owner_seat_id {
+                    self.instance_owner_map.insert(*inst, seat);
+                }
+            }
+        }
+    }
+
+    /// Recalculates cards currently outside the hero library, broken down by zone.
+    pub fn recalculate_deck_tracker(&mut self) {
+        if self.deck_tracker_initial_cards.is_empty() {
+            return;
+        }
+        let mut outside_counts: HashMap<u32, u32> = HashMap::new();
+        let mut hand_counts: HashMap<u32, u32> = HashMap::new();
+        let mut battlefield_counts: HashMap<u32, u32> = HashMap::new();
+        let mut graveyard_counts: HashMap<u32, u32> = HashMap::new();
+        let mut exile_counts: HashMap<u32, u32> = HashMap::new();
+
+        // Zone mapping:
+        // Hand: 31, 35
+        // Battlefield: 28
+        // Graveyard: 33, 37
+        // Exile: 29
+        // Stack: 27, Command: 26, Sideboard: 34, 38
+        let outside_zones = [26, 27, 28, 29, 31, 33, 34, 35, 37, 38];
+
+        for (inst, zone) in &self.instance_zone_map {
+            let owner = self.instance_owner_map.get(inst).copied().unwrap_or(0);
+            if owner == self.player_seat_id || (owner == 0 && self.instance_owner_map.is_empty()) {
+                if outside_zones.contains(zone) {
+                    if let Some(gid) = self.instance_map.get(inst).copied() {
+                        if !self.token_grp_ids.contains(&gid) && self.deck_tracker_initial_cards.contains_key(&gid) {
+                            *outside_counts.entry(gid).or_insert(0) += 1;
+                            if *zone == 31 || *zone == 35 {
+                                *hand_counts.entry(gid).or_insert(0) += 1;
+                            } else if *zone == 28 {
+                                *battlefield_counts.entry(gid).or_insert(0) += 1;
+                            } else if *zone == 33 || *zone == 37 {
+                                *graveyard_counts.entry(gid).or_insert(0) += 1;
+                            } else if *zone == 29 {
+                                *exile_counts.entry(gid).or_insert(0) += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Also count any cards currently buffered in opening hand before turn 1 finalization
+        if !self.opening_hand_finalized {
+            for (_, gid) in &self.player_opening_hand {
+                if self.deck_tracker_initial_cards.contains_key(gid) {
+                    let entry = outside_counts.entry(*gid).or_insert(0);
+                    let initial = self.deck_tracker_initial_cards.get(gid).copied().unwrap_or(0);
+                    if *entry < initial {
+                        *entry += 1;
+                        *hand_counts.entry(*gid).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+
+        // Cap outside counts at initial counts for safety
+        for (gid, out_cnt) in outside_counts.iter_mut() {
+            if let Some(initial) = self.deck_tracker_initial_cards.get(gid) {
+                if *out_cnt > *initial {
+                    *out_cnt = *initial;
+                }
+            }
+        }
+
+        self.deck_tracker_outside_library = outside_counts;
+        self.deck_tracker_hand_cards = hand_counts;
+        self.deck_tracker_battlefield_cards = battlefield_counts;
+        self.deck_tracker_graveyard_cards = graveyard_counts;
+        self.deck_tracker_exile_cards = exile_counts;
+    }
+
     pub fn set_deck(&mut self, mut deck_name: String, deck_id: Option<String>, mut commander_id: Option<u32>, mut main_deck: Vec<u32>) {
         if deck_name.is_empty() {
             if let Some(did) = &deck_id {
@@ -619,8 +840,44 @@ impl MatchAssembler {
             }
             m.player_commander_id = commander_id;
         }
+        if self.deck_tracker_initial_cards.is_empty() && !main_deck.is_empty() {
+            for gid in &main_deck {
+                *self.deck_tracker_initial_cards.entry(*gid).or_insert(0) += 1;
+            }
+        }
         for grp_id in main_deck {
             *self.player_cards_seen.entry(grp_id).or_insert(0) += 1;
+        }
+    }
+
+    /// Sets the authoritative starting deck from GREMessageType_ConnectResp.
+    pub fn set_connect_deck(&mut self, deck_cards: &[u32], commander_cards: &[u32], system_seat_ids: &[u32]) {
+        // If match has not officially started yet, stage it in pending_connect_deck as well
+        if self.active_match.is_none() {
+            self.pending_connect_deck = Some((deck_cards.to_vec(), commander_cards.to_vec(), system_seat_ids.to_vec()));
+        }
+
+        if let Some(seat) = system_seat_ids.first() {
+            if *seat > 0 {
+                self.player_seat_id = *seat;
+            }
+        }
+        self.deck_tracker_initial_cards.clear();
+        for gid in deck_cards {
+            if *gid > 0 {
+                *self.deck_tracker_initial_cards.entry(*gid).or_insert(0) += 1;
+                *self.player_cards_seen.entry(*gid).or_insert(0) += 1;
+            }
+        }
+        if let Some(cmd) = commander_cards.first() {
+            if *cmd > 0 {
+                self.cached_commander_id = Some(*cmd);
+                if let Some(m) = &mut self.active_match {
+                    if m.player_commander_id.is_none() {
+                        m.player_commander_id = Some(*cmd);
+                    }
+                }
+            }
         }
     }
 
@@ -732,10 +989,12 @@ impl MatchAssembler {
                 if is_card && zone_id == 26 {
                     let seat = owner_seat.unwrap_or(0);
                     if let Some(m) = &mut self.active_match {
-                        if seat == self.player_seat_id && m.player_commander_id.is_none() {
+                        if (seat == self.player_seat_id || (seat == 0 && m.player_commander_id.is_none())) && m.player_commander_id.is_none() {
                             m.player_commander_id = Some(gid);
-                        } else if seat > 0 && seat != self.player_seat_id && m.opponent_commander_id.is_none() {
-                            m.opponent_commander_id = Some(gid);
+                        } else if (seat > 0 && seat != self.player_seat_id) || (seat == 0 && m.player_commander_id.is_some() && m.opponent_commander_id.is_none()) {
+                            if m.opponent_commander_id.is_none() {
+                                m.opponent_commander_id = Some(gid);
+                            }
                         }
                     }
                 }
@@ -2057,6 +2316,20 @@ impl MatchAssembler {
     }
 
     pub fn update_game_state(&mut self, msg_id: Option<u64>, turn: u32, life_by_seat: &[(u32, i32)], active_seat: u32) {
+        if turn > 0 && turn < self.current_turn {
+            // Best-of-3 game transition detected (new game starts at turn 1).
+            // Accumulate completed game's turns into total match turns.
+            self.completed_games_turns += self.current_turn;
+            let default_life = self.active_match.as_ref()
+                .map(|m| Self::default_life_for_format(&m.format_name))
+                .unwrap_or(20);
+            self.reset_per_game_state(default_life);
+            println!(
+                "[ASSEMBLER] Bo3 game transition detected. Preserved match-wide stats; accumulated {} turns.",
+                self.completed_games_turns
+            );
+        }
+
         if let Some(mid) = msg_id {
             if self.processed_msg_ids.contains(&mid) {
                 return;
@@ -2131,13 +2404,43 @@ impl MatchAssembler {
         }
     }
 
+    pub fn complete_match_for_id(
+        &mut self,
+        match_id: &str,
+        winning_team_id: u32,
+        reason: &str,
+    ) -> Option<(MatchRecord, Vec<MatchCardRecord>, Vec<MatchTurnEventRecord>, Vec<MatchImpactfulRecord>)> {
+        let is_known_id = |id: &str| {
+            let t = id.trim();
+            !t.is_empty() && t != "UNKNOWN_MATCH_ID" && t != "unknown"
+        };
+
+        if let Some(active) = self.active_match.as_mut() {
+            let incoming = match_id.trim();
+            if is_known_id(incoming) && is_known_id(&active.match_id) && active.match_id != incoming {
+                eprintln!(
+                    "[ASSEMBLER] Ignoring out-of-order MatchCompleted for '{}' (active match is '{}')",
+                    incoming, active.match_id
+                );
+                return None;
+            }
+            if !is_known_id(&active.match_id) && is_known_id(incoming) {
+                active.match_id = incoming.to_string();
+            }
+        } else {
+            return None;
+        }
+
+        self.complete_match(winning_team_id, reason)
+    }
+
     pub fn complete_match(&mut self, winning_team_id: u32, reason: &str) -> Option<(MatchRecord, Vec<MatchCardRecord>, Vec<MatchTurnEventRecord>, Vec<MatchImpactfulRecord>)> {
         self.finalize_opening_hand();
 
         if let Some(mut m) = self.active_match.take() {
             let is_win = winning_team_id == self.player_seat_id;
             m.result = if is_win { "win".to_string() } else { "loss".to_string() };
-            m.turns = self.current_turn;
+            m.turns = self.completed_games_turns + self.current_turn;
             m.player_life_end = Some(self.current_player_life);
             m.min_player_life = Some(self.min_player_life);
             m.opponent_life_end = Some(self.current_opp_life);
@@ -2192,12 +2495,30 @@ impl MatchAssembler {
                     count: *count,
                 });
             }
+            if let Some(hero_cmd) = m.player_commander_id {
+                if !self.player_cards_seen.contains_key(&hero_cmd) {
+                    card_records.push(MatchCardRecord {
+                        grp_id: hero_cmd,
+                        is_opponent: false,
+                        count: 1,
+                    });
+                }
+            }
             for (grp_id, count) in &self.opp_cards_seen {
                 card_records.push(MatchCardRecord {
                     grp_id: *grp_id,
                     is_opponent: true,
                     count: *count,
                 });
+            }
+            if let Some(opp_cmd) = m.opponent_commander_id {
+                if !self.opp_cards_seen.contains_key(&opp_cmd) {
+                    card_records.push(MatchCardRecord {
+                        grp_id: opp_cmd,
+                        is_opponent: true,
+                        count: 1,
+                    });
+                }
             }
 
             // Evaluate Closer achievements with individual damage magnitude tiering
@@ -2210,7 +2531,7 @@ impl MatchAssembler {
                         }
                     }
 
-                    for (grp, amt, life_before) in &lethal_hits {
+                    for (grp, _amt, life_before) in &lethal_hits {
                         if self.token_grp_ids.contains(grp) {
                             continue;
                         }
@@ -4012,5 +4333,87 @@ use super::*;
         // Crucially: A board wipe must NOT award Royal Assassin even though single-target annotations were emitted!
         assert_eq!(entry.creatures_eliminated, 0, "Board wipe with >3 creatures must not award creatures_eliminated");
         assert!(!entry.titles.iter().any(|t| t.starts_with("Royal Assassin")), "Board wipe must not receive Royal Assassin");
+    }
+
+    #[test]
+    fn test_duplicate_start_match_preserves_state_and_new_match_resets_all_maps() {
+        let mut assembler = MatchAssembler::new();
+        assembler.start_match("match-uuid-1".to_string(), "Unknown".to_string(), false);
+        assembler.set_connect_deck(&[101, 101, 102, 103], &[], &[1]);
+
+        // Advance to Turn 2, play a card, deal damage, and populate internal tracking maps
+        assembler.update_game_state(Some(10), 2, &[(1, 20), (2, 17)], 1);
+        assembler.process_game_object(500, Some(101), Some(1), 28, true, false, None);
+        assembler.process_damage_event(1, 500, 2, 3, 1);
+        assembler.turn_damage_taken_by_instance.insert(500, 4);
+
+        let initial_start_time = assembler.match_start_time;
+        assert_eq!(assembler.player_cards_seen.get(&101), Some(&3));
+        assert!(!assembler.turn_events.is_empty());
+        assert!(!assembler.impactful_cards.is_empty());
+        assert!(assembler.last_hero_damage_hit.is_some());
+        assert_eq!(assembler.deck_tracker_initial_cards.get(&101), Some(&2));
+
+        // 1. Duplicate `start_match` with the SAME `match_id` (and resolved format name)
+        assembler.start_match("match-uuid-1".to_string(), "Traditional_Standard".to_string(), false);
+
+        assert_eq!(
+            assembler.active_match.as_ref().map(|m| m.format_name.as_str()),
+            Some("Traditional_Standard"),
+            "Duplicate start_match should upgrade 'Unknown' format_name"
+        );
+        assert_eq!(assembler.match_start_time, initial_start_time, "match_start_time must be preserved");
+        assert_eq!(assembler.player_cards_seen.get(&101), Some(&3), "player_cards_seen must be preserved");
+        assert!(!assembler.turn_events.is_empty(), "turn_events must be preserved");
+        assert!(!assembler.impactful_cards.is_empty(), "impactful_cards must be preserved");
+        assert_eq!(
+            assembler.deck_tracker_initial_cards.get(&101),
+            Some(&2),
+            "deck_tracker initial cards must be preserved"
+        );
+
+        // 2. Simulate Best-of-3 Game 2 transition (Turn 1 after Game 1 was at Turn 2, with msg_id 10 reused by GRE)
+        assembler.update_game_state(Some(10), 1, &[(1, 20), (2, 20)], 2);
+        assert_eq!(assembler.completed_games_turns, 2, "Game 1 turns must be accumulated into completed_games_turns");
+        assert_eq!(assembler.current_turn, 1, "Game 2 current_turn must reset to 1");
+        assert_eq!(assembler.current_opp_life, 20, "Opponent life must reset to 20 for Game 2");
+        assert!(assembler.instance_map.is_empty(), "Per-game instance_map must be cleared for Game 2");
+        assert!(assembler.last_hero_damage_hit.is_none(), "last_hero_damage_hit must be cleared for Game 2");
+        assert_eq!(assembler.player_cards_seen.get(&101), Some(&3), "Match-wide player_cards_seen must survive into Game 2");
+
+        // 3. Starting a genuinely NEW `match_id` must wipe all per-match and per-game maps completely
+        assembler.turn_damage_taken_by_instance.insert(777, 5);
+        assembler.last_hero_damage_hit = Some((101, 5, 15));
+
+        assembler.start_match("match-uuid-2".to_string(), "Standard".to_string(), false);
+        assert!(assembler.player_cards_seen.is_empty(), "New match_id must clear player_cards_seen");
+        assert!(assembler.turn_events.is_empty(), "New match_id must clear turn_events");
+        assert!(assembler.impactful_cards.is_empty(), "New match_id must clear impactful_cards");
+        assert!(assembler.turn_damage_taken_by_instance.is_empty(), "New match_id must clear turn_damage_taken_by_instance");
+        assert!(assembler.last_hero_damage_hit.is_none(), "New match_id must clear last_hero_damage_hit");
+        assert_eq!(assembler.completed_games_turns, 0, "New match_id must reset completed_games_turns");
+    }
+
+    #[test]
+    fn test_complete_match_for_id_guards_mismatch_and_populates_unknown_id() {
+        let mut assembler = MatchAssembler::new();
+        assembler.start_match("active-match-111".to_string(), "Standard".to_string(), false);
+
+        // Out-of-order MatchCompleted for a different match_id must NOT close active-match-111
+        let stale = assembler.complete_match_for_id("stale-match-000", 1, "Concede");
+        assert!(stale.is_none(), "Mismatched match_id must be ignored");
+        assert!(assembler.active_match.is_some(), "Active match must remain open after stale completion event");
+
+        // Matching match_id closes the active match
+        let completed = assembler.complete_match_for_id("active-match-111", 1, "Concede");
+        assert!(completed.is_some(), "Matching match_id must complete active match");
+        assert_eq!(completed.unwrap().0.match_id, "active-match-111");
+
+        // If active match started with UNKNOWN_MATCH_ID, a real match_id on completion populates it
+        assembler.start_match("UNKNOWN_MATCH_ID".to_string(), "Brawl".to_string(), false);
+        let populated = assembler
+            .complete_match_for_id("resolved-match-222", 1, "Loss_Life")
+            .expect("Match should complete and populate match_id");
+        assert_eq!(populated.0.match_id, "resolved-match-222");
     }
 }

@@ -11,6 +11,92 @@ All notable changes to Rhystic Tracker are documented here.
 - **One-shot admin sync**: **Sync once as admin** runs the helper through `pkexec` for a single sync, for people who don't want a standing capability.
 - **Packaging**: The Linux release tarball, `install.sh` and both AUR packages ship the helper. The AUR packages run `setcap` in their install hook.
 
+## [1.9.3] - 2026-11-07 — 📈 Ranked Ladder Continuum, Dual-Distance Telemetry & Reward Visuals
+
+### 📈 Ranked Ladder View Refinements & Intraday Granularity
+- **Streamlined Top Navigation**: Cleaned top header to essentials—Season Selector on the far-left and Constructed/Limited mode toggle on the far-right, purging unneeded win/loss and play/draw filters.
+- **Embedded Heading Filters**: Relocated time filters directly into the Season Progression graph heading with complete selection: `1D`, `7D`, `30D`, `60D`, `Full Season`, `Previous Season`, and `All Time`.
+- **Intraday Granularity Preservation**: Upgraded continuous timeline generator (`buildContinuousTimeline`) to preserve all individual intraday match peaks and drops while keeping clean calendar-day legend formatting on the X-axis.
+- **Equal 50-50 Analytical Split**: Rebalanced Ranked Match History and Deck/Format performance panels into an equal 50/50 horizontal split, expanding the Record column to prevent text overflow.
+
+### 🎯 Dual-Distance Telemetry & Authentic Reward Visuals
+- **Dual-Distance Target Tracking**: Current Rank box now displays both the distance to the immediate division (e.g. `6 Tier Points to Silver I`) and distance to the next major rank (e.g. `12 Tier Points to Gold IV`).
+- **Dynamic Tier-Accurate Coloring**: Division and major rank distance targets are dynamically styled in their respective tier colors (silver for Silver, gold for Gold, teal for Platinum, cyan for Diamond).
+- **Scaled Telemetry Typography**: Enlarged win-loss record and net progress font to prominent `text-xl` monospace tabular-nums with aligned percentage and metric labels.
+- **Authentic MTGA Reward Visuals**: Replaced generic delivery package icon with `<Layers />` (card stack icon from the Wildcards widget) for Booster Packs, `<Coins />` for Gold, and `<Sparkles />` for Card Styles.
+
+## [1.9.2] - 2026-11-06 — 🛠️ RankedLadderView Import Hotfix
+- **Hook Import Restoration**: Added missing `useCallback` import in `RankedLadderView.tsx` resolving runtime reference errors.
+
+## [1.9.1] - 2026-11-06 — 🎯 Dynamic Match-Time Tier Points Hotfix
+- **Dynamic Match-Time Calculations**: Synchronized intra-match tier point attributions across timeline snapshots and climb delta computations.
+
+## [1.9.0] - 2026-11-06 — 🏆 Dedicated Ascend / Ranked Ladder View
+- **Dedicated Ranked Navigation**: Introduced full-page dedicated Ascend / Ranked Ladder view accessible via the primary navigation sidebar (`Swords` icon).
+- **Multi-Season Climb Analytics**: Integrated deep season progression tracking, format breakdown charts, and ranked deck performance matrix.
+
+## [1.8.3] - 2026-11-05 — 🏆 Ranked Ladder Overhaul & Victory/Defeat Breakdown Analytics
+
+### 🏆 Ranked Ladder Widget Overhaul
+- **Continuous Over-Time Climb Progression**: Replaced the static snapshot view with an interactive, continuous climb graph supporting `1D` (intra-day match climb), `7D`, `30D`, `This Season`, `Last Season`, and `All Time` filters.
+- **Seamless Multi-Season Boundaries**: Reconstructed season transitions with an exact 50/50 day-gap distribution, a fixed 8px dark dividing gap, solid capping borders, and matching continuous gradient fills up to each season's border without dipping to zero or producing dark gaps.
+- **Sub-Division Tier Points Tracking**: Integrated exact tier-point (pip) vertical attribution (6 units per division across all tiers from Bronze IV to Mythic) so intra-division wins and losses dynamically shift the climb curve.
+- **Visual Tier Standard Compliance**: Tier indicator lines (`── SILVER ──`, etc.) now sit strictly above the line inside the higher tier space with automatic horizontal collision avoidance on season breaks.
+- **Instant Filter Switching**: Disabled layout transition animations on the chart Area series for snappy 0ms switching across time horizons.
+- **Terminology Alignment**: Standardized all UI references from legacy "steps/pips" to authentic "Tier Points" across the widget continuum rail, tooltips, and climb history modals.
+
+### ⚔️ Victory & Defeat Breakdown Widget Overhaul
+- **5-Category Result Analytics**: Upgraded match resolution tracking into 5 explicit categories: Complete Match Win, Opponent Conceded, Timeout/Game Rule, Standard Defeat (Zero Life / Deckout), and Player Conceded.
+- **Color-Coded Segmented Breakdown Bar**: High-contrast visual ratio bar displaying exact percentages and counts for every win and loss modality.
+- **Detailed Drill-Down Inspection Modal**: Interactive modal allowing one-click drill-downs into match lists, opponent commanders, turn durations, and final life totals for each resolution category.
+
+## [1.8.2] - 2026-11-05 — 🎯 Match History Opponent Search Synchronization Hotfix
+
+### 🎯 Match History Search & Filter Synchronization
+- **Two-Way Search State Sync**: Added `onSearchChange` communication between `MatchHistoryView` and parent `App.tsx` state. Resolves issue where clearing an opponent name (e.g. from table clicks or the dashboard Frequent Opponents widget) would re-apply the filter when navigating away from Match History and back.
+- **Table Opponent Click Handlers**: Updated opponent name clicks in both Matchup and Opponent columns to sync search terms directly through `handleSearchChange`.
+- **Search Clear Handling**: Bound `onClear` and `onChange` on `GlassSearchInput` so clicking the clear button (`×`) or deleting query text immediately resets root application search filter state.
+
+## [1.8.1] - 2026-11-05 — ⚡ Performance Overhaul, Modal Escape Stack & Engine Stability
+
+### ⚡ WebKitGTK & Linux Rendering Performance Overhaul
+- **Elimination of Backdrop Filters**: Replaced 31 performance-degrading instances of CSS `backdrop-blur-*` across modals, Bento-box widgets, toolbars, tables, and overlays with opaque, hardware-accelerated dark backgrounds (`bg-neutral-950/95` and `bg-neutral-900/90`). Eliminates severe frame drops and window stutter under WebKitGTK and composited Linux window managers.
+- **Instant Card Inspector Opening**: Switched `CardInspectorModal` opening to zero-latency synchronous display (`hoverArtCardId || selectedMatchCardId || inspectionCardId`), eliminating modal open delays.
+- **Deck Detail Instant Skeleton**: Added an immediate skeleton loading state and deferred async deck calculations via `requestAnimationFrame`, eliminating UI freezes when opening decks from the Deck Library.
+- **60fps Pure-CSS Deck Box Animation**: Refactored the Deck Box Card lid animation from JavaScript-timed intervals to hardware-accelerated pure CSS (`transform: translateY(-8px) scale(1.02)`), delivering fluid hover transitions.
+
+### ⌨️ Global Modal Escape-Key Stack & Horizontal Paging
+- **Hierarchical Modal Escape Stack**: Built a centralized `useModalEscape` hook tracking active modal depths. Pressing `Escape` now cleanly dismisses the topmost modal without closing underlying modals or losing state.
+- **Universal Escape Support**: Integrated escape handling across all 20+ modals (Card Inspector, Match Info, Deck Detail, Leaderboard modals, Quest Stats, Rank History, Wildcards, and column customizers).
+- **Achievements View Mouse Wheel Paging**: Added horizontal mouse wheel and trackpad scroll handling (`wheelRef`) to the Achievements card view to match the Deck and Card libraries.
+
+### 🛡️ Core Engine Stability & Backend Enhancements (PR #26)
+- **Single-Flight Database Initialization**: Added `tokio::sync::OnceCell` to `DatabaseManager::get_pool()` to eliminate concurrent initialization races on startup.
+- **String-Aware JSON Block Accumulation**: Upgraded log parsing accumulator with string state tracking, preventing GRE JSON parsing errors from escaped brackets within nested strings.
+- **Bo3 Turn & Damage State Isolation**: Hardened match assembler to reset combat turn maps, hero damage tracking, and combat attribution cleanly between Best-of-3 games even when message IDs repeat.
+- **Batched Card Metadata Lookups**: Optimized Match Timeline and details queries with batched card lookups (`WHERE grp_id IN (...)`), reducing database round-trips.
+- **Timeline Row Memoization**: Wrapped `RoundTurnGroup` and `TurnActionRow` in `React.memo` to eliminate redundant re-renders during combat replay scrolling.
+
+## [1.8.0] - 2026-10-28 — 🎴 Live Deck Tracker Pop-Up Window & Dynamic Odds Telemetry
+
+### 🎴 Live Deck Tracker Pop-Up Window
+- **Standalone Always-On-Top Pop-Out**: Introduced a dedicated floating overlay window for real-time deck tracking during MTGA matches (`/overlay/deck-tracker`), built for both multi-monitor setups and compact single-screen overlays.
+- **Auto-Open on Match Start**: Added an automated launch toggle in **Settings → General & Behavior** (`autoOpenDeckTracker`) that summons the deck tracker window the moment an active match begins.
+- **Smart Window Position Memory**: Window position is persistently remembered across game restarts, match completions, and system reboots both locally and in backend configuration (`save_deck_tracker_position`).
+- **Post-Match Standby Screen**: Displays quick match victory/defeat animations before transitioning to a clean standby screen with centered Rhystic Tracker branding, a neat border frame, and a dedicated close button.
+
+### 📊 Real-Time Draw Odds & Probability Telemetry
+- **Dynamic 3-Way Probability Bar**: Live hypergeometric probability telemetry banner calculating odds for your immediate next draw:
+  - **Lands** (`ms ms-land`, emerald green banner) with remaining pool count.
+  - **Creatures** (`ms ms-creature`, amber banner) with remaining count.
+  - **Spells** (`ms ms-instant`, non-creature spells banner covering instants, sorceries, artifacts, enchantments, planeswalkers, and battles).
+- **Dedicated Brawl Commander Section**: Pinned Command Zone section at the top of the card roster for Brawl matches, displaying commander tax and command zone status. Automatically hides during non-Brawl formats.
+- **Foldable Zones with Persistent State**: Collapsible accordion headers for **Cards in Hand**, **Cards on Battlefield**, and **Graveyard & Exile** cards. Collapsed/expanded states are saved permanently in local storage across games.
+- **Flexible Sorting**: Added persistence for card sorting by Draw Chance (`%`), Mana Cost (`Mana`), or Name (`Name`).
+
+### 🚀 What's New Splash Modal
+- **One-Time Feature Announcement**: Added a streamlined v1.8.0 onboarding splash modal informing users about the new pop-up deck tracker with direct buttons to explore the overlay or configure its settings.
+
 ## [1.7.8] - 2026-10-08 — 📦 Graphical Booster Pack Fanning, Economy Widget Alignment & Dashboard Persistence
 
 ### 📦 Graphical Booster Packs & Inventory Alignment

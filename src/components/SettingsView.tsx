@@ -14,6 +14,7 @@ import { CardImage } from './CardImage';
 import { APP_VERSION } from '../version';
 import mtgaAvatarCatalog from '../data/mtgaAvatars.json';
 import { GeneralTab, AppearanceTab, ConnectionTab, StorageTab, AboutTab, MTG_COLORS, BG_WINDOWS, SettingsTab } from './settings';
+import { useModalEscape } from '../utils/modalStack';
 
 interface SettingsViewProps {
   palette: any;
@@ -53,6 +54,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   });
   const [liveHudAlwaysOnTop, setLiveHudAlwaysOnTop] = useState(() => {
     return localStorage.getItem('liveHudAlwaysOnTop') === 'true';
+  });
+  const [autoOpenDeckTracker, setAutoOpenDeckTracker] = useState(() => {
+    return localStorage.getItem('autoOpenDeckTracker') === 'true';
+  });
+  const [rememberDeckTrackerPosition, setRememberDeckTrackerPosition] = useState(() => {
+    return localStorage.getItem('rememberDeckTrackerPosition') !== 'false';
   });
   const [enableAudioCues, setEnableAudioCues] = useState(() => {
     return localStorage.getItem('enableAudioCues') !== 'false';
@@ -278,6 +285,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [cardDbSyncResult, setCardDbSyncResult] = useState<{ success: boolean; count: number; elapsedMs: number; error?: string } | null>(null);
   const [showResetWizardModal, setShowResetWizardModal] = useState(false);
 
+  useModalEscape(showResetWizardModal, () => setShowResetWizardModal(false), 20);
+  useModalEscape(bgSearchOpen, () => setBgSearchOpen(false), 20);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -313,6 +323,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     } catch (e) {
       console.error('Failed to set always on top:', e);
     }
+  };
+
+  const handleToggleAutoOpenDeckTracker = (val: boolean) => {
+    setAutoOpenDeckTracker(val);
+    localStorage.setItem('autoOpenDeckTracker', String(val));
+  };
+
+  const handleToggleRememberDeckTrackerPosition = (val: boolean) => {
+    setRememberDeckTrackerPosition(val);
+    localStorage.setItem('rememberDeckTrackerPosition', String(val));
   };
 
   const handleToggleAudioCues = (val: boolean) => {
@@ -687,6 +707,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { value: 'dashboard', label: 'Dashboard (Overview)' },
     { value: 'live', label: 'Live Match HUD' },
     { value: 'matches', label: 'Match History' },
+    { value: 'ranked', label: 'Ranked Ladder' },
     { value: 'decks', label: 'Deck Library' },
     { value: 'collection', label: 'Card Library / Collection' },
     { value: 'achievements', label: 'Achievements (Trophy Case)' },
@@ -746,6 +767,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const matchMinimize = matchesSearch(['minimize', 'tray', 'background', 'system tray', 'close', 'desktop', 'lifecycle', 'window']);
   const matchAutoSwitch = matchesSearch(['auto-switch', 'auto switch', 'live match', 'live hud', 'game start', 'automatic', 'tab switch']);
   const matchAlwaysOnTop = matchesSearch(['always on top', 'pin window', 'floating', 'overlay', 'window pin', 'hud pin', 'borderless']);
+  const matchAutoOpenDeckTracker = matchesSearch(['deck tracker', 'live deck tracker', 'overlay', 'auto open', 'remember position', 'screen position', 'pop up', 'floating deck']);
   const matchAudioCues = matchesSearch(['audio', 'sound', 'cues', 'sound effects', 'alerts', 'notifications', 'victory fanfare', 'chime']);
   const matchExcludeSparky = matchesSearch(['sparky', 'bot', 'tutorial', 'color challenge', 'exclude bot', 'practice', 'filter bot']);
   const matchAutoExport = matchesSearch(['auto-export', 'export', 'csv', 'json', 'spreadsheet', 'match archive', 'dump']);
@@ -892,7 +914,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* 3. MAIN CONTENT BODY - Left Justified */}
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar bg-neutral-950/50 backdrop-blur-md border border-white/10 p-6">
+      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar bg-neutral-950/85 border border-white/10 p-6">
         <div className="max-w-4xl w-full space-y-6">
 
           {/* Empty Search Result */}
@@ -913,13 +935,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* ========================================================================= */}
           {/* SECTION: GENERAL & BEHAVIOR                                              */}
           {/* ========================================================================= */}
-          {(!isSearching ? activeTab === 'general' : (matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAudioCues || matchExcludeSparky || matchAutoExport || matchConfirmDelete || matchAllowDelete || matchStartupTab || matchPersistDashboardPage || matchSetupWizard)) && (
+          {(!isSearching ? activeTab === 'general' : (matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAutoOpenDeckTracker || matchAudioCues || matchExcludeSparky || matchAutoExport || matchConfirmDelete || matchAllowDelete || matchStartupTab || matchPersistDashboardPage || matchSetupWizard)) && (
             <GeneralTab
               palette={palette}
               isSearching={isSearching}
               matchMinimize={matchMinimize}
               matchAutoSwitch={matchAutoSwitch}
               matchAlwaysOnTop={matchAlwaysOnTop}
+              matchAutoOpenDeckTracker={matchAutoOpenDeckTracker}
               matchAudioCues={matchAudioCues}
               matchExcludeSparky={matchExcludeSparky}
               matchConfirmDelete={matchConfirmDelete}
@@ -931,6 +954,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               minimizeToTray={minimizeToTray}
               autoSwitchLiveHud={autoSwitchLiveHud}
               liveHudAlwaysOnTop={liveHudAlwaysOnTop}
+              autoOpenDeckTracker={autoOpenDeckTracker}
+              rememberDeckTrackerPosition={rememberDeckTrackerPosition}
               excludeSparkyMatches={excludeSparkyMatches}
               enableAudioCues={enableAudioCues}
               confirmDeckDelete={confirmDeckDelete}
@@ -944,6 +969,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onToggleMinimizeToTray={handleToggleMinimizeToTray}
               onToggleAutoSwitchLiveHud={handleToggleAutoSwitchLiveHud}
               onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
+              onToggleAutoOpenDeckTracker={handleToggleAutoOpenDeckTracker}
+              onToggleRememberDeckTrackerPosition={handleToggleRememberDeckTrackerPosition}
               onToggleExcludeSparky={handleToggleExcludeSparky}
               onToggleAudioCues={handleToggleAudioCues}
               onToggleConfirmDeckDelete={handleToggleConfirmDeckDelete}
@@ -1083,7 +1110,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Re-run Setup Wizard Modal */}
       {showResetWizardModal && (
         <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/80 backdrop-blur-md select-none"
+          className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/85 select-none"
           onClick={() => setShowResetWizardModal(false)}
         >
           <div 
@@ -1136,7 +1163,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Background Card Search Modal */}
       {bgSearchOpen && (
         <div
-          className="fixed inset-0 z-[90] flex items-center justify-center p-6 bg-black/80 backdrop-blur-md"
+          className="fixed inset-0 z-[90] flex items-center justify-center p-6 bg-black/85 select-none"
           onClick={() => setBgSearchOpen(false)}
         >
           <div
