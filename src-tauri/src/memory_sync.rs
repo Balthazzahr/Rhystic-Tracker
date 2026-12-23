@@ -795,11 +795,18 @@ async fn apply_snapshot(
         || rank.is_failed()
         || quests.is_failed()
         || reward_tracks.is_failed();
+    let all_in_match = [&collection, &inventory, &rank, &quests, &reward_tracks]
+        .iter()
+        .all(|s| s.outcome == "skipped" && s.error.as_deref() == Some("in_match"));
 
     let outcome = if any_updated && any_failed {
         SyncOutcome::Partial
     } else if any_updated {
         SyncOutcome::Synced
+    } else if !any_ok && all_in_match {
+        // Profile data is only available from the menus; an in-match pause is
+        // normal, not a failed sync.
+        SyncOutcome::Unchanged
     } else if !any_ok {
         SyncOutcome::Failed
     } else if any_failed {
@@ -1271,6 +1278,31 @@ mod tests {
         assert_eq!(second.inventory.outcome, "unchanged");
         assert_eq!(second.rank.outcome, "unchanged");
         assert_eq!(second.quests.outcome, "unchanged");
+    }
+
+    #[tokio::test]
+    async fn in_match_profile_pause_is_reported_as_unchanged_not_failed() {
+        let db = DatabaseManager::init().await.unwrap();
+        fn in_match<T>() -> Section<T> {
+            Section::Err {
+                error: "in_match".to_string(),
+                detail: "Arena keeps this profile data in the menus; it refreshes once you return to the menus"
+                    .to_string(),
+            }
+        }
+        let snapshot = Snapshot {
+            pid: Some(1),
+            fatal: None,
+            collection: in_match(),
+            inventory: in_match(),
+            rank: in_match(),
+            quests: in_match(),
+            reward_tracks: in_match(),
+        };
+        let report = apply_snapshot(&db, &snapshot, "test").await;
+        assert_eq!(report.outcome, SyncOutcome::Unchanged, "{report:?}");
+        assert_eq!(report.collection.outcome, "skipped");
+        assert_eq!(report.collection.error.as_deref(), Some("in_match"));
     }
 
     #[tokio::test]
