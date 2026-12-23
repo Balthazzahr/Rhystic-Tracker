@@ -772,8 +772,14 @@ fn main() {
                     .fetch_one(db_manager.pool())
                     .await
                     .unwrap_or(0);
-                if count == 0 {
-                    println!("[STARTUP] cards_cache is empty. Triggering automatic background card sync...");
+                let alt_titles_synced: Option<String> = sqlx::query_scalar(
+                    "SELECT value FROM app_meta WHERE key = 'card_alt_names_synced'"
+                )
+                .fetch_optional(db_manager.pool())
+                .await
+                .unwrap_or(None);
+                if count == 0 || alt_titles_synced.as_deref() != Some("1") {
+                    println!("[STARTUP] cards_cache empty or alt-title metadata missing. Triggering automatic background card sync...");
                     if let Ok((synced_count, elapsed_ms)) = card_db::sync_card_cache(db_manager.pool()).await {
                         println!("[STARTUP] Auto-synced {} cards into cards_cache in {} ms", synced_count, elapsed_ms);
                     }

@@ -30,11 +30,11 @@ pub async fn get_match_cards(match_id: String) -> Result<Vec<serde_json::Value>,
     let rows = sqlx::query(
         r#"
         SELECT mc.grp_id, mc.is_opponent, mc.count,
-               c.name, c.card_type, c.mana_cost, c.rarity, c.set_code
+               COALESCE(NULLIF(c.alt_name, ''), c.name) as name, c.card_type, c.mana_cost, c.rarity, c.set_code
         FROM match_cards mc
         LEFT JOIN cards_cache c ON mc.grp_id = c.grp_id
         WHERE mc.match_id = ?
-        ORDER BY mc.is_opponent ASC, c.name ASC
+        ORDER BY mc.is_opponent ASC, name ASC
         "#
     )
     .bind(&match_id)
@@ -139,7 +139,7 @@ pub async fn get_match_turn_events_internal(
     let rows = sqlx::query(
         r#"
         SELECT e.turn_number, e.seat_id, e.event_type, e.grp_id, e.timestamp,
-               c.name, c.card_type, c.mana_cost, c.cmc
+               COALESCE(NULLIF(c.alt_name, ''), c.name) as name, c.card_type, c.mana_cost, c.cmc
         FROM match_turn_events e
         LEFT JOIN cards_cache c ON e.grp_id = c.grp_id
         WHERE e.match_id = ?
@@ -182,7 +182,7 @@ pub async fn get_match_turn_events_internal(
         for chunk in missing_secondary_ids.chunks(100) {
             let placeholders = chunk.iter().map(|_| "?").collect::<Vec<_>>().join(",");
             let query_str = format!(
-                "SELECT grp_id, name, card_type FROM cards_cache WHERE grp_id IN ({})",
+                "SELECT grp_id, COALESCE(NULLIF(alt_name, ''), name) as name, card_type FROM cards_cache WHERE grp_id IN ({})",
                 placeholders
             );
             let mut q = sqlx::query(&query_str);
@@ -321,7 +321,7 @@ pub async fn get_impactful_cards_internal(
         SELECT i.grp_id, i.seat_id, i.total_damage, i.max_hit,
                i.damage_to_player, i.damage_to_permanents, i.damage_combat, i.damage_spell,
                i.titles,
-               c.name, c.card_type, c.mana_cost, c.cmc, c.rarity
+               COALESCE(NULLIF(c.alt_name, ''), c.name) as name, c.card_type, c.mana_cost, c.cmc, c.rarity
         FROM match_impactful_cards i
         LEFT JOIN cards_cache c ON i.grp_id = c.grp_id
         WHERE i.match_id = ?
@@ -535,10 +535,10 @@ pub async fn search_card_autocomplete_internal(
     let rows = if commander_only {
         sqlx::query(
             r#"
-            SELECT c.name, c.card_type, c.mana_cost, c.rarity,
+            SELECT COALESCE(NULLIF(c.alt_name, ''), c.name) as name, c.card_type, c.mana_cost, c.rarity,
                    1 as is_commander
             FROM cards_cache c
-            WHERE c.name LIKE ?
+            WHERE (c.name LIKE ? OR COALESCE(c.alt_name, '') LIKE ?)
               AND (
                 c.card_type LIKE '%Legendary%Creature%'
                 OR c.card_type LIKE '%Legendary%Planeswalker%'
@@ -551,14 +551,15 @@ pub async fn search_card_autocomplete_internal(
                     SELECT commander_grp_id FROM deck_lists WHERE commander_grp_id IS NOT NULL
                 )
               )
-            GROUP BY c.name
+            GROUP BY COALESCE(NULLIF(c.alt_name, ''), c.name)
             ORDER BY
-              CASE WHEN c.name LIKE ? THEN 0 ELSE 1 END,
-              LENGTH(c.name) ASC,
-              c.name ASC
+              CASE WHEN COALESCE(NULLIF(c.alt_name, ''), c.name) LIKE ? THEN 0 ELSE 1 END,
+              LENGTH(COALESCE(NULLIF(c.alt_name, ''), c.name)) ASC,
+              COALESCE(NULLIF(c.alt_name, ''), c.name) ASC
             LIMIT ?
             "#
         )
+        .bind(&like_pattern)
         .bind(&like_pattern)
         .bind(&prefix_pattern)
         .bind(max_limit)
@@ -568,7 +569,7 @@ pub async fn search_card_autocomplete_internal(
     } else {
         sqlx::query(
             r#"
-            SELECT c.name, c.card_type, c.mana_cost, c.rarity,
+            SELECT COALESCE(NULLIF(c.alt_name, ''), c.name) as name, c.card_type, c.mana_cost, c.rarity,
                    (
                        c.card_type LIKE '%Legendary%Creature%'
                        OR c.card_type LIKE '%Legendary%Planeswalker%'
@@ -581,15 +582,16 @@ pub async fn search_card_autocomplete_internal(
                        )
                    ) as is_commander
             FROM cards_cache c
-            WHERE c.name LIKE ?
-            GROUP BY c.name
+            WHERE (c.name LIKE ? OR COALESCE(c.alt_name, '') LIKE ?)
+            GROUP BY COALESCE(NULLIF(c.alt_name, ''), c.name)
             ORDER BY
-              CASE WHEN c.name LIKE ? THEN 0 ELSE 1 END,
-              LENGTH(c.name) ASC,
-              c.name ASC
+              CASE WHEN COALESCE(NULLIF(c.alt_name, ''), c.name) LIKE ? THEN 0 ELSE 1 END,
+              LENGTH(COALESCE(NULLIF(c.alt_name, ''), c.name)) ASC,
+              COALESCE(NULLIF(c.alt_name, ''), c.name) ASC
             LIMIT ?
             "#
         )
+        .bind(&like_pattern)
         .bind(&like_pattern)
         .bind(&prefix_pattern)
         .bind(max_limit)
@@ -658,17 +660,19 @@ pub async fn get_matches_with_cards_internal(
                 SELECT mc.match_id
                 FROM match_cards mc
                 JOIN cards_cache c ON mc.grp_id = c.grp_id
-                WHERE mc.is_opponent = 0 AND c.name = ?
+                WHERE mc.is_opponent = 0 AND (c.name = ? OR c.alt_name = ?)
                 UNION
                 SELECT m2.id
                 FROM matches m2
                 JOIN deck_lists dl ON m2.hero_deck_name = dl.deck_name AND dl.cards_json IS NOT NULL
                 JOIN json_each(dl.cards_json) je
                 LEFT JOIN cards_cache c2 ON (CAST(je.value->>'grp_id' AS INTEGER) = c2.grp_id)
-                WHERE c2.name = ? OR je.value->>'name' = ?
+                WHERE c2.name = ? OR c2.alt_name = ? OR je.value->>'name' = ?
             )
             "#
         )
+        .bind(clean_name)
+        .bind(clean_name)
         .bind(clean_name)
         .bind(clean_name)
         .bind(clean_name)
@@ -716,6 +720,7 @@ mod tests {
             CREATE TABLE IF NOT EXISTS cards_cache (
                 grp_id INTEGER PRIMARY KEY,
                 name TEXT NOT NULL,
+                alt_name TEXT,
                 mana_cost TEXT,
                 cmc REAL,
                 colors TEXT,
@@ -832,6 +837,35 @@ mod tests {
         // Searching commander for non-legendary shouldn't return it
         let res_non_comm = search_card_autocomplete_internal(&pool, "bolt", true, 10).await.unwrap();
         assert_eq!(res_non_comm.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn test_alt_card_title_search_display_and_filtering() {
+        let pool = setup_test_db().await;
+        sqlx::query(
+            "INSERT INTO cards_cache (grp_id, name, alt_name, card_type, rarity) VALUES \
+             (106934, 'Sisay, Weatherlight Captain', 'Kirk, Alluring Upstart', 'Legendary Creature', 4)"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO matches (id, timestamp, hero_deck_name, result) VALUES ('m_alt', '2026-12-23T02:57:28Z', 'ZERO POWER', 'win')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO match_cards (match_id, grp_id, is_opponent, count) VALUES ('m_alt', 106934, 0, 1)")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        // Searching by the alternate title returns the in-game display name.
+        let res = search_card_autocomplete_internal(&pool, "kirk", true, 10).await.unwrap();
+        assert_eq!(res.len(), 1);
+        assert_eq!(res[0].name, "Kirk, Alluring Upstart");
+
+        // Filtering by the alternate title still finds matches containing that grp_id.
+        let matches = get_matches_with_cards_internal(&pool, &["Kirk, Alluring Upstart".to_string()], true).await.unwrap();
+        assert_eq!(matches, vec!["m_alt"]);
     }
 
     #[tokio::test]

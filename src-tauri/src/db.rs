@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS match_cards (
 CREATE TABLE IF NOT EXISTS cards_cache (
     grp_id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
+    alt_name TEXT,
     mana_cost TEXT,
     cmc INTEGER NOT NULL DEFAULT 0,
     colors TEXT,
@@ -308,6 +309,12 @@ CREATE TABLE IF NOT EXISTS player_mastery_pass (
     max_level INTEGER NOT NULL DEFAULT 40,
     claimed_levels_json TEXT NOT NULL DEFAULT '[]',
     updated_at TEXT NOT NULL
+);
+
+-- Small key/value store for one-time migration / sync markers.
+CREATE TABLE IF NOT EXISTS app_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
 );
 "#;
 
@@ -679,6 +686,21 @@ impl DatabaseManager {
         // `collection_cards` with a different schema (grp_id/quantity/last_updated,
         // all quantity=0). Drop it so SCHEMA_SQL recreates the draw-based schema.
         Self::migrate_stale_collection_schema(&pool, &db_dir).await?;
+
+        // Migration: add alt_name column to cards_cache for MTGA alternate card
+        // titles (reskinned printings like "Kirk, Alluring Upstart" for Sisay).
+        let alt_name_check: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('cards_cache') WHERE name = 'alt_name'"
+        )
+        .fetch_optional(&pool)
+        .await?;
+
+        if alt_name_check.is_none() {
+            sqlx::query("ALTER TABLE cards_cache ADD COLUMN alt_name TEXT")
+                .execute(&pool)
+                .await?;
+            println!("[DB MIGRATION] Added alt_name column to cards_cache table");
+        }
 
         // Migration: add result_reason column to matches for existing databases created
         // before the win/loss reason capture feature was introduced.
@@ -2020,7 +2042,8 @@ impl DatabaseManager {
                    m.hero_deck_name, m.hero_commander_id, m.hero_life_end, m.hero_mulligans, m.hero_platform, m.hero_avatar,
                    m.opponent_name, m.opponent_commander_id, m.opponent_mulligans, m.opponent_life_end, m.opponent_platform, m.opponent_avatar,
                    m.result_reason,
-                   pc.name as hero_commander_name, oc.name as opponent_commander_name
+                   COALESCE(NULLIF(pc.alt_name, ''), pc.name) as hero_commander_name,
+                   COALESCE(NULLIF(oc.alt_name, ''), oc.name) as opponent_commander_name
             FROM matches m
             LEFT JOIN cards_cache pc ON m.hero_commander_id = pc.grp_id
             LEFT JOIN cards_cache oc ON m.opponent_commander_id = oc.grp_id
@@ -4368,6 +4391,34 @@ mod tests {
         assert!(SCHEMA_SQL.contains("owned_count"), "draw-based schema must define owned_count");
         assert!(SCHEMA_SQL.contains("draw_seen"), "draw-based schema must define draw_seen");
         assert!(!SCHEMA_SQL.contains("quantity INTEGER"), "old schema must not be in SCHEMA_SQL");
+    }
+
+    #[tokio::test]
+    async fn test_recent_matches_prefer_alt_card_title_for_commanders() {
+        let db = in_memory_db().await;
+        sqlx::query(
+            "INSERT INTO cards_cache (grp_id, name, alt_name, card_type, rarity, last_updated) \
+             VALUES (106934, 'Sisay, Weatherlight Captain', 'Kirk, Alluring Upstart', 'Legendary Creature', 4, datetime('now'))"
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO matches (id, timestamp, date_str, format, result, duration_seconds, turns, going_first, hero_deck_name, hero_commander_id, opponent_commander_id) \
+             VALUES ('m-alt', '2026-12-23T02:57:28Z', '2026-12-23 13:57:28', 'Brawl', 'win', 60, 5, 0, 'ZERO POWER', 102841, 106934)"
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        let matches = db.get_recent_matches(1).await.unwrap();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].opponent_commander_id, Some(106934));
+        assert_eq!(
+            matches[0].opponent_commander_name.as_deref(),
+            Some("Kirk, Alluring Upstart"),
+            "Alt-title printing should display the in-game alternate name"
+        );
     }
 
     async fn owned_count(db: &DatabaseManager, grp_id: i64) -> i64 {

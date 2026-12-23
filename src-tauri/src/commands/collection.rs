@@ -24,10 +24,29 @@ pub async fn get_card_printings(name: String) -> Result<serde_json::Value, Strin
     let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
     let pool = db.pool();
 
+    // Resolve alternate-title inputs (e.g. "Kirk, Alluring Upstart") to the
+    // canonical card name shared by all printings of the card.
+    let canonical_name: Option<String> = sqlx::query_scalar(
+        r#"
+        SELECT name FROM cards_cache
+        WHERE name = ? OR alt_name = ?
+        ORDER BY CASE WHEN name = ? THEN 0 ELSE 1 END, grp_id ASC
+        LIMIT 1
+        "#
+    )
+    .bind(&name)
+    .bind(&name)
+    .bind(&name)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    let lookup_name = canonical_name.as_deref().unwrap_or(name.as_str());
+
     // All printings of this card name in the local cache, joined with set metadata.
     let printings_rows = sqlx::query(
         r#"
-        SELECT c.grp_id, c.name, c.mana_cost, c.cmc, c.colors, c.color_identity,
+        SELECT c.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as name,
+               c.mana_cost, c.cmc, c.colors, c.color_identity,
                c.set_code, c.rarity, c.card_type, c.collector_number,
                sm.name as set_name, sm.released_at as set_released_at
         FROM cards_cache c
@@ -36,7 +55,7 @@ pub async fn get_card_printings(name: String) -> Result<serde_json::Value, Strin
         ORDER BY sm.released_at DESC, c.set_code ASC
         "#
     )
-    .bind(&name)
+    .bind(lookup_name)
     .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())?;

@@ -354,7 +354,13 @@ pub fn parse_line(line: &str) -> ParsedEvent {
     }
 
     // Ingress starting deck from ConnectResp (authoritative deck list for all formats: Draft, Sealed, Jump In, Constructed)
-    if line.contains("GREMessageType_ConnectResp") {
+    // and process real-time GameStateMessages (zone transitions, board states, turn changes).
+    // MTGA bundles ConnectResp with the opening GameStateType_Full message in the same
+    // `greToClientEvent` batch, so both must be emitted from a single parse pass.
+    if line.contains("GREMessageType_ConnectResp")
+        || line.contains("GREMessageType_GameStateMessage")
+        || line.contains("GREMessageType_PromptReq")
+    {
         if let Some(start) = line.find('{') {
             let json_str = &line[start..];
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) {
@@ -363,6 +369,7 @@ pub fn parse_line(line: &str) -> ParsedEvent {
                     .and_then(|m| m.as_array());
 
                 if let Some(msgs) = messages {
+                    let mut connect_events: Vec<ParsedEvent> = Vec::new();
                     for msg in msgs {
                         if msg.get("type").and_then(|t| t.as_str()) == Some("GREMessageType_ConnectResp") {
                             let system_seat_ids: Vec<u32> = msg.get("systemSeatIds")
@@ -382,31 +389,18 @@ pub fn parse_line(line: &str) -> ParsedEvent {
                                         .unwrap_or_default();
 
                                     if !deck_cards.is_empty() {
-                                        return ParsedEvent::ConnectDeck {
+                                        connect_events.push(ParsedEvent::ConnectDeck {
                                             deck_cards,
                                             commander_cards,
                                             system_seat_ids,
-                                        };
+                                        });
+                                        break;
                                     }
                                 }
                             }
                         }
                     }
-                }
-            }
-        }
-    }
 
-    // Ingress and process real-time GameStateMessages (zone transitions, board states, turn changes)
-    if line.contains("GREMessageType_GameStateMessage") || line.contains("GREMessageType_PromptReq") {
-        if let Some(start) = line.find('{') {
-            let json_str = &line[start..];
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) {
-                let messages = v.get("greToClientEvent")
-                    .and_then(|e| e.get("greToClientMessages"))
-                    .and_then(|m| m.as_array());
-
-                if let Some(msgs) = messages {
                     let mut steps: Vec<GameStateStep> = Vec::new();
 
                     for msg in msgs {
@@ -733,7 +727,19 @@ pub fn parse_line(line: &str) -> ParsedEvent {
                     }
 
                     if !steps.is_empty() {
+                        if !connect_events.is_empty() {
+                            connect_events.push(ParsedEvent::GameStateUpdates { steps });
+                            return ParsedEvent::Compound(connect_events);
+                        }
                         return ParsedEvent::GameStateUpdates { steps };
+                    }
+
+                    if !connect_events.is_empty() {
+                        return if connect_events.len() == 1 {
+                            connect_events.pop().unwrap()
+                        } else {
+                            ParsedEvent::Compound(connect_events)
+                        };
                     }
                 }
             }
@@ -1607,6 +1613,59 @@ mod tests {
                 assert_eq!(steps[1].turn_number, 3);
             }
             other => panic!("expected GameStateUpdates, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_connect_resp_and_initial_game_state_emitted_together() {
+        // MTGA bundles GREMessageType_ConnectResp with the opening GameStateType_Full
+        // message in the same greToClientEvent batch. The initial game state carries
+        // both commanders in the Command Zone (zoneId 26); dropping it loses the
+        // opponent's commander unless it later returns to the Command Zone.
+        let combined = r#"[UnityCrossThreadLogger]GreToClientEvent {"greToClientEvent":{"greToClientMessages":[
+            {"type":"GREMessageType_ConnectResp","systemSeatIds":[2],"msgId":2,"connectResp":{"deckMessage":{"deckCards":[75662,83789],"commanderCards":[102841]}}},
+            {"type":"GREMessageType_GameStateMessage","msgId":4,"gameStateMessage":{"type":"GameStateType_Full","gameObjects":[
+                {"instanceId":239,"grpId":105388,"type":"GameObjectType_Card","zoneId":26,"ownerSeatId":1},
+                {"instanceId":240,"grpId":102841,"type":"GameObjectType_Card","zoneId":26,"ownerSeatId":2}
+            ]}}
+        ]}}"#;
+
+        match parse_line(combined) {
+            ParsedEvent::Compound(events) => {
+                assert_eq!(events.len(), 2, "should emit ConnectDeck followed by GameStateUpdates");
+                match &events[0] {
+                    ParsedEvent::ConnectDeck { deck_cards, commander_cards, system_seat_ids } => {
+                        assert_eq!(deck_cards, &vec![75662, 83789]);
+                        assert_eq!(commander_cards, &vec![102841]);
+                        assert_eq!(system_seat_ids, &vec![2]);
+                    }
+                    other => panic!("expected ConnectDeck first, got {:?}", other),
+                }
+                match &events[1] {
+                    ParsedEvent::GameStateUpdates { steps } => {
+                        assert_eq!(steps.len(), 1);
+                        let objects = &steps[0].objects;
+                        assert_eq!(objects.len(), 2);
+                        assert_eq!((objects[0].0, objects[0].1, objects[0].2, objects[0].3), (239, Some(105388), Some(1), 26));
+                        assert_eq!((objects[1].0, objects[1].1, objects[1].2, objects[1].3), (240, Some(102841), Some(2), 26));
+                    }
+                    other => panic!("expected GameStateUpdates second, got {:?}", other),
+                }
+            }
+            other => panic!("expected Compound(ConnectDeck, GameStateUpdates), got {:?}", other),
+        }
+
+        // A ConnectResp-only batch must still yield ConnectDeck on its own.
+        let connect_only = r#"{"greToClientEvent":{"greToClientMessages":[
+            {"type":"GREMessageType_ConnectResp","systemSeatIds":[1],"msgId":2,"connectResp":{"deckMessage":{"deckCards":[75662],"commanderCards":[102841]}}}
+        ]}}"#;
+        match parse_line(connect_only) {
+            ParsedEvent::ConnectDeck { deck_cards, commander_cards, system_seat_ids } => {
+                assert_eq!(deck_cards, vec![75662]);
+                assert_eq!(commander_cards, vec![102841]);
+                assert_eq!(system_seat_ids, vec![1]);
+            }
+            other => panic!("expected ConnectDeck, got {:?}", other),
         }
     }
 

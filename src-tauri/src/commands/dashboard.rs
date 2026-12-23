@@ -34,7 +34,7 @@ pub async fn get_card_win_correlations() -> Result<serde_json::Value, String> {
         r#"
         SELECT 
             mc.grp_id,
-            COALESCE(c.name, 'Unknown') as card_name,
+            COALESCE(NULLIF(c.alt_name, ''), c.name, 'Unknown') as card_name,
             COUNT(DISTINCT m.id) as total_games,
             SUM(CASE WHEN m.result = 'win' THEN 1 ELSE 0 END) as wins,
             SUM(CASE WHEN m.result = 'loss' THEN 1 ELSE 0 END) as losses
@@ -89,7 +89,7 @@ pub async fn get_opponent_commander_records() -> Result<serde_json::Value, Strin
         r#"
         SELECT 
             m.opponent_commander_id as grp_id,
-            COALESCE(c.name, m.opponent_commander_name, 'Unknown Commander') as commander_name,
+            COALESCE(NULLIF(c.alt_name, ''), c.name, m.opponent_commander_name, 'Unknown Commander') as commander_name,
             COUNT(*) as total_matches,
             SUM(CASE WHEN m.result = 'win' THEN 1 ELSE 0 END) as wins,
             SUM(CASE WHEN m.result = 'loss' THEN 1 ELSE 0 END) as losses,

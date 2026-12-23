@@ -56,7 +56,7 @@ pub async fn get_deck_overview() -> Result<Vec<serde_json::Value>, String> {
     //    count matches per commander, join cards_cache for the name.
     let commander_rows = sqlx::query(
         r#"
-        SELECT m.hero_deck_name as deck_name, c.name as commander_name,
+        SELECT m.hero_deck_name as deck_name, COALESCE(NULLIF(c.alt_name, ''), c.name) as commander_name,
                COUNT(*) as n
         FROM matches m
         LEFT JOIN cards_cache c ON m.hero_commander_id = c.grp_id
@@ -74,7 +74,7 @@ pub async fn get_deck_overview() -> Result<Vec<serde_json::Value>, String> {
     let top_commander_rows = sqlx::query(
         r#"
         SELECT deck_name, commander_name, grp_id, n FROM (
-            SELECT m.hero_deck_name as deck_name, c.name as commander_name,
+            SELECT m.hero_deck_name as deck_name, COALESCE(NULLIF(c.alt_name, ''), c.name) as commander_name,
                    MIN(m.hero_commander_id) as grp_id, COUNT(*) as n,
                    ROW_NUMBER() OVER (PARTITION BY m.hero_deck_name ORDER BY COUNT(*) DESC, c.name ASC) as rn
             FROM matches m
@@ -95,7 +95,7 @@ pub async fn get_deck_overview() -> Result<Vec<serde_json::Value>, String> {
     let top_card_rows = sqlx::query(
         r#"
         SELECT deck_name, card_name, grp_id FROM (
-            SELECT m.hero_deck_name as deck_name, c.name as card_name,
+            SELECT m.hero_deck_name as deck_name, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name,
                    MIN(c.grp_id) as grp_id,
                    ROW_NUMBER() OVER (PARTITION BY m.hero_deck_name ORDER BY RANDOM()) as rn
             FROM match_cards mc
@@ -140,7 +140,7 @@ pub async fn get_deck_overview() -> Result<Vec<serde_json::Value>, String> {
     let key_card_rows = sqlx::query(
         r#"
         SELECT m.hero_deck_name as deck_name,
-               c.name, MIN(c.grp_id) as grp_id,
+               COALESCE(NULLIF(c.alt_name, ''), c.name) as name, MIN(c.grp_id) as grp_id,
                MAX(c.cmc) as cmc,
                c.card_type, c.mana_cost, c.rarity, c.set_code, c.color_identity
         FROM match_cards mc
@@ -248,7 +248,7 @@ pub async fn get_deck_overview() -> Result<Vec<serde_json::Value>, String> {
         let placeholders = all_true_grps.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let q = format!(
             r#"
-            SELECT grp_id, name, card_type, mana_cost, cmc, rarity, set_code, color_identity
+            SELECT grp_id, COALESCE(NULLIF(alt_name, ''), name) as name, card_type, mana_cost, cmc, rarity, set_code, color_identity
             FROM cards_cache WHERE grp_id IN ({})
             "#, placeholders
         );
@@ -732,7 +732,7 @@ pub async fn get_deck_detail(deck_name: String) -> Result<serde_json::Value, Str
         if let Some(cgid) = cmd_grp {
             if cgid > 0 {
                 let name_row = sqlx::query_scalar::<_, String>(
-                    "SELECT name FROM cards_cache WHERE grp_id = ?"
+                    "SELECT COALESCE(NULLIF(alt_name, ''), name) FROM cards_cache WHERE grp_id = ?"
                 )
                 .bind(cgid)
                 .fetch_optional(db.pool())
@@ -759,7 +759,7 @@ pub async fn get_deck_detail(deck_name: String) -> Result<serde_json::Value, Str
             let commander_row = sqlx::query(
                 r#"
                 SELECT commander_name, grp_id FROM (
-                    SELECT c.name as commander_name, MIN(m.hero_commander_id) as grp_id, COUNT(*) as n,
+                    SELECT COALESCE(NULLIF(c.alt_name, ''), c.name) as commander_name, MIN(m.hero_commander_id) as grp_id, COUNT(*) as n,
                            ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, c.name ASC) as rn
                     FROM matches m
                     JOIN cards_cache c ON m.hero_commander_id = c.grp_id
@@ -1041,7 +1041,7 @@ pub async fn get_deck_detail(deck_name: String) -> Result<serde_json::Value, Str
     // Deck card achievements grouped by achievement type and top card achievements (Hero non-tokens only)
     let achievement_rows = sqlx::query_as::<_, (i64, Option<String>, String)>(
         r#"
-        SELECT i.grp_id, c.name as card_name, i.titles
+        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, i.titles
         FROM match_impactful_cards i
         JOIN matches m ON i.match_id = m.id
         LEFT JOIN cards_cache c ON i.grp_id = c.grp_id
@@ -1260,7 +1260,7 @@ pub async fn query_deck_owned_stats(
     let mut name_map: HashMap<i64, String> = HashMap::new();
     if !all_ids.is_empty() {
         let placeholders = all_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-        let q = format!("SELECT grp_id, name FROM cards_cache WHERE grp_id IN ({})", placeholders);
+        let q = format!("SELECT grp_id, COALESCE(NULLIF(alt_name, ''), name) as name FROM cards_cache WHERE grp_id IN ({})", placeholders);
         let mut q = sqlx::query(&q);
         for id in &all_ids { q = q.bind(*id); }
         let rows = q.fetch_all(pool).await.map_err(|e| e.to_string())?;
@@ -1358,7 +1358,7 @@ pub async fn get_deck_cards(deck_name: String) -> Result<serde_json::Value, Stri
     if is_brawl {
         let cmd_row = sqlx::query(
             r#"
-            SELECT c.name, c.grp_id, c.color_identity, c.mana_cost, c.rarity FROM (
+            SELECT COALESCE(NULLIF(c.alt_name, ''), c.name) as name, c.grp_id, c.color_identity, c.mana_cost, c.rarity FROM (
                 SELECT m.hero_commander_id, COUNT(*) as n
                 FROM matches m
                 WHERE m.hero_deck_name = ? AND m.hero_commander_id IS NOT NULL
@@ -1387,7 +1387,7 @@ pub async fn get_deck_cards(deck_name: String) -> Result<serde_json::Value, Stri
 
     let rows = sqlx::query(
         r#"
-        SELECT c.name,
+        SELECT COALESCE(NULLIF(c.alt_name, ''), c.name) as name,
                MIN(c.grp_id) as grp_id,
                MAX(mc.count) as max_count,
                SUM(mc.count) as total_count,
@@ -1742,7 +1742,7 @@ pub async fn get_deck_list_status(deck_name: String) -> Result<serde_json::Value
     // Logged distinct card names for this deck (player side).
     let logged_rows = sqlx::query(
         r#"
-        SELECT DISTINCT c.name
+        SELECT DISTINCT COALESCE(NULLIF(c.alt_name, ''), c.name) as name
         FROM match_cards mc
         JOIN matches m ON mc.match_id = m.id
         JOIN cards_cache c ON mc.grp_id = c.grp_id
@@ -1807,7 +1807,7 @@ pub async fn export_decklist(deck_name: String, source: String) -> Result<serde_
         // per-match max copies as the count.
         let rows = sqlx::query(
             r#"
-            SELECT c.name, MIN(c.grp_id) as grp_id, MAX(mc.count) as max_count
+            SELECT COALESCE(NULLIF(c.alt_name, ''), c.name) as name, MIN(c.grp_id) as grp_id, MAX(mc.count) as max_count
             FROM match_cards mc
             JOIN matches m ON mc.match_id = m.id
             JOIN cards_cache c ON mc.grp_id = c.grp_id

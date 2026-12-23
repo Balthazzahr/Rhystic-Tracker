@@ -564,7 +564,7 @@ pub async fn get_live_match_state(state: tauri::State<'_, SharedMatchState>) -> 
                     let pool = db_mgr.pool();
                     let rows = sqlx::query(
                         r#"
-                        SELECT i.grp_id, COALESCE(c.name, 'Unknown') as card_name,
+                        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name, 'Unknown') as card_name,
                                i.total_damage, i.max_hit, i.damage_combat, i.damage_spell,
                                i.titles
                         FROM match_impactful_cards i
@@ -607,7 +607,7 @@ pub async fn get_live_match_state(state: tauri::State<'_, SharedMatchState>) -> 
 
                     let ach_rows = sqlx::query(
                         r#"
-                        SELECT i.grp_id, COALESCE(c.name, 'Unknown') as card_name, i.titles
+                        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name, 'Unknown') as card_name, i.titles
                         FROM match_impactful_cards i
                         LEFT JOIN cards_cache c ON i.grp_id = c.grp_id
                         WHERE i.match_id = ? AND i.seat_id = ?
@@ -647,7 +647,7 @@ pub async fn get_live_match_state(state: tauri::State<'_, SharedMatchState>) -> 
                     let event_rows = sqlx::query(
                         r#"
                         SELECT e.turn_number, e.seat_id, e.event_type, e.grp_id,
-                               c.name, c.card_type
+                               COALESCE(NULLIF(c.alt_name, ''), c.name) as name, c.card_type
                         FROM match_turn_events e
                         LEFT JOIN cards_cache c ON e.grp_id = c.grp_id
                         WHERE e.match_id = ?

@@ -18,7 +18,7 @@ pub async fn get_global_achievements() -> Result<serde_json::Value, String> {
 
     let rows = sqlx::query(
         r#"
-        SELECT i.grp_id, c.name as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code, i.titles, m.timestamp as match_timestamp, m.id as match_id
+        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code, i.titles, m.timestamp as match_timestamp, m.id as match_id
         FROM match_impactful_cards i
         JOIN matches m ON i.match_id = m.id
         LEFT JOIN cards_cache c ON i.grp_id = c.grp_id
@@ -316,7 +316,7 @@ pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
     // 1.1 Highest Combat Damage in a Single Hit
     let combat_single_hit = sqlx::query(
         r#"
-        SELECT i.grp_id, c.name as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
+        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
                MAX(CASE WHEN i.max_hit_combat > 0 THEN i.max_hit_combat ELSE (CASE WHEN i.damage_combat > 0 THEN i.max_hit ELSE 0 END) END) as record_value
         FROM match_impactful_cards i
         JOIN matches m ON i.match_id = m.id
@@ -340,7 +340,7 @@ pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
     // 1.2 Highest Combat Damage over an entire match (single game record)
     let combat_match_damage = sqlx::query(
         r#"
-        SELECT i.grp_id, c.name as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
+        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
                MAX(i.damage_combat) as record_value
         FROM match_impactful_cards i
         JOIN matches m ON i.match_id = m.id
@@ -361,7 +361,7 @@ pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
     // 1.3 Total Highest Combat Damage over all logged matches
     let combat_lifetime_damage = sqlx::query(
         r#"
-        SELECT i.grp_id, c.name as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
+        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
                SUM(i.damage_combat) as record_value
         FROM match_impactful_cards i
         JOIN matches m ON i.match_id = m.id
@@ -386,7 +386,7 @@ pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
     // 2.1 Highest Non-Combat Damage in a Single Hit / Spell Cast (AoE aggregated)
     let spell_single_hit = sqlx::query(
         r#"
-        SELECT i.grp_id, c.name as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
+        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
                MAX(CASE WHEN i.max_hit_spell > 0 THEN i.max_hit_spell ELSE (CASE WHEN i.damage_spell > 0 THEN i.max_hit ELSE 0 END) END) as record_value
         FROM match_impactful_cards i
         JOIN matches m ON i.match_id = m.id
@@ -410,7 +410,7 @@ pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
     // 2.2 Highest Non-Combat Damage over an entire match (single game record)
     let spell_match_damage = sqlx::query(
         r#"
-        SELECT i.grp_id, c.name as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
+        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
                MAX(i.damage_spell) as record_value
         FROM match_impactful_cards i
         JOIN matches m ON i.match_id = m.id
@@ -431,7 +431,7 @@ pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
     // 2.3 Total Highest Non-Combat Damage over all logged matches
     let spell_lifetime_damage = sqlx::query(
         r#"
-        SELECT i.grp_id, c.name as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
+        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
                SUM(i.damage_spell) as record_value
         FROM match_impactful_cards i
         JOIN matches m ON i.match_id = m.id
@@ -456,7 +456,7 @@ pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
     // 3.1 Most Decorated Cards (Total Lifetime Achievements / Honors Awarded)
     let rows_honors = sqlx::query(
         r#"
-        SELECT i.grp_id, c.name as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code, i.titles
+        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code, i.titles
         FROM match_impactful_cards i
         JOIN matches m ON i.match_id = m.id
         LEFT JOIN cards_cache c ON i.grp_id = c.grp_id
@@ -530,7 +530,7 @@ pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
     // 3.2 Card Draw Engines (Cards causing extra card draws across matches)
     let top_draw_engines = sqlx::query(
         r#"
-        SELECT i.grp_id, c.name as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
+        SELECT i.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
                SUM(i.cards_drawn) as record_value
         FROM match_impactful_cards i
         JOIN matches m ON i.match_id = m.id
@@ -555,7 +555,7 @@ pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
     // 3.3 Battlefield Stalwarts (Non-land cards cast/played the most times)
     let top_stalwarts = sqlx::query(
         r#"
-        SELECT e.grp_id, c.name as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
+        SELECT e.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as card_name, c.mana_cost, c.card_type, c.rarity, c.set_code,
                COUNT(*) as record_value
         FROM match_turn_events e
         JOIN matches m ON e.match_id = m.id

@@ -3656,6 +3656,34 @@ use super::*;
     }
 
     #[test]
+    fn test_initial_command_zone_objects_record_both_commanders_for_each_hero_seat() {
+        // Mirrors the opening GameStateType_Full batch parsed after ConnectResp:
+        // both commanders start in the Command Zone (zoneId 26). Detection must
+        // work regardless of which seat the hero occupies.
+        for (hero_seat, opp_seat, hero_cmd, opp_cmd) in [
+            (1u32, 2u32, 102841u32, 107792u32),
+            (2u32, 1u32, 102841u32, 105388u32),
+        ] {
+            let mut assembler = MatchAssembler::new();
+            assembler.set_player_info("hero_id".to_string(), "Hero".to_string());
+            assembler.start_match(format!("m-brawl-seat-{}", hero_seat), "Brawl".to_string(), false);
+            assembler.update_reserved_players(&serde_json::json!([
+                { "userId": "hero_id", "playerName": "Hero", "systemSeatId": hero_seat, "teamId": hero_seat },
+                { "userId": "opp_id", "playerName": "Opponent", "systemSeatId": opp_seat, "teamId": opp_seat }
+            ]));
+            assembler.set_connect_deck(&[75662, 83789], &[hero_cmd], &[hero_seat]);
+
+            // Initial GameStateMessage(gameObjects): opponent commander first, hero commander second.
+            assembler.process_game_object(239, Some(opp_cmd), Some(opp_seat), 26, true, false, None);
+            assembler.process_game_object(240, Some(hero_cmd), Some(hero_seat), 26, true, false, None);
+
+            let active = assembler.active_match.as_ref().expect("active match");
+            assert_eq!(active.opponent_commander_id, Some(opp_cmd), "opponent commander must be recorded when hero seat is {}", hero_seat);
+            assert_eq!(active.player_commander_id, Some(hero_cmd), "hero commander must be recorded when hero seat is {}", hero_seat);
+        }
+    }
+
+    #[test]
     fn test_achievement_negator_tales_end_countering_the_great_henge() {
         let mut assembler = MatchAssembler::new();
         assembler.set_player_info("hero_id".to_string(), "Hero".to_string());

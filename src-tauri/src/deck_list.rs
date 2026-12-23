@@ -58,8 +58,9 @@ fn parse_line(line: &str) -> Option<(i64, String, Option<String>, Option<String>
 /// exact lookup fails we retry with the leading "A-" stripped.
 async fn resolve_by_name(pool: &Pool<Sqlite>, name: &str) -> Result<Option<i64>, sqlx::Error> {
     let row = sqlx::query(
-        "SELECT MIN(grp_id) as grp_id FROM cards_cache WHERE name = ?"
+        "SELECT MIN(grp_id) as grp_id FROM cards_cache WHERE name = ? OR alt_name = ?"
     )
+    .bind(name)
     .bind(name)
     .fetch_optional(pool)
     .await?;
@@ -68,8 +69,9 @@ async fn resolve_by_name(pool: &Pool<Sqlite>, name: &str) -> Result<Option<i64>,
     }
     if let Some(stripped) = name.strip_prefix("A-") {
         let row2 = sqlx::query(
-            "SELECT MIN(grp_id) as grp_id FROM cards_cache WHERE name = ?"
+            "SELECT MIN(grp_id) as grp_id FROM cards_cache WHERE name = ? OR alt_name = ?"
         )
+        .bind(stripped)
         .bind(stripped)
         .fetch_optional(pool)
         .await?;

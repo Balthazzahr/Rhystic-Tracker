@@ -277,6 +277,7 @@ pub async fn sync_card_cache(pool: &Pool<Sqlite>) -> Result<(usize, u128), Box<d
         SELECT 
             c.GrpId as grp_id,
             MIN(l.Loc) as name,
+            MIN(alt.Loc) as alt_name,
             l_type.Loc as card_type,
             c.OldSchoolManaText as mana_cost,
             c.Colors as colors,
@@ -286,6 +287,7 @@ pub async fn sync_card_cache(pool: &Pool<Sqlite>) -> Result<(usize, u128), Box<d
             c.CollectorNumber as collector_number
         FROM Cards c
         JOIN Localizations_enUS l ON c.TitleId = l.LocId
+        LEFT JOIN Localizations_enUS alt ON c.AltTitleId = alt.LocId AND c.AltTitleId != 0
         LEFT JOIN Localizations_enUS l_type ON c.TypeTextId = l_type.LocId
         GROUP BY c.GrpId;
         "#
@@ -301,6 +303,10 @@ pub async fn sync_card_cache(pool: &Pool<Sqlite>) -> Result<(usize, u128), Box<d
         let grp_id: i64 = r.get("grp_id");
         let raw_name: String = r.get("name");
         let name = clean_card_name(&raw_name);
+        let raw_alt_name: Option<String> = r.get("alt_name");
+        let alt_name = raw_alt_name
+            .map(|s| clean_card_name(&s))
+            .filter(|s| !s.is_empty());
         let card_type: Option<String> = r.get("card_type");
         let mana_cost: Option<String> = r.get("mana_cost");
         let colors: Option<String> = r.get("colors");
@@ -314,12 +320,13 @@ pub async fn sync_card_cache(pool: &Pool<Sqlite>) -> Result<(usize, u128), Box<d
         sqlx::query(
             r#"
             INSERT OR REPLACE INTO cards_cache (
-                grp_id, name, card_type, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number, last_updated
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATETIME('now'))
+                grp_id, name, alt_name, card_type, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number, last_updated
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATETIME('now'))
             "#
         )
         .bind(grp_id)
         .bind(name)
+        .bind(alt_name)
         .bind(card_type)
         .bind(mana_cost)
         .bind(cmc)
@@ -333,6 +340,20 @@ pub async fn sync_card_cache(pool: &Pool<Sqlite>) -> Result<(usize, u128), Box<d
     }
 
     tx.commit().await?;
+
+    // Drop any stale in-memory metadata cached before the re-import so
+    // alt-title display names take effect immediately.
+    if let Ok(mut guard) = get_card_cache().write() {
+        guard.clear();
+    }
+
+    // Record that alternate titles have been imported so startup skips re-sync.
+    let _ = sqlx::query(
+        "INSERT INTO app_meta (key, value) VALUES ('card_alt_names_synced', '1') \
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    )
+    .execute(pool)
+    .await;
 
     let elapsed_ms = start_time.elapsed().as_millis();
     println!("[CARD DB] Bulk imported {} cards into cards_cache in {} ms", count, elapsed_ms);
@@ -359,7 +380,7 @@ pub async fn get_card_metadata(pool: &Pool<Sqlite>, grp_id: i64) -> Result<Optio
 
     let row = sqlx::query(
         r#"
-        SELECT grp_id, name, card_type, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number
+        SELECT grp_id, COALESCE(NULLIF(alt_name, ''), name) as name, card_type, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number
         FROM cards_cache
         WHERE grp_id = ?
         "#
@@ -426,7 +447,7 @@ pub async fn get_batch_card_metadata(pool: &Pool<Sqlite>, grp_ids: &[i64]) -> Re
     for chunk in missing.chunks(100) {
         let placeholders = chunk.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let query_str = format!(
-            "SELECT grp_id, name, card_type, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number FROM cards_cache WHERE grp_id IN ({})",
+            "SELECT grp_id, COALESCE(NULLIF(alt_name, ''), name) as name, card_type, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number FROM cards_cache WHERE grp_id IN ({})",
             placeholders
         );
         let mut query = sqlx::query(&query_str);
@@ -480,13 +501,14 @@ pub async fn get_card_metadata_by_name(
 ) -> Result<Option<CardMetadata>, Box<dyn std::error::Error>> {
     let row = sqlx::query(
         r#"
-        SELECT grp_id, name, card_type, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number
+        SELECT grp_id, COALESCE(NULLIF(alt_name, ''), name) as name, card_type, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number
         FROM cards_cache
-        WHERE name = ?
+        WHERE name = ? OR alt_name = ?
         ORDER BY CASE WHEN lower(card_type) NOT LIKE '%land%' THEN 0 ELSE 1 END, grp_id ASC
         LIMIT 1
         "#
     )
+    .bind(name)
     .bind(name)
     .fetch_optional(pool)
     .await?;
@@ -535,6 +557,7 @@ mod tests {
             CREATE TABLE cards_cache (
                 grp_id INTEGER PRIMARY KEY,
                 name TEXT NOT NULL,
+                alt_name TEXT,
                 mana_cost TEXT,
                 cmc INTEGER NOT NULL DEFAULT 0,
                 colors TEXT,
@@ -561,6 +584,17 @@ mod tests {
         .await
         .unwrap();
 
+        // Alternate-title printing: display name should prefer alt_name.
+        sqlx::query(
+            r#"
+            INSERT INTO cards_cache (grp_id, name, alt_name, set_code, rarity, collector_number, last_updated)
+            VALUES (106934, 'Sisay, Weatherlight Captain', 'Kirk, Alluring Upstart', 'SDS', 4, '4', DATETIME('now'));
+            "#
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
         // cmc is 0 in the cache but the card costs 6 — get_card_metadata must
         // backfill it from the mana cost (o3oBoBoB = 3 + B + B + B = 6).
         let card = get_card_metadata(&pool, 69530).await.unwrap().expect("Card should exist in cache");
@@ -568,6 +602,20 @@ mod tests {
         assert_eq!(card.cmc, 6);
         assert_eq!(card.set_code, Some("WAR".to_string()));
         assert_eq!(card.rarity, 4);
+
+        let alt_card = get_card_metadata(&pool, 106934).await.unwrap().expect("Alt-title card should exist");
+        assert_eq!(alt_card.name, "Kirk, Alluring Upstart");
+
+        let alt_by_name = get_card_metadata_by_name(&pool, "Kirk, Alluring Upstart")
+            .await
+            .unwrap()
+            .expect("Alt title should resolve by name");
+        assert_eq!(alt_by_name.grp_id, 106934);
+        let base_by_name = get_card_metadata_by_name(&pool, "Sisay, Weatherlight Captain")
+            .await
+            .unwrap()
+            .expect("Canonical title should still resolve");
+        assert_eq!(base_by_name.grp_id, 106934);
 
         let missing = get_card_metadata(&pool, 999999).await.unwrap();
         assert!(missing.is_none());
