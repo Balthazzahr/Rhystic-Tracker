@@ -56,7 +56,12 @@ export function useMasteryPass() {
   useEffect(() => {
     fetchPass();
     const interval = setInterval(() => fetchPass(false), 60000);
-    return () => clearInterval(interval);
+    const handleSync = () => fetchPass(true);
+    window.addEventListener("rhystic-mastery-updated", handleSync);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("rhystic-mastery-updated", handleSync);
+    };
   }, [fetchPass]);
 
   return { pass, loading, refetch: () => fetchPass(true) };

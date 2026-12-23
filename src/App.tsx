@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ManaPip } from './components/ManaPip';
 import { getCardStylePref } from './utils/cardStylePrefs';
+import { cleanCardName } from './utils/cardImageCache';
 import { SettingsView } from './components/SettingsView';
 import { CardItem } from './components/CardBreakdown';
 import { FullMatchInfoModal } from './components/FullMatchInfoModal';
@@ -390,6 +391,23 @@ export default function App() {
   const [overlayFlavors, setOverlayFlavors] = useState<Record<string, string>>({});
   const [collectionRefreshTrigger, setCollectionRefreshTrigger] = useState(0);
 
+  // Live Library Sync updates (and collection snapshot restores) emit this
+  // event; refresh the card library and dashboard widgets immediately.
+  useEffect(() => {
+    const unlisten = listen('live-library-synced', () => {
+      setCollectionRefreshTrigger((n) => n + 1);
+      window.dispatchEvent(new CustomEvent('rhystic-collection-updated', { detail: {} }));
+      window.dispatchEvent(new Event('rhystic-economy-updated'));
+      window.dispatchEvent(new Event('rhystic-quests-updated'));
+      window.dispatchEvent(new Event('rhystic-reward-tracks-updated'));
+      window.dispatchEvent(new Event('rhystic-rank-updated'));
+      window.dispatchEvent(new Event('rhystic-mastery-updated'));
+    });
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, []);
+
   // Dynamic Scryfall New Set Release Detection & Reminder Popup
   const [detectedNewSets, setDetectedNewSets] = useState<DetectedSet[]>([]);
   const [allScryfallSets, setAllScryfallSets] = useState<any[]>([]);
@@ -690,15 +708,43 @@ export default function App() {
         setOverlayStats(res?.stats || null);
         let initialKey: string | null = null;
         if (printings.length > 0) {
-          // Prefer the saved card-style preference; else the newest printing.
-          const pref = getCardStylePref(name);
-          const prefKey = pref?.setCode && pref?.collectorNumber
-            ? `${normalizeScryfallSetCode(pref.setCode)}|${cleanCollectorNumber(pref.collectorNumber)}`
+          const openedName = (cleanCardName(deckCardOverlay?.card?.name) || '').toLowerCase();
+          const openedGrpId = Number(deckCardOverlay?.card?.grp_id || 0);
+          const canonicalName = cleanCardName(
+            res?.primary_name || printings[0]?.primary_name || printings[0]?.name || name
+          );
+          const nameMatches = (p: any) =>
+            !openedName || (cleanCardName(p?.name) || '').toLowerCase() === openedName;
+
+          // 1. Explicit saved default printing wins.
+          // 2. Otherwise keep the printing the card came from when its display
+          //    name matches (e.g. a deck using the Universes Beyond alt printing).
+          // 3. If the source card only carries the primary name (e.g. merged
+          //    collection rows whose newest printing is the alt art), prefer an
+          //    owned primary-name printing so the default stays the primary title.
+          const pref =
+            getCardStylePref(canonicalName) ||
+            (canonicalName !== name ? getCardStylePref(name) : null);
+          const prefKey =
+            pref?.setCode && pref?.collectorNumber
+              ? `${normalizeScryfallSetCode(pref.setCode)}|${cleanCollectorNumber(pref.collectorNumber)}`
+              : null;
+          const savedByPref = prefKey
+            ? printings.find((p: any) => printingKey(p) === prefKey)
             : null;
-          const saved = prefKey
-            ? printings.find((p) => printingKey(p) === prefKey)
-            : null;
-          initialKey = saved ? printingKey(saved) : (prefKey || printingKey(printings[0]));
+          const exactGrp = printings.find(
+            (p: any) => openedGrpId > 0 && Number(p.grp_id) === openedGrpId && nameMatches(p)
+          );
+          const matchingName = printings.filter(nameMatches);
+          const ownedMatching = matchingName.find((p: any) => Number(p.owned_count || 0) > 0);
+          const chosen =
+            savedByPref ||
+            exactGrp ||
+            ownedMatching ||
+            matchingName[0] ||
+            printings.find((p: any) => openedGrpId > 0 && Number(p.grp_id) === openedGrpId) ||
+            printings[0];
+          initialKey = chosen ? printingKey(chosen) : null;
           setOverlaySelected(initialKey);
         }
 

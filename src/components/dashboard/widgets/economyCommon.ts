@@ -107,12 +107,15 @@ export function usePlayerEconomy(pollIntervalMs = 60000) {
     }, jitter);
 
     const handleFocus = () => fetchEconomy(false);
+    const handleSync = () => fetchEconomy(true);
     window.addEventListener("focus", handleFocus);
+    window.addEventListener("rhystic-economy-updated", handleSync);
 
     return () => {
       clearTimeout(jitterTimeout);
       if (interval) clearInterval(interval);
       window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("rhystic-economy-updated", handleSync);
     };
   }, [fetchEconomy, pollIntervalMs]);
 

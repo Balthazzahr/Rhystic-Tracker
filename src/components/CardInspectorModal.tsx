@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X } from 'lucide-react';
+import { invoke } from '@tauri-apps/api/core';
 import { CustomDropdown } from './CustomDropdown';
 import { ManaFontPip } from './ManaFontPip';
 import { parseMtgaManaCost } from '../utils/manaUtils';
@@ -119,12 +120,40 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
   }, [cardName, isOpen, overlaySelected]);
 
   const [styleRev, setStyleRev] = useState(0);
+  const [ownershipLocked, setOwnershipLocked] = useState(false);
+  const [ownershipError, setOwnershipError] = useState<string | null>(null);
 
   useEffect(() => {
     const handleStyleChange = () => setStyleRev((r) => r + 1);
     window.addEventListener('rhystic-card-style-changed', handleStyleChange);
     return () => window.removeEventListener('rhystic-card-style-changed', handleStyleChange);
   }, []);
+
+  // Collection ownership is read-only while Live Library Sync is the
+  // authoritative source; log/manual mode unlocks the diamonds again.
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    const refreshAuthority = async () => {
+      try {
+        const authority = await invoke<string>('get_collection_sync_authority');
+        if (!cancelled) setOwnershipLocked(authority === 'memory');
+      } catch {
+        if (!cancelled) setOwnershipLocked(false);
+      }
+    };
+    refreshAuthority();
+    const handleCollectionChange = () => refreshAuthority();
+    window.addEventListener('rhystic-collection-updated', handleCollectionChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('rhystic-collection-updated', handleCollectionChange);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) setOwnershipError(null);
+  }, [isOpen, deckCardOverlay?.card?.grp_id]);
 
   const aggregatedAchievements = useMemo(() => {
     if (!overlayStats?.lifetime_titles) return [];
@@ -167,6 +196,18 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
   const accentColor = palette?.accent || '#6B7280';
   const selPrinting = overlayPrintings.find((p) => printingKey(p) === overlaySelected);
   const rarity = selPrinting?.rarity ?? deckCardOverlay.card.rarity;
+  const primaryCardName =
+    cleanCardName(deckCardOverlay?.card?.primary_name) ||
+    cleanCardName(overlayPrintings[0]?.primary_name) ||
+    cleanCardName(overlayPrintings[0]?.name) ||
+    cardName;
+  // The selected printing's own title (e.g. Starfleet HQ for Stardates, or the
+  // canonical Phyrexian Tower for standard printings). Falls back to the
+  // canonical primary name while printings are loading.
+  const displayCardName =
+    cleanCardName(selPrinting?.name) ||
+    primaryCardName;
+  const displayNameLower = displayCardName.toLowerCase();
 
   return (
     <div
@@ -204,8 +245,8 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                 : undefined;
               return (
                 <CardImage
-                  key={`${cardName}:${printingSetCode || ''}:${selPrinting?.collector_number || ''}`}
-                  name={cardName}
+                  key={`${primaryCardName}:${printingSetCode || ''}:${selPrinting?.collector_number || ''}`}
+                  name={primaryCardName}
                   version="normal"
                   printing={
                     selPrinting
@@ -213,7 +254,7 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                       : undefined
                   }
                   className="w-full aspect-[2.5/3.5] shadow-2xl block border border-white/15"
-                  alt={cardName}
+                  alt={displayCardName}
                 />
               );
             })()}
@@ -227,7 +268,10 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                 {(() => {
                   // styleRev ensures component re-renders when preferences change
                   void styleRev;
-                  const currentPref = getCardStylePref(cardName);
+                  const legacyName = cardName;
+                  const currentPref =
+                    getCardStylePref(primaryCardName) ||
+                    (legacyName && legacyName !== primaryCardName ? getCardStylePref(legacyName) : null);
                   const isCurrentDefault = Boolean(
                     currentPref &&
                     selPrinting &&
@@ -239,7 +283,8 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                     return (
                       <button
                         onClick={() => {
-                          clearCardStylePref(cardName);
+                          clearCardStylePref(primaryCardName);
+                          if (legacyName && legacyName !== primaryCardName) clearCardStylePref(legacyName);
                           onStyleChanged?.();
                         }}
                         className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer flex items-center gap-1"
@@ -255,7 +300,7 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                     return (
                       <button
                         onClick={() => {
-                          setCardStylePref(cardName, {
+                          setCardStylePref(primaryCardName, {
                             setCode: selPrinting.set_code,
                             collectorNumber: selPrinting.collector_number,
                             grpId: selPrinting.grp_id || null,
@@ -281,10 +326,14 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                           label: overlayPrintingsLoading ? 'Loading printings…' : 'No printings found',
                         },
                       ]
-                    : overlayPrintings.map((p) => ({
-                        value: printingKey(p),
-                        label: p.set_name ? `${p.set_name} (${p.set_code})` : p.set_code,
-                      }))
+                    : overlayPrintings.map((p) => {
+                        const base = p.set_name ? `${p.set_name} (${p.set_code})` : p.set_code;
+                        const hasAltTitle = Boolean(p.name && p.primary_name && p.name !== p.primary_name);
+                        return {
+                          value: printingKey(p),
+                          label: hasAltTitle ? `${base} — ${p.name}` : base,
+                        };
+                      })
                 }
                 value={overlaySelected ?? ''}
                 onChange={(val) => {
@@ -304,7 +353,7 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
             {/* Header: Title & Mana Cost */}
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5 shrink-0">
               <h3 className="text-lg font-bold font-sans uppercase tracking-wide text-white leading-tight">
-                {cardName}
+                {displayCardName}
               </h3>
               <span className="shrink-0 flex items-center gap-1">
                 {parseMtgaManaCost(deckCardOverlay.card.mana_cost || '').map((s, i) => (
@@ -398,9 +447,9 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                 const face =
                   scry.card_faces?.find(
                     (f: any) =>
-                      f.name?.toLowerCase().trim() === cardName.toLowerCase().trim() ||
-                      f.name?.toLowerCase().includes(cardName.toLowerCase()) ||
-                      cardName.toLowerCase().includes(f.name?.toLowerCase())
+                      f.name?.toLowerCase().trim() === primaryCardName.toLowerCase().trim() ||
+                      f.name?.toLowerCase().includes(displayNameLower) ||
+                      displayNameLower.includes(f.name?.toLowerCase())
                   ) ||
                   scry.card_faces?.[0] ||
                   null;
@@ -455,19 +504,42 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
               })()}
 
             {/* Ownership 4-Diamond Selector */}
-            <div className="pt-3 shrink-0 border-t border-white/10 flex items-center justify-between">
-              <span className="text-xs font-mono uppercase font-bold text-neutral-300">
-                Owned Copies
-              </span>
-              <div className="flex items-center gap-3">
+            <div className="pt-3 shrink-0 border-t border-white/10">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-mono uppercase font-bold text-neutral-300">
+                  Owned Copies
+                </span>
+                <div className="flex items-center gap-3" title={ownershipLocked ? 'Synchronized from live client' : undefined}>
                 {[1, 2, 3, 4].map((slot) => {
                   const curOwned =
                     overlayStats?.owned_count ?? deckCardOverlay?.card?.owned_count ?? 0;
                   const isFilled = slot <= curOwned;
+                  const diamond = (
+                    <span
+                      className="inline-block w-3 h-3 rotate-45 transition-colors border"
+                      style={{
+                        backgroundColor: isFilled ? accentColor : 'transparent',
+                        borderColor: isFilled ? accentColor : '#64748B',
+                        boxShadow: isFilled ? `0 0 6px ${accentColor}88` : 'none',
+                      }}
+                    />
+                  );
+                  if (ownershipLocked) {
+                    return (
+                      <span
+                        key={slot}
+                        className="p-1 inline-flex"
+                        title="Synchronized from live client"
+                      >
+                        {diamond}
+                      </span>
+                    );
+                  }
                   return (
                     <button
                       key={slot}
                       onClick={async () => {
+                        setOwnershipError(null);
                         const newCount = slot === 1 && curOwned === 1 ? 0 : slot;
                         const targetGrp =
                           selPrinting?.grp_id || deckCardOverlay?.card?.grp_id || overlayPrintings[0]?.grp_id;
@@ -479,7 +551,6 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                           prev ? { ...prev, card: { ...prev.card, owned_count: newCount } } : prev
                         );
                         try {
-                          const { invoke } = await import('@tauri-apps/api/core');
                           await invoke('update_collection_card_count', {
                             grpId: targetGrp,
                             count: newCount,
@@ -491,24 +562,33 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                             })
                           );
                         } catch (err) {
+                          // Revert optimistic count; backend may have locked ownership.
+                          setOverlayStats((prev: any) =>
+                            prev ? { ...prev, owned_count: curOwned } : { owned_count: curOwned }
+                          );
+                          setDeckCardOverlay((prev: any) =>
+                            prev ? { ...prev, card: { ...prev.card, owned_count: curOwned } } : prev
+                          );
+                          const msg = typeof err === 'string' ? err : (err as any)?.message || String(err);
+                          setOwnershipError(msg);
+                          if (msg.toLowerCase().includes('locked')) setOwnershipLocked(true);
                           console.error('Failed to update card ownership:', err);
                         }
                       }}
                       className="group p-1 transition-transform hover:scale-125 focus:outline-none cursor-pointer"
                       title={`Set ${slot} copy owned`}
                     >
-                      <span
-                        className="inline-block w-3 h-3 rotate-45 transition-colors border"
-                        style={{
-                          backgroundColor: isFilled ? accentColor : 'transparent',
-                          borderColor: isFilled ? accentColor : '#64748B',
-                          boxShadow: isFilled ? `0 0 6px ${accentColor}88` : 'none',
-                        }}
-                      />
+                      {diamond}
                     </button>
                   );
                 })}
+                </div>
               </div>
+              {ownershipError && !ownershipLocked && (
+                <p className="text-[10px] font-mono text-red-300 pt-1.5 leading-snug break-words">
+                  {ownershipError}
+                </p>
+              )}
             </div>
 
             {/* Achievements Section (Badge Only Compact Viewer - Highest Tier Only) */}

@@ -22,8 +22,14 @@ pub async fn get_card_info_by_name(name: String) -> Result<Option<card_db::CardM
 #[tauri::command]
 pub async fn get_card_printings(name: String) -> Result<serde_json::Value, String> {
     let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
-    let pool = db.pool();
+    card_printings_for_pool(db.pool(), name).await
+}
 
+/// Core of `get_card_printings` split out so tests can pass their own pool.
+pub async fn card_printings_for_pool(
+    pool: &sqlx::Pool<sqlx::Sqlite>,
+    name: String,
+) -> Result<serde_json::Value, String> {
     // Resolve alternate-title inputs (e.g. "Kirk, Alluring Upstart") to the
     // canonical card name shared by all printings of the card.
     let canonical_name: Option<String> = sqlx::query_scalar(
@@ -43,16 +49,23 @@ pub async fn get_card_printings(name: String) -> Result<serde_json::Value, Strin
     let lookup_name = canonical_name.as_deref().unwrap_or(name.as_str());
 
     // All printings of this card name in the local cache, joined with set metadata.
+    // Each printing carries both its canonical primary_name (rules name) and the
+    // per-printing display name (alt_name for Universes Beyond renamed printings),
+    // plus that printing's owned count so the inspector can pick a sensible default.
     let printings_rows = sqlx::query(
         r#"
-        SELECT c.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) as name,
+        SELECT c.grp_id, c.name as primary_name,
+               NULLIF(c.alt_name, '') as alt_name,
+               COALESCE(NULLIF(c.alt_name, ''), c.name) as name,
+               COALESCE(cc.owned_count, 0) as printing_owned,
                c.mana_cost, c.cmc, c.colors, c.color_identity,
                c.set_code, c.rarity, c.card_type, c.collector_number,
                sm.name as set_name, sm.released_at as set_released_at
         FROM cards_cache c
         LEFT JOIN sets_metadata sm ON c.set_code = sm.set_code
+        LEFT JOIN collection_cards cc ON cc.grp_id = c.grp_id
         WHERE c.name = ?
-        ORDER BY sm.released_at DESC, c.set_code ASC
+        ORDER BY sm.released_at DESC, c.set_code ASC, c.grp_id ASC
         "#
     )
     .bind(lookup_name)
@@ -61,7 +74,7 @@ pub async fn get_card_printings(name: String) -> Result<serde_json::Value, Strin
     .map_err(|e| e.to_string())?;
 
     if printings_rows.is_empty() {
-        return Ok(serde_json::json!({ "printings": [], "stats": null }));
+        return Ok(serde_json::json!({ "primary_name": lookup_name, "printings": [], "stats": null }));
     }
 
     let grp_ids: Vec<i64> = printings_rows.iter().map(|r| r.get::<i64, _>("grp_id")).collect();
@@ -197,6 +210,9 @@ pub async fn get_card_printings(name: String) -> Result<serde_json::Value, Strin
         serde_json::json!({
             "grp_id": r.get::<i64, _>("grp_id"),
             "name": r.get::<Option<String>, _>("name"),
+            "primary_name": r.get::<Option<String>, _>("primary_name"),
+            "alt_name": r.get::<Option<String>, _>("alt_name"),
+            "owned_count": r.get::<i64, _>("printing_owned").clamp(0, 4),
             "mana_cost": mana_cost,
             "cmc": cmc,
             "colors": r.get::<Option<String>, _>("colors"),
@@ -351,6 +367,7 @@ pub async fn get_card_printings(name: String) -> Result<serde_json::Value, Strin
     }
 
     Ok(serde_json::json!({
+        "primary_name": lookup_name,
         "printings": printings,
         "stats": {
             "owned_count": owned_count,
@@ -1149,5 +1166,79 @@ pub async fn clear_preferred_print(
     card_name: String,
 ) -> Result<(), String> {
     db_manager.clear_preferred_print(&card_name).await.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_card_printings_expose_primary_and_alt_names_per_printing() {
+        let db = DatabaseManager::init().await.expect("db init");
+        for (code, name, released) in [
+            ("MH3", "Modern Horizons 3", "2024-06-14"),
+            ("SDS", "Stardates", "2026-11-13"),
+        ] {
+            sqlx::query(
+                "INSERT INTO sets_metadata (set_code, name, released_at, updated_at) VALUES (?, ?, ?, datetime('now'))",
+            )
+            .bind(code)
+            .bind(name)
+            .bind(released)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        }
+        for (grp_id, alt_name, set_code, cn, rarity) in [
+            (91129i64, None::<&str>, "MH3", "303", 5i64),
+            (106959, Some("Starfleet HQ, Under Assault"), "SDS", "29", 4),
+        ] {
+            sqlx::query(
+                "INSERT INTO cards_cache (grp_id, name, alt_name, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number, card_type, last_updated) \
+                 VALUES (?, 'Phyrexian Tower', ?, '{T}', 0, '', '', ?, ?, ?, 'Legendary Land', datetime('now'))",
+            )
+            .bind(grp_id)
+            .bind(alt_name)
+            .bind(set_code)
+            .bind(rarity)
+            .bind(cn)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO collection_cards (grp_id, owned_count, provenance, first_seen_at, last_updated_at, draw_seen) \
+             VALUES (91129, 1, 'inventory', datetime('now'), datetime('now'), 0)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        let res = card_printings_for_pool(db.pool(), "Phyrexian Tower".to_string())
+            .await
+            .unwrap();
+        assert_eq!(res["primary_name"], "Phyrexian Tower");
+        let printings = res["printings"].as_array().unwrap();
+        assert_eq!(printings.len(), 2);
+
+        let sds = printings.iter().find(|p| p["grp_id"] == 106959).unwrap();
+        assert_eq!(sds["name"], "Starfleet HQ, Under Assault");
+        assert_eq!(sds["primary_name"], "Phyrexian Tower");
+        assert_eq!(sds["alt_name"], "Starfleet HQ, Under Assault");
+        assert_eq!(sds["owned_count"], 0);
+
+        let mh3 = printings.iter().find(|p| p["grp_id"] == 91129).unwrap();
+        assert_eq!(mh3["name"], "Phyrexian Tower");
+        assert_eq!(mh3["primary_name"], "Phyrexian Tower");
+        assert!(mh3["alt_name"].is_null());
+        assert_eq!(mh3["owned_count"], 1);
+
+        // Resolving from the alt title still returns the canonical primary name.
+        let via_alt = card_printings_for_pool(db.pool(), "Starfleet HQ, Under Assault".to_string())
+            .await
+            .unwrap();
+        assert_eq!(via_alt["primary_name"], "Phyrexian Tower");
+        assert_eq!(via_alt["printings"].as_array().unwrap().len(), 2);
+    }
 }
 

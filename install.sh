@@ -103,6 +103,26 @@ echo "  -> Installing binary to $INSTALL_DIR/$EXEC_NAME"
 cp -f "$BIN_SOURCE" "$INSTALL_DIR/$EXEC_NAME"
 chmod +x "$INSTALL_DIR/$EXEC_NAME"
 
+# Optional read-only memory helper for Live Library Sync. Lives next to the
+# main binary; without CAP_SYS_PTRACE it still works on direct-read setups.
+HELPER_SOURCE=""
+if [ -n "$SCRIPT_DIR" ]; then
+    if [ -f "$SCRIPT_DIR/src-tauri/target/release/rhystic-memread" ]; then
+        HELPER_SOURCE="$SCRIPT_DIR/src-tauri/target/release/rhystic-memread"
+    elif [ -f "$(dirname "$BIN_SOURCE")/rhystic-memread" ]; then
+        HELPER_SOURCE="$(dirname "$BIN_SOURCE")/rhystic-memread"
+    fi
+fi
+if [ -z "$HELPER_SOURCE" ] && [ -n "$TEMP_DIR" ]; then
+    HELPER_SOURCE="$(find "$TEMP_DIR" -type f -name "rhystic-memread" | head -n 1 || true)"
+fi
+if [ -n "$HELPER_SOURCE" ] && [ -f "$HELPER_SOURCE" ]; then
+    echo "  -> Installing Live Library Sync helper to $INSTALL_DIR/rhystic-memread"
+    cp -f "$HELPER_SOURCE" "$INSTALL_DIR/rhystic-memread"
+    chmod +x "$INSTALL_DIR/rhystic-memread"
+    echo "     Optional (only if direct memory read is denied): sudo setcap cap_sys_ptrace+ep $INSTALL_DIR/rhystic-memread"
+fi
+
 # Install helper scripts (e.g. avatar extractor) if present
 SCRIPT_SOURCE=""
 if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/src-tauri/scripts/extract_mtga_avatars.py" ]; then

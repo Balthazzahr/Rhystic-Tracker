@@ -198,7 +198,8 @@ CREATE TABLE IF NOT EXISTS player_economy_snapshots (
     draft_tokens INTEGER NOT NULL DEFAULT 0,
     jump_in_tokens INTEGER NOT NULL DEFAULT 0,
     golden_pack_progress INTEGER NOT NULL DEFAULT 0,
-    boosters_json TEXT NOT NULL DEFAULT '[]'
+    boosters_json TEXT NOT NULL DEFAULT '[]',
+    source TEXT NOT NULL DEFAULT 'log'
 );
 CREATE INDEX IF NOT EXISTS idx_player_economy_snapshots_timestamp ON player_economy_snapshots(timestamp);
 
@@ -316,6 +317,25 @@ CREATE TABLE IF NOT EXISTS app_meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+-- Versioned collection ownership snapshots. Every memory sync records the
+-- state it replaced plus the validated snapshot it applied, so collection
+-- ownership (and only ownership; match/deck history is untouched) can be
+-- rolled back. rows_json stores owned rows only:
+--   [{grp_id, owned_count, provenance, first_seen_at, last_updated_at}]
+CREATE TABLE IF NOT EXISTS collection_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    captured_at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    source TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    card_count INTEGER NOT NULL,
+    total_copies INTEGER NOT NULL,
+    checksum TEXT NOT NULL,
+    rows_json TEXT NOT NULL,
+    applied INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_collection_snapshots_captured ON collection_snapshots(captured_at DESC);
+CREATE INDEX IF NOT EXISTS idx_collection_snapshots_kind ON collection_snapshots(kind);
 "#;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
@@ -525,6 +545,118 @@ pub struct BoosterOpeningDbRecord {
     pub cards: Vec<u32>,
     pub wildcards: std::collections::HashMap<String, u32>,
     pub vault_delta: Option<f64>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct CollectionSnapshotRow {
+    pub grp_id: i64,
+    pub owned_count: i64,
+    pub provenance: String,
+    pub first_seen_at: Option<String>,
+    pub last_updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct CollectionSnapshotSummary {
+    pub id: i64,
+    pub captured_at: String,
+    pub kind: String,
+    pub source: String,
+    pub schema_version: i64,
+    pub card_count: i64,
+    pub total_copies: i64,
+    pub checksum: String,
+    pub applied: bool,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct CollectionApplyResult {
+    pub changed: bool,
+    pub snapshot_id: Option<i64>,
+    pub card_count: usize,
+    pub total_copies: i64,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct CollectionRestoreResult {
+    pub restored_snapshot_id: i64,
+    pub new_snapshot_id: Option<i64>,
+    pub card_count: usize,
+    pub total_copies: i64,
+    pub authority: String,
+}
+
+fn collection_snapshot_checksum(rows: &[CollectionSnapshotRow]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for r in rows {
+        let line = format!("{}:{}:{};", r.grp_id, r.owned_count, r.provenance);
+        for b in line.bytes() {
+            hash ^= b as u64;
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    format!("{hash:016x}")
+}
+
+async fn fetch_collection_snapshot_rows_tx(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+) -> Result<Vec<CollectionSnapshotRow>, sqlx::Error> {
+    let rows = sqlx::query(
+        "SELECT grp_id, owned_count, provenance, first_seen_at, last_updated_at \
+         FROM collection_cards WHERE owned_count > 0 ORDER BY grp_id",
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| CollectionSnapshotRow {
+            grp_id: r.get("grp_id"),
+            owned_count: r.get("owned_count"),
+            provenance: r.get("provenance"),
+            first_seen_at: r.get("first_seen_at"),
+            last_updated_at: r.get("last_updated_at"),
+        })
+        .collect())
+}
+
+async fn store_collection_snapshot_tx(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    kind: &str,
+    source: &str,
+    rows: &[CollectionSnapshotRow],
+    applied: bool,
+) -> Result<i64, sqlx::Error> {
+    let now = chrono::Utc::now().to_rfc3339();
+    let total_copies: i64 = rows.iter().map(|r| r.owned_count).sum();
+    let checksum = collection_snapshot_checksum(rows);
+    let rows_json = serde_json::to_string(rows).unwrap_or_else(|_| "[]".to_string());
+    let result = sqlx::query(
+        r#"
+        INSERT INTO collection_snapshots
+            (captured_at, kind, source, schema_version, card_count, total_copies, checksum, rows_json, applied)
+        VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(&now)
+    .bind(kind)
+    .bind(source)
+    .bind(rows.len() as i64)
+    .bind(total_copies)
+    .bind(&checksum)
+    .bind(&rows_json)
+    .bind(applied)
+    .execute(&mut **tx)
+    .await?;
+    Ok(result.last_insert_rowid())
+}
+
+async fn collection_sync_authority(pool: &Pool<Sqlite>) -> String {
+    sqlx::query_scalar::<_, String>("SELECT value FROM app_meta WHERE key = 'collection_sync_authority'")
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| "log".to_string())
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -1374,6 +1506,41 @@ impl DatabaseManager {
             let _ = sqlx::query("ALTER TABLE player_economy_snapshots ADD COLUMN boosters_json TEXT NOT NULL DEFAULT '[]'").execute(&pool).await;
             println!("[DB MIGRATION] Added boosters_json column to player_economy_snapshots table");
         }
+
+        // Migration: Add source column to player_economy_snapshots if missing
+        let economy_source_check: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('player_economy_snapshots') WHERE name = 'source'"
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap_or(None);
+
+        if economy_source_check.is_none() {
+            let _ = sqlx::query("ALTER TABLE player_economy_snapshots ADD COLUMN source TEXT NOT NULL DEFAULT 'log'").execute(&pool).await;
+            println!("[DB MIGRATION] Added source column to player_economy_snapshots table");
+        }
+
+        // Migration: Ensure collection snapshot history table exists on old DBs.
+        let _ = sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS collection_snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                captured_at TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                source TEXT NOT NULL,
+                schema_version INTEGER NOT NULL DEFAULT 1,
+                card_count INTEGER NOT NULL,
+                total_copies INTEGER NOT NULL,
+                checksum TEXT NOT NULL,
+                rows_json TEXT NOT NULL,
+                applied INTEGER NOT NULL DEFAULT 0
+            )
+            "#
+        )
+        .execute(&pool)
+        .await;
+        let _ = sqlx::query("CREATE INDEX IF NOT EXISTS idx_collection_snapshots_captured ON collection_snapshots(captured_at DESC)").execute(&pool).await;
+        let _ = sqlx::query("CREATE INDEX IF NOT EXISTS idx_collection_snapshots_kind ON collection_snapshots(kind)").execute(&pool).await;
 
         // Migration: Ensure player_quests title matches authentic MTGA quest objective description
         let _ = sqlx::query("UPDATE player_quests SET title = description WHERE description IS NOT NULL AND description != '' AND title != description").execute(&pool).await;
@@ -2364,6 +2531,24 @@ impl DatabaseManager {
     /// it was 0 (monotonic; never decreases), increments draw_seen.
     pub async fn add_collection_draw(&self, grp_id: i64) -> Result<(), Box<dyn std::error::Error>> {
         let now = chrono::Utc::now().to_rfc3339();
+        if collection_sync_authority(&self.pool).await == "memory" {
+            // Once exact inventory ownership is known, log draws still count as
+            // match history (draw_seen) but never change ownership.
+            sqlx::query(
+                r#"
+                INSERT INTO collection_cards (grp_id, owned_count, provenance, first_seen_at, last_updated_at, draw_seen)
+                VALUES (?, 0, 'inventory', ?, ?, 1)
+                ON CONFLICT(grp_id) DO UPDATE SET
+                    draw_seen = draw_seen + 1
+                "#,
+            )
+            .bind(grp_id)
+            .bind(&now)
+            .bind(&now)
+            .execute(&self.pool)
+            .await?;
+            return Ok(());
+        }
         sqlx::query(
             r#"
             INSERT INTO collection_cards (grp_id, owned_count, provenance, first_seen_at, last_updated_at, draw_seen)
@@ -2394,6 +2579,21 @@ impl DatabaseManager {
         let now = chrono::Utc::now().to_rfc3339();
         let capped = listed_count.min(4);
         if capped <= 0 {
+            return Ok(());
+        }
+        if collection_sync_authority(&self.pool).await == "memory" {
+            // Log/decklist replay must never invent ownership after exact sync.
+            sqlx::query(
+                r#"
+                INSERT OR IGNORE INTO collection_cards (grp_id, owned_count, provenance, first_seen_at, last_updated_at, draw_seen)
+                VALUES (?, 0, 'inventory', ?, ?, 0)
+                "#,
+            )
+            .bind(grp_id)
+            .bind(&now)
+            .bind(&now)
+            .execute(&self.pool)
+            .await?;
             return Ok(());
         }
         sqlx::query(
@@ -2546,6 +2746,12 @@ impl DatabaseManager {
         grp_id: i64,
         count: i64,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        if collection_sync_authority(&self.pool).await == "memory" {
+            return Err(
+                "Collection ownership is locked by Live Library Sync (exact memory counts). Restore a pre-sync collection snapshot in Settings to return to manual/log-derived ownership."
+                    .into(),
+            );
+        }
         let now = chrono::Utc::now().to_rfc3339();
         let clamped = count.clamp(0, 4);
 
@@ -2807,6 +3013,16 @@ impl DatabaseManager {
         &self,
         snapshot: &parser::PlayerEconomyRecord,
     ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        self.record_economy_snapshot_with_source(snapshot, "log").await
+    }
+
+    /// Same as `record_economy_snapshot`, recording where the snapshot came from
+    /// ("log" or "memory"). Deduplication compares values, not source.
+    pub async fn record_economy_snapshot_with_source(
+        &self,
+        snapshot: &parser::PlayerEconomyRecord,
+        source: &str,
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
         let boosters_json_str = serde_json::to_string(&snapshot.boosters)?;
 
         // Fetch latest row to compare
@@ -2860,8 +3076,8 @@ impl DatabaseManager {
             INSERT INTO player_economy_snapshots (
                 timestamp, gold, gems, vault_progress_tenths, wc_track_pos,
                 wc_common, wc_uncommon, wc_rare, wc_mythic,
-                draft_tokens, jump_in_tokens, golden_pack_progress, boosters_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                draft_tokens, jump_in_tokens, golden_pack_progress, boosters_json, source
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#
         )
         .bind(&now)
@@ -2877,6 +3093,7 @@ impl DatabaseManager {
         .bind(snapshot.jump_in_tokens as i64)
         .bind(snapshot.golden_pack_progress as i64)
         .bind(&boosters_json_str)
+        .bind(source)
         .execute(&self.pool)
         .await?;
 
@@ -2909,6 +3126,8 @@ impl DatabaseManager {
             for b in raw_boosters {
                 let set_name: Option<String> = if b.set_code.to_uppercase() == "GOLDEN" {
                     Some("Golden Pack".to_string())
+                } else if b.set_code.is_empty() {
+                    Some(format!("Booster #{}", b.collation_id))
                 } else {
                     sqlx::query_scalar(
                         "SELECT name FROM sets_metadata WHERE UPPER(set_code) = UPPER(?) LIMIT 1"
@@ -2979,6 +3198,8 @@ impl DatabaseManager {
             for b in raw_boosters {
                 let set_name: Option<String> = if b.set_code.to_uppercase() == "GOLDEN" {
                     Some("Golden Pack".to_string())
+                } else if b.set_code.is_empty() {
+                    Some(format!("Booster #{}", b.collation_id))
                 } else {
                     sqlx::query_scalar(
                         "SELECT name FROM sets_metadata WHERE UPPER(set_code) = UPPER(?) LIMIT 1"
@@ -3058,6 +3279,20 @@ impl DatabaseManager {
         grp_id: i64,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let now = chrono::Utc::now().to_rfc3339();
+        if collection_sync_authority(&self.pool).await == "memory" {
+            sqlx::query(
+                r#"
+                INSERT OR IGNORE INTO collection_cards (grp_id, owned_count, provenance, first_seen_at, last_updated_at, draw_seen)
+                VALUES (?, 0, 'inventory', ?, ?, 0)
+                "#,
+            )
+            .bind(grp_id)
+            .bind(&now)
+            .bind(&now)
+            .execute(&self.pool)
+            .await?;
+            return Ok(());
+        }
         sqlx::query(
             r#"
             INSERT INTO collection_cards (grp_id, owned_count, provenance, first_seen_at, last_updated_at, draw_seen)
@@ -3074,6 +3309,311 @@ impl DatabaseManager {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    /// Replace the whole collection with an authoritative snapshot read from the
+    /// running client. Every row not in the snapshot drops to 0 — including
+    /// 'manual' overrides, which only existed to correct the log-based guess.
+    /// `draw_seen` is match history, not ownership, so it is kept. Saves a
+    /// pre-sync snapshot before rewriting and the applied snapshot afterwards.
+    pub async fn replace_collection_from_inventory(
+        &self,
+        cards: &[(i64, i64)],
+    ) -> Result<CollectionApplyResult, Box<dyn std::error::Error + Send + Sync>> {
+        if cards.is_empty() {
+            return Err("refusing to apply an empty collection snapshot".into());
+        }
+        use std::collections::BTreeMap;
+        let mut normalized_map: BTreeMap<i64, i64> = BTreeMap::new();
+        for &(grp_id, count) in cards {
+            if grp_id <= 0 {
+                return Err(format!("invalid grp_id {grp_id} in collection snapshot").into());
+            }
+            if !(1..=4).contains(&count) {
+                return Err(format!("invalid count {count} for grp_id {grp_id}").into());
+            }
+            if normalized_map.insert(grp_id, count).is_some() {
+                return Err(format!("duplicate grp_id {grp_id} in collection snapshot").into());
+            }
+        }
+        let normalized: Vec<(i64, i64)> = normalized_map.into_iter().collect();
+        let total_copies: i64 = normalized.iter().map(|(_, c)| *c).sum();
+
+        let authority = collection_sync_authority(&self.pool).await;
+        let now = chrono::Utc::now().to_rfc3339();
+        let mut tx = self.pool.begin().await?;
+        let pre_rows = fetch_collection_snapshot_rows_tx(&mut tx).await?;
+
+        let current_counts: Vec<(i64, i64)> = pre_rows.iter().map(|r| (r.grp_id, r.owned_count)).collect();
+        let all_inventory = pre_rows.iter().all(|r| r.provenance == "inventory");
+        if current_counts == normalized && all_inventory {
+            return Ok(CollectionApplyResult {
+                changed: false,
+                snapshot_id: None,
+                card_count: normalized.len(),
+                total_copies,
+            });
+        }
+
+        if !pre_rows.is_empty() {
+            store_collection_snapshot_tx(&mut tx, "pre_sync", &authority, &pre_rows, false).await?;
+        }
+
+        sqlx::query(
+            "UPDATE collection_cards SET owned_count = 0, provenance = 'inventory', last_updated_at = ? WHERE owned_count > 0",
+        )
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
+
+        for &(grp_id, count) in &normalized {
+            sqlx::query(
+                r#"
+                INSERT INTO collection_cards (grp_id, owned_count, provenance, first_seen_at, last_updated_at, draw_seen)
+                VALUES (?, ?, 'inventory', ?, ?, 0)
+                ON CONFLICT(grp_id) DO UPDATE SET
+                    owned_count = excluded.owned_count,
+                    provenance = 'inventory',
+                    first_seen_at = COALESCE(collection_cards.first_seen_at, excluded.first_seen_at),
+                    last_updated_at = excluded.last_updated_at
+                "#,
+            )
+            .bind(grp_id)
+            .bind(count)
+            .bind(&now)
+            .bind(&now)
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        let after_rows = fetch_collection_snapshot_rows_tx(&mut tx).await?;
+        let after_counts: Vec<(i64, i64)> = after_rows.iter().map(|r| (r.grp_id, r.owned_count)).collect();
+        if after_counts != normalized {
+            return Err("collection write verification failed; rolled back".into());
+        }
+
+        let snapshot_id = store_collection_snapshot_tx(&mut tx, "memory", "memory", &after_rows, true).await?;
+        sqlx::query(
+            "INSERT INTO app_meta (key, value) VALUES ('collection_sync_authority', 'memory') \
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "DELETE FROM collection_snapshots WHERE id NOT IN \
+             (SELECT id FROM collection_snapshots ORDER BY id DESC LIMIT 50)",
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+
+        Ok(CollectionApplyResult {
+            changed: true,
+            snapshot_id: Some(snapshot_id),
+            card_count: after_rows.len(),
+            total_copies,
+        })
+    }
+
+    /// Current collection ownership authority: "memory" when exact Live
+    /// Library Sync ownership is active, "log" otherwise.
+    pub async fn collection_authority(&self) -> String {
+        collection_sync_authority(&self.pool).await
+    }
+
+    /// Every owned card as `(grp_id, count)`, ordered by grp_id — the same
+    /// shape as an inventory snapshot, so the two compare directly.
+    pub async fn owned_collection(&self) -> Result<Vec<(i64, i64)>, Box<dyn std::error::Error + Send + Sync>> {
+        Ok(sqlx::query_as("SELECT grp_id, owned_count FROM collection_cards WHERE owned_count > 0 ORDER BY grp_id")
+            .fetch_all(&self.pool)
+            .await?)
+    }
+
+    /// Recent collection snapshots, newest first, for rollback UI.
+    pub async fn list_collection_snapshots(
+        &self,
+        limit: i64,
+    ) -> Result<Vec<CollectionSnapshotSummary>, Box<dyn std::error::Error + Send + Sync>> {
+        let limit = if limit <= 0 { 25 } else { limit.min(200) };
+        let rows = sqlx::query(
+            r#"
+            SELECT id, captured_at, kind, source, schema_version, card_count,
+                   total_copies, checksum, applied
+            FROM collection_snapshots
+            ORDER BY id DESC LIMIT ?
+            "#,
+        )
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| CollectionSnapshotSummary {
+                id: r.get("id"),
+                captured_at: r.get("captured_at"),
+                kind: r.get("kind"),
+                source: r.get("source"),
+                schema_version: r.get("schema_version"),
+                card_count: r.get("card_count"),
+                total_copies: r.get("total_copies"),
+                checksum: r.get("checksum"),
+                applied: r.get::<i64, _>("applied") != 0,
+            })
+            .collect())
+    }
+
+    /// Restore collection ownership from a stored snapshot. Only collection
+    /// ownership/provenance is touched; draw_seen, matches, match_cards,
+    /// match_turn_events and deck_lists are never modified. The current state is
+    /// saved first as a 'pre_restore' snapshot so a restore can itself be undone.
+    pub async fn restore_collection_snapshot(
+        &self,
+        snapshot_id: i64,
+    ) -> Result<CollectionRestoreResult, Box<dyn std::error::Error + Send + Sync>> {
+        let authority = collection_sync_authority(&self.pool).await;
+        let now = chrono::Utc::now().to_rfc3339();
+        let mut tx = self.pool.begin().await?;
+
+        let snap = sqlx::query(
+            "SELECT schema_version, checksum, rows_json FROM collection_snapshots WHERE id = ?",
+        )
+        .bind(snapshot_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| format!("collection snapshot {snapshot_id} not found"))?;
+        let schema_version: i64 = snap.get("schema_version");
+        if schema_version != 1 {
+            return Err(format!("unsupported collection snapshot schema version {schema_version}").into());
+        }
+        let stored_checksum: String = snap.get("checksum");
+        let rows_json: String = snap.get("rows_json");
+        let rows: Vec<CollectionSnapshotRow> = serde_json::from_str(&rows_json)?;
+        for row in &rows {
+            if row.grp_id <= 0 || !(1..=4).contains(&row.owned_count) {
+                return Err(format!(
+                    "snapshot {snapshot_id} contains invalid row grp={} count={}",
+                    row.grp_id, row.owned_count
+                )
+                .into());
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        for row in &rows {
+            if !seen.insert(row.grp_id) {
+                return Err(format!("snapshot {snapshot_id} contains duplicate grp_id {}", row.grp_id).into());
+            }
+        }
+        if collection_snapshot_checksum(&rows) != stored_checksum {
+            return Err(format!("snapshot {snapshot_id} failed checksum validation").into());
+        }
+
+        let pre_rows = fetch_collection_snapshot_rows_tx(&mut tx).await?;
+        if !pre_rows.is_empty() {
+            store_collection_snapshot_tx(&mut tx, "pre_restore", &authority, &pre_rows, false).await?;
+        }
+
+        let restoring_authority = if !rows.is_empty() && rows.iter().all(|r| r.provenance == "inventory") {
+            "memory"
+        } else {
+            "log"
+        };
+
+        sqlx::query(
+            "UPDATE collection_cards SET owned_count = 0, provenance = ?, last_updated_at = ? WHERE owned_count > 0",
+        )
+        .bind(if restoring_authority == "memory" { "inventory" } else { "restored" })
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
+
+        for row in &rows {
+            let provenance = if restoring_authority == "memory" {
+                "inventory".to_string()
+            } else if row.provenance.is_empty() {
+                "restored".to_string()
+            } else {
+                row.provenance.clone()
+            };
+            sqlx::query(
+                r#"
+                INSERT INTO collection_cards (grp_id, owned_count, provenance, first_seen_at, last_updated_at, draw_seen)
+                VALUES (?, ?, ?, ?, ?, 0)
+                ON CONFLICT(grp_id) DO UPDATE SET
+                    owned_count = excluded.owned_count,
+                    provenance = excluded.provenance,
+                    first_seen_at = COALESCE(collection_cards.first_seen_at, excluded.first_seen_at),
+                    last_updated_at = excluded.last_updated_at
+                "#,
+            )
+            .bind(row.grp_id)
+            .bind(row.owned_count)
+            .bind(&provenance)
+            .bind(row.first_seen_at.as_deref())
+            .bind(row.last_updated_at.as_deref().unwrap_or(&now))
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        let after_rows = fetch_collection_snapshot_rows_tx(&mut tx).await?;
+        let mut expected: Vec<(i64, i64)> = rows.iter().map(|r| (r.grp_id, r.owned_count)).collect();
+        expected.sort_unstable();
+        let actual: Vec<(i64, i64)> = after_rows.iter().map(|r| (r.grp_id, r.owned_count)).collect();
+        if actual != expected {
+            return Err("collection restore verification failed; rolled back".into());
+        }
+
+        let source = format!("restore:{snapshot_id}");
+        let new_snapshot_id = store_collection_snapshot_tx(&mut tx, "restore", &source, &after_rows, true).await?;
+        sqlx::query(
+            "INSERT INTO app_meta (key, value) VALUES ('collection_sync_authority', ?) \
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(restoring_authority)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "DELETE FROM collection_snapshots WHERE id NOT IN \
+             (SELECT id FROM collection_snapshots ORDER BY id DESC LIMIT 50)",
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+
+        let total_copies: i64 = after_rows.iter().map(|r| r.owned_count).sum();
+        Ok(CollectionRestoreResult {
+            restored_snapshot_id: snapshot_id,
+            new_snapshot_id: Some(new_snapshot_id),
+            card_count: after_rows.len(),
+            total_copies,
+            authority: restoring_authority.to_string(),
+        })
+    }
+
+    /// Best-effort mapping of booster collation ids to set codes learned from
+    /// log-derived economy snapshots, used to label memory-read boosters.
+    pub async fn booster_collation_map(&self) -> std::collections::HashMap<u32, String> {
+        let mut map = std::collections::HashMap::new();
+        let rows = sqlx::query(
+            r#"
+            SELECT DISTINCT
+                   CAST(json_extract(je.value, '$.collation_id') AS INTEGER) AS cid,
+                   json_extract(je.value, '$.set_code') AS code
+            FROM player_economy_snapshots e, json_each(e.boosters_json) je
+            WHERE json_extract(je.value, '$.set_code') IS NOT NULL
+              AND json_extract(je.value, '$.set_code') != ''
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .unwrap_or_default();
+        for r in rows {
+            let cid: i64 = r.get("cid");
+            let code: String = r.get("code");
+            if cid > 0 && cid <= u32::MAX as i64 && !code.is_empty() {
+                map.insert(cid as u32, code);
+            }
+        }
+        map
     }
 
     /// Retrieve recent booster pack openings.
@@ -3392,6 +3932,31 @@ impl DatabaseManager {
             }
         }
         Ok(())
+    }
+
+    /// Update only daily/weekly win counts from memory, preserving the reset
+    /// timestamps learned from the log. No-op (false) when no reward-track row
+    /// exists yet so we never invent reset times.
+    pub async fn update_reward_track_wins(
+        &self,
+        daily_wins: u32,
+        weekly_wins: u32,
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        let now = chrono::Utc::now().to_rfc3339();
+        let daily = daily_wins.min(15) as i64;
+        let weekly = weekly_wins.min(15) as i64;
+        let result = sqlx::query(
+            "UPDATE player_reward_tracks SET daily_wins = ?, weekly_wins = ?, updated_at = ? \
+             WHERE id = 1 AND (daily_wins != ? OR weekly_wins != ?)",
+        )
+        .bind(daily)
+        .bind(weekly)
+        .bind(&now)
+        .bind(daily)
+        .bind(weekly)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
     }
 
     /// Retrieve active and recent completed player quests (filling up to 3 MTGA objective slots).
@@ -3900,7 +4465,7 @@ impl DatabaseManager {
     pub async fn record_rank_update(
         &self,
         rank: &crate::parser::PlayerRankRecord,
-    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
         let now = chrono::Utc::now().to_rfc3339();
 
         // 1. Check if an identical snapshot already exists anywhere for this season
@@ -3937,7 +4502,7 @@ impl DatabaseManager {
 
         if exists.is_some() {
             // Snapshot for this exact rank state already recorded; skip duplicate
-            return Ok(());
+            return Ok(false);
         }
 
         // Get latest season end time if available
@@ -3975,7 +4540,7 @@ impl DatabaseManager {
         .execute(&self.pool)
         .await?;
 
-        Ok(())
+        Ok(true)
     }
 
     /// Record season schedule details from `RankGetSeasonAndRankDetails`.
@@ -5521,6 +6086,207 @@ mod tests {
         db.update_mastery_orbs("BattlePass_FRA_Orb", 2).await.unwrap();
         let status2 = db.get_mastery_pass_status().await.unwrap().unwrap();
         assert_eq!(status2.orbs, 2);
+    }
+
+    #[tokio::test]
+    async fn test_inventory_snapshot_creates_history_and_preserves_history_tables() {
+        let db = in_memory_db().await;
+        sqlx::query(
+            "INSERT INTO matches (id, timestamp, date_str, format, result, duration_seconds, turns, going_first) \
+             VALUES ('m1', '2026-12-23T00:00:00Z', '2026-12-23', 'Standard', 'win', 60, 5, 1)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO deck_lists (deck_name, cards_json, created_at, updated_at) VALUES ('Test Deck', '[]', datetime('now'), datetime('now'))",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        db.add_collection_draw(1001).await.unwrap();
+        db.add_collection_draw(1002).await.unwrap();
+        db.add_collection_draw(1002).await.unwrap();
+        db.add_collection_draw(1002).await.unwrap();
+        db.upsert_collection_from_decklist(1003, 2).await.unwrap();
+
+        let first = db.replace_collection_from_inventory(&[(1002, 4), (1004, 1)]).await.unwrap();
+        assert!(first.changed);
+        assert!(first.snapshot_id.is_some());
+        assert_eq!(first.card_count, 2);
+        assert_eq!(first.total_copies, 5);
+        assert_eq!(db.owned_collection().await.unwrap(), vec![(1002, 4), (1004, 1)]);
+
+        let rows: Vec<(i64, i64, String, i64)> = sqlx::query_as(
+            "SELECT grp_id, owned_count, provenance, draw_seen FROM collection_cards ORDER BY grp_id",
+        )
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                (1001, 0, "inventory".to_string(), 1),
+                (1002, 4, "inventory".to_string(), 3),
+                (1003, 0, "inventory".to_string(), 0),
+                (1004, 1, "inventory".to_string(), 0),
+            ]
+        );
+
+        let snapshots = db.list_collection_snapshots(10).await.unwrap();
+        assert_eq!(snapshots.len(), 2);
+        assert_eq!(snapshots[0].kind, "memory");
+        assert_eq!(snapshots[0].card_count, 2);
+        assert_eq!(snapshots[0].total_copies, 5);
+        assert_eq!(snapshots[1].kind, "pre_sync");
+        assert_eq!(snapshots[1].card_count, 3);
+        assert_eq!(snapshots[1].total_copies, 4);
+
+        // Match and deck history untouched.
+        let matches: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM matches").fetch_one(db.pool()).await.unwrap();
+        let decks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM deck_lists").fetch_one(db.pool()).await.unwrap();
+        assert_eq!(matches, 1);
+        assert_eq!(decks, 1);
+
+        // Re-applying the same snapshot is a no-op and adds no snapshots.
+        let second = db.replace_collection_from_inventory(&[(1002, 4), (1004, 1)]).await.unwrap();
+        assert!(!second.changed);
+        assert_eq!(second.snapshot_id, None);
+        assert_eq!(db.list_collection_snapshots(10).await.unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn test_restore_collection_snapshot_rolls_back_and_preserves_history() {
+        let db = in_memory_db().await;
+        sqlx::query(
+            "INSERT INTO matches (id, timestamp, date_str, format, result, duration_seconds, turns, going_first) \
+             VALUES ('m1', '2026-12-23T00:00:00Z', '2026-12-23', 'Standard', 'win', 60, 5, 1)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        db.add_collection_draw(1001).await.unwrap();
+        db.add_collection_draw(1002).await.unwrap();
+        db.add_collection_draw(1002).await.unwrap();
+        db.upsert_collection_from_decklist(1003, 2).await.unwrap();
+
+        db.replace_collection_from_inventory(&[(1002, 4), (1004, 1)]).await.unwrap();
+        let snapshots = db.list_collection_snapshots(10).await.unwrap();
+        let pre_sync_id = snapshots.iter().find(|s| s.kind == "pre_sync").unwrap().id;
+
+        let restored = db.restore_collection_snapshot(pre_sync_id).await.unwrap();
+        assert_eq!(restored.restored_snapshot_id, pre_sync_id);
+        assert_eq!(restored.authority, "log");
+        assert_eq!(restored.card_count, 3);
+        assert_eq!(restored.total_copies, 4);
+        assert_eq!(db.owned_collection().await.unwrap(), vec![(1001, 1), (1002, 1), (1003, 2)]);
+
+        let rows: Vec<(i64, i64, String, i64)> = sqlx::query_as(
+            "SELECT grp_id, owned_count, provenance, draw_seen FROM collection_cards WHERE owned_count > 0 ORDER BY grp_id",
+        )
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                (1001, 1, "draw".to_string(), 1),
+                (1002, 1, "draw".to_string(), 2),
+                (1003, 2, "decklist".to_string(), 0),
+            ]
+        );
+        let matches: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM matches").fetch_one(db.pool()).await.unwrap();
+        assert_eq!(matches, 1);
+        // Restore itself is auditable: pre_restore + restore snapshots were added.
+        let after = db.list_collection_snapshots(20).await.unwrap();
+        assert!(after.iter().any(|s| s.kind == "restore" && s.source == format!("restore:{pre_sync_id}")));
+        // The original memory snapshot can still be restored again.
+        let memory_snapshot = after.iter().find(|s| s.kind == "memory").unwrap().id;
+        let restored_memory = db.restore_collection_snapshot(memory_snapshot).await.unwrap();
+        assert_eq!(restored_memory.authority, "memory");
+        assert_eq!(db.owned_collection().await.unwrap(), vec![(1002, 4), (1004, 1)]);
+    }
+
+    #[tokio::test]
+    async fn test_memory_authority_blocks_log_ownership_overrides() {
+        let db = in_memory_db().await;
+        db.replace_collection_from_inventory(&[(2001, 1), (2003, 2)]).await.unwrap();
+
+        db.upsert_collection_from_decklist(2001, 4).await.unwrap();
+        db.add_collection_draw(2001).await.unwrap();
+        db.add_collection_draw(2002).await.unwrap();
+        db.add_collection_booster_card(2003).await.unwrap();
+        db.upsert_collection_from_decklist(2005, 3).await.unwrap();
+        db.add_collection_booster_card(2006).await.unwrap();
+
+        assert_eq!(db.owned_collection().await.unwrap(), vec![(2001, 1), (2003, 2)]);
+        let rows: Vec<(i64, i64, String, i64)> = sqlx::query_as(
+            "SELECT grp_id, owned_count, provenance, draw_seen FROM collection_cards ORDER BY grp_id",
+        )
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                (2001, 1, "inventory".to_string(), 1),
+                (2002, 0, "inventory".to_string(), 1),
+                (2003, 2, "inventory".to_string(), 0),
+                (2005, 0, "inventory".to_string(), 0),
+                (2006, 0, "inventory".to_string(), 0),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn test_memory_authority_locks_manual_edits_until_restore() {
+        let db = in_memory_db().await;
+        db.add_collection_draw(2001).await.unwrap();
+        db.replace_collection_from_inventory(&[(2001, 1), (2002, 1)]).await.unwrap();
+        assert_eq!(db.collection_authority().await, "memory");
+
+        // While exact memory ownership is active, manual diamond edits are refused.
+        let err = db.set_collection_card_count(2001, 4).await.unwrap_err().to_string();
+        assert!(err.contains("locked by Live Library Sync"), "unexpected error: {err}");
+        assert_eq!(db.owned_collection().await.unwrap(), vec![(2001, 1), (2002, 1)]);
+
+        // Restoring the pre-sync snapshot returns to log mode and re-enables manual edits.
+        let snapshots = db.list_collection_snapshots(10).await.unwrap();
+        let pre_sync_id = snapshots.iter().find(|s| s.kind == "pre_sync").unwrap().id;
+        let memory_id = snapshots.iter().find(|s| s.kind == "memory").unwrap().id;
+        db.restore_collection_snapshot(pre_sync_id).await.unwrap();
+        assert_eq!(db.collection_authority().await, "log");
+        db.set_collection_card_count(2001, 4).await.unwrap();
+        assert_eq!(db.owned_collection().await.unwrap(), vec![(2001, 4)]);
+
+        // Restoring memory ownership again locks manual edits again.
+        db.restore_collection_snapshot(memory_id).await.unwrap();
+        assert_eq!(db.collection_authority().await, "memory");
+        let err2 = db.set_collection_card_count(2001, 2).await.unwrap_err().to_string();
+        assert!(err2.contains("locked by Live Library Sync"));
+        assert_eq!(db.owned_collection().await.unwrap(), vec![(2001, 1), (2002, 1)]);
+    }
+
+    #[tokio::test]
+    async fn test_reward_track_wins_update_preserves_reset_timestamps() {
+        let db = in_memory_db().await;
+        db.record_reward_tracks_update(
+            "2026-12-24T15:00:00Z",
+            "2026-12-27T15:00:00Z",
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(db.update_reward_track_wins(3, 1).await.unwrap());
+        assert!(!db.update_reward_track_wins(3, 1).await.unwrap());
+        let status = db.get_reward_tracks_status().await.unwrap();
+        assert_eq!(status.daily_wins, 3);
+        assert_eq!(status.weekly_wins, 1);
+        assert_eq!(status.daily_reset_timestamp, "2026-12-24T15:00:00+00:00");
+        assert_eq!(status.weekly_reset_timestamp, "2026-12-27T15:00:00+00:00");
     }
 }
 

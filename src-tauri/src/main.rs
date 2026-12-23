@@ -10,6 +10,8 @@ mod deck_legitimacy;
 mod dashboard;
 mod client_loc;
 mod quest_catalog;
+mod memread;
+mod memory_sync;
 
 use tokio::sync::mpsc;
 use std::path::PathBuf;
@@ -515,17 +517,19 @@ async fn dispatch_parsed_event(
         }
         ParsedEvent::RankUpdate(rank) => {
             match db_manager.record_rank_update(&rank).await {
-                Ok(()) => {
-                    println!(
-                        "[EVENT: RANK_UPDATE] Season {}: Constructed {} Tier {} (step {}), Limited {} Tier {} (step {})",
-                        rank.season_ordinal,
-                        rank.constructed_tier,
-                        rank.constructed_level,
-                        rank.constructed_step,
-                        rank.limited_tier,
-                        rank.limited_level,
-                        rank.limited_step
-                    );
+                Ok(inserted) => {
+                    if inserted {
+                        println!(
+                            "[EVENT: RANK_UPDATE] Season {}: Constructed {} Tier {} (step {}), Limited {} Tier {} (step {})",
+                            rank.season_ordinal,
+                            rank.constructed_tier,
+                            rank.constructed_level,
+                            rank.constructed_step,
+                            rank.limited_tier,
+                            rank.limited_level,
+                            rank.limited_step
+                        );
+                    }
                 }
                 Err(e) => {
                     eprintln!("[EVENT: RANK_UPDATE] Failed to record rank: {}", e);
@@ -907,6 +911,11 @@ fn main() {
                 }
             });
 
+            // Background task: opt-in Live Library Sync (read-only memory reader).
+            if cfg!(target_os = "linux") {
+                tauri::async_runtime::spawn(memory_sync::auto_sync_loop(app.handle().clone()));
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1008,7 +1017,14 @@ fn main() {
             save_deck_tracker_position,
             save_deck_tracker_bounds,
             clear_deck_tracker_bounds,
-            close_deck_tracker_window
+            close_deck_tracker_window,
+            memory_sync::get_live_library_sync_status,
+            memory_sync::set_live_library_sync_enabled,
+            memory_sync::sync_live_library_now,
+            memory_sync::sync_live_library_elevated,
+            memory_sync::get_collection_sync_authority,
+            memory_sync::get_collection_snapshots,
+            memory_sync::restore_collection_snapshot
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

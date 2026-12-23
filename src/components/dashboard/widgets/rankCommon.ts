@@ -210,7 +210,12 @@ export function usePlayerRank() {
   useEffect(() => {
     fetchRank();
     const interval = setInterval(() => fetchRank(false), 30000);
-    return () => clearInterval(interval);
+    const handleSync = () => fetchRank(true);
+    window.addEventListener("rhystic-rank-updated", handleSync);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("rhystic-rank-updated", handleSync);
+    };
   }, [fetchRank]);
 
   return { rank, loading, refetch: () => fetchRank(true) };
@@ -233,6 +238,9 @@ export function usePlayerRankHistory(limit = 500) {
 
   useEffect(() => {
     fetchHistory();
+    const handleSync = () => fetchHistory();
+    window.addEventListener("rhystic-rank-updated", handleSync);
+    return () => window.removeEventListener("rhystic-rank-updated", handleSync);
   }, [fetchHistory]);
 
   return { history, loading, refetch: fetchHistory };

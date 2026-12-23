@@ -153,7 +153,12 @@ export function useActiveQuests() {
   useEffect(() => {
     fetchQuests();
     const interval = setInterval(() => fetchQuests(false), 30000);
-    return () => clearInterval(interval);
+    const handleSync = () => fetchQuests(true);
+    window.addEventListener("rhystic-quests-updated", handleSync);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("rhystic-quests-updated", handleSync);
+    };
   }, [fetchQuests]);
 
   return { data, loading, refetch: () => fetchQuests(true) };
@@ -200,7 +205,12 @@ export function useRewardTracks() {
   useEffect(() => {
     fetchTracks();
     const interval = setInterval(() => fetchTracks(false), 30000);
-    return () => clearInterval(interval);
+    const handleSync = () => fetchTracks(true);
+    window.addEventListener("rhystic-reward-tracks-updated", handleSync);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("rhystic-reward-tracks-updated", handleSync);
+    };
   }, [fetchTracks]);
 
   return { status, loading, refetch: () => fetchTracks(true) };

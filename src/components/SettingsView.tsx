@@ -792,6 +792,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const matchBackground = matchesSearch(['background', 'card art', 'wallpaper', 'random', 'preset', 'no image', 'art', 'ambient']);
 
   const matchLogPath = matchesSearch(['log', 'player.log', 'mtga', 'path', 'tailer', 'active log', 'browse', 'directory', 'connection', 'save config']);
+  const matchLiveSync = matchesSearch(['live library sync', 'memory', 'memory reader', 'read only', 'collection sync', 'economy sync', 'rank sync', 'quest sync', 'snapshot', 'rollback', 'rhystic-memread']);
   const matchBo3Sideboard = matchesSearch(['sideboard', 'bo3', 'best of three', 'drawer', 'post-sideboard', 'game 2', 'game 3', 'segregation']);
   const matchInstallLocations = matchesSearch(['steam', 'proton', 'lutris', 'wine', 'native linux', 'locations', 'detailed logging', 'compatdata']);
 
@@ -827,6 +828,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (matchDeckFlair) count++;
     if (matchBackground) count++;
     if (matchLogPath) count++;
+    if (matchLiveSync) count++;
     if (matchBo3Sideboard) count++;
     if (matchInstallLocations) count++;
     if (matchDbStats) count++;
@@ -842,7 +844,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     q, matchMinimize, matchAutoSwitch, matchAlwaysOnTop, matchAudioCues, matchExcludeSparky, matchAutoExport,
     matchConfirmDelete, matchAllowDelete, matchStartupTab, matchPersistDashboardPage, matchSetupWizard, matchThemes, matchGlassOpacity,
     matchManaPipStyle, matchCollectionSort, matchCompactMode, matchDeckFlair, matchBackground,
-    matchLogPath, matchBo3Sideboard, matchInstallLocations, matchDbStats, matchAutoBackup, matchImageCache,
+    matchLogPath, matchLiveSync, matchBo3Sideboard, matchInstallLocations, matchDbStats, matchAutoBackup, matchImageCache,
     matchCacheQuota, matchCardDbSync, matchSetCatalog, matchAboutSummary, matchLegal
   ]);
 
@@ -1028,13 +1030,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* ========================================================================= */}
           {/* SECTION: MTGA CONNECTION & LOGS                                          */}
           {/* ========================================================================= */}
-          {(!isSearching ? activeTab === 'connection' : (matchLogPath || matchBo3Sideboard || matchInstallLocations)) && (
+          {(!isSearching ? activeTab === 'connection' : (matchLogPath || matchBo3Sideboard || matchInstallLocations || matchLiveSync)) && (
             <ConnectionTab
               palette={palette}
               isSearching={isSearching}
               matchLogPath={matchLogPath}
               matchBo3Sideboard={matchBo3Sideboard}
               matchInstallLocations={matchInstallLocations}
+              matchLiveSync={matchLiveSync}
               logPath={logPath}
               setLogPath={setLogPath}
               loadingPath={loadingPath}

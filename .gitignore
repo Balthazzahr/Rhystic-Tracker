@@ -12,6 +12,9 @@ launch-test.sh
 # Archive for obsolete / legacy assets and scratch files
 archive/
 
+# Local live-sync manual test checklist and evidence captures
+/testing/
+
 # Agent & internal instruction documents
 AGENTS.md
 ARCHITECTURE.md
