@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-1.9.3-38BDF8?style=flat-square&logo=git" alt="Version 1.9.3" /></a>
+  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-1.10.0-38BDF8?style=flat-square&logo=git" alt="Version 1.10.0" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Steam%20Deck-1793D1?style=flat-square&logo=linux" alt="Cross-Platform" />
   <img src="https://img.shields.io/badge/built%20with-Tauri%20v2%20%7C%20Rust%20%7C%20React-24C8D8?style=flat-square&logo=tauri" alt="Tauri" />
   <img src="https://img.shields.io/badge/database-SQLite-003B57?style=flat-square&logo=sqlite" alt="SQLite" />
@@ -32,6 +32,25 @@ Built with **Tauri v2**, **Rust**, **React 18**, and **TypeScript**, it delivers
 
 ---
 
+## 🔮 New in v1.10.0 — Live Library Sync
+
+**The biggest leap in collection and profile accuracy yet.** Rhystic Tracker can now read your own visible MTG Arena profile data directly from the running client — **read-only, opt-in, and without injection, hooks, memory writes, game-file edits, or network calls.**
+
+Why it matters: Arena stopped writing full collections to `Player.log` in 2021, so log-based tracking could only ever infer a lower bound from draws, decklists, and packs. With **Live Library Sync**, Rhystic Tracker refreshes exact values straight from the client while you play:
+
+- 🃏 **Exact Collection Ownership** — every owned printing and copy count (1–4), validated against the card database.
+- 💰 **Live Economy & Inventory** — Gold, Gems, Wildcards, Vault %, wildcard track position, Draft/Jump-In tokens, Golden Pack progress, Mastery Orbs, and unopened Booster Packs.
+- 🏆 **Ranked Ladder** — current season, Constructed/Limited tier, level, step, and win/loss records.
+- 📜 **Daily Quests & Reward Tracks** — active daily quests matched to the client, plus daily/weekly win progress.
+- 🕘 **Snapshot History & Rollback** — every sync saves the collection state it replaced and the validated snapshot it applied (with checksum checks), so you can restore a previous collection state at any time while matches, decks, and draw history remain untouched.
+- 🔒 **Safety First** — off by default, own profile data only, no opponent or hidden match state, no writes or injection. Direct read works on Steam/Proton, umu, and Lutris pressure-vessel setups; a tiny `rhystic-memread` fallback helper (or one-off admin sync) exists only for kernels that deny direct access.
+
+> **Coming next on the roadmap:** historical pack-opening capture, an in-app deck building environment, and more of the data the Arena client exposes — layered on top of the Live Library Sync foundation shipped in v1.10.0.
+
+This release also includes Brawl opponent commander capture, dynamic per-printing Universes Beyond card titles, accurate Live Deck Tracker counts, and Linux overlay window fixes.
+
+---
+
 ## ✨ Features at a Glance
 
 - 🎨 **Authentic MTG Visual Aesthetic**: Complete sharp geometry (`rounded-none`), official **Beleren Bold** & **Plantin MTG** typography, and authentic MTG mana and ability font iconography.
@@ -49,7 +68,8 @@ Built with **Tauri v2**, **Rust**, **React 18**, and **TypeScript**, it delivers
 - ⚔️ **Live Match HUD & Floating Deck Tracker Pop-Up**: Real-time game state tracker showing hero/opponent commanders, life swings, card plays, token creations, death/exile logs, and detailed combat/spell damage attributions. Includes an always-on-top, movable pop-out window with live hypergeometric draw odds (Lands, Creatures, Spells), foldable zones (Hand, Battlefield, Dead), Brawl Command Zone, and smart coordinate persistence.
 - 📈 **Lifetime Card Combat Analytics**: Persistent per-card metrics — win rate when cast, total damage dealt (face vs permanent splits), combat vs spell classification, MVP decks, and turn cast frequency histograms.
 - 🎴 **Deck Library & 3-Column Inspector**: Automatic and manual True-decklist management, starter deck exclusions, responsive 3-column decklist expansion for widescreen displays, enlarged mana distribution pie chart, and centered `MANA VALUE` histogram pill overlay.
-- 🖼️ **Card Library & Real-Time Collection Sync**: Visual collection explorer synced with submitted decks, calibrated 4×3 full-card grid, 4-diamond interactive ownership controls, and persistent alternate set printing selection.
+- 🖼️ **Card Library & Real-Time Collection Sync**: Visual collection explorer synced with submitted decks and optional **Live Library Sync** for exact client ownership, calibrated 4×3 full-card grid, 4-diamond ownership indicators with live-client tooltip, and persistent alternate set printing selection with dynamic Universes Beyond titles.
+- 🔮 **Live Library Sync & Snapshot Rollback (Linux)**: Opt-in read-only memory reader for exact collection, economy, ranked ladder, daily quests, and daily/weekly wins, with checksum-validated snapshot history and one-click rollback. Also ships the `rhystic-memread` helper for setups requiring `CAP_SYS_PTRACE`.
 - 🎨 **Five Color-Identity Mana Themes**: Dynamic White, Blue, Black, Red, and Green themes that meticulously tint the entire application.
 
 ---
@@ -216,11 +236,19 @@ GDK_BACKEND=x11 rhystic-tracker
 
 ```bash
 rm ~/.local/bin/rhystic-tracker \
+   ~/.local/bin/rhystic-memread \
    ~/.local/share/applications/rhystic-tracker.desktop \
    ~/.local/share/icons/hicolor/512x512/apps/rhystic-tracker.png
 ```
 
 Your match data in `~/.config/rhystic-tracker/rhystic.db` is preserved and can be backed up or deleted separately.
+
+---
+
+## 🤝 Contributors & Acknowledgements
+
+- **Alexandra Østermark ([@cramt](https://github.com/cramt))** — originated the Linux memory-reading approach and contributed the first `rhystic-memread` prototype, Mono runtime traversal, and collection-sync foundations in PR #22. That work is the foundation of **Live Library Sync** in v1.10.0.
+- Everyone who reported bugs, tested builds, and shared feedback — thank you for helping make Rhystic Tracker better.
 
 ---
 

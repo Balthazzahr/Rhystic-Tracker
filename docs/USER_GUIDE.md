@@ -1,6 +1,6 @@
 # Rhystic Tracker — Official User Manual & Setup Guide
 
-Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v1.9.3**. This document explains how Rhystic Tracker operates under the hood, how to configure your Linux, macOS, or Windows environment, how to use every feature and analytical tool, and how to troubleshoot common questions.
+Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v1.10.0**. This document explains how Rhystic Tracker operates under the hood, how to configure your Linux, macOS, or Windows environment, how to use every feature and analytical tool, and how to troubleshoot common questions.
 
 ---
 
@@ -32,6 +32,7 @@ Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v
    - [Match History & Full Match Inspector](#match-history--full-match-inspector)
    - [Deck Library, 3-Column Inspector & True Decklists](#deck-library-3-column-inspector--true-decklists)
    - [Card Library, Full-Card View & Real-Time Ownership Sync](#card-library-full-card-view--real-time-ownership-sync)
+   - [Live Library Sync: Exact Client Data & Snapshot Rollback](#live-library-sync-exact-client-data--snapshot-rollback)
    - [Settings & Configuration Control Panel](#settings--configuration-control-panel)
    - [Theming Engine](#theming-engine)
 7. [Data Storage & Privacy](#7-data-storage--privacy)
@@ -41,7 +42,7 @@ Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v
 
 ## 1. How Rhystic Tracker Works
 
-Rhystic Tracker is an **out-of-process, non-intrusive, read-only** log parser and combat analytics engine. It does not inject into MTG Arena memory, alter game binaries, or intercept network packets.
+Rhystic Tracker is an **out-of-process, non-intrusive, read-only** analytics companion. It does not inject into, hook, or write to MTG Arena, alter game binaries, or intercept network packets. An optional opt-in **Live Library Sync** feature on Linux may read the player's own visible profile data (collection, inventory, rank, quests, daily/weekly win progress) from the running client's process memory read-only; it is off by default, never reads opponents or hidden game state, and falls back to log-derived data when disabled or denied.
 
 ```
 ┌─────────────────┐
@@ -482,7 +483,8 @@ The **Card Library** provides an interactive visual explorer available in both *
 Because MTGA no longer dumps complete raw collections into `Player.log`, Rhystic Tracker maintains data integrity through:
 1. **Automatic Deck Capture & True Decklists**: Genuine decklists played or imported in MTGA automatically register verified owned counts (up to playset cap 4) in your collection.
 2. **Theft & Copy Protection**: Cards generated in-game via *tokens, copies, clones (e.g. Spark Double), conjure, heist, or theft effects (e.g. Gonti, Ragavan)* never falsely inflate your owned collection.
-3. **Interactive 4-Diamond Ownership Selector**: Adjust owned copies directly in the card detail modal with instant persistence and real-time cross-view synchronization.
+3. **Interactive 4-Diamond Ownership Selector**: In manual/log-derived mode, adjust owned copies directly in the card detail modal with instant persistence and real-time cross-view synchronization. When **Live Library Sync** owns the collection, the diamonds become display-only and show **“Synchronized from live client”** on hover; restoring a pre-sync snapshot returns to editable mode.
+4. **Exact Live Library Sync (Opt-in, Linux)**: In **Settings → MTGA Connection**, enable **Live Library Sync** to read exact collection, economy, ranked ladder, daily quests and daily/weekly win progress directly from the running Arena client. See the dedicated section below for setup, safety, and rollback details.
 
 <p align="center">
   <img src="screenshots/CardLibrary_CardInspector.png" alt="3-Panel Card Inspector" width="900" />
@@ -491,8 +493,47 @@ Because MTGA no longer dumps complete raw collections into `Player.log`, Rhystic
 #### Full Card Frame View
 The Card Library displays every card as a complete **full card frame** with rules text in a calibrated 4×3 portrait grid. Cards render in their native 63:88 aspect ratio with mana cost, rarity, and type faithfully reproduced.
 
-#### Persistent Alternate Set Printings
-When inspecting any card, selecting an alternate set printing from the **Card Style / Set** dropdown immediately updates the main grid with the selected artwork and persists across sessions.
+#### Persistent Alternate Set Printings & Universes Beyond Titles
+When inspecting any card, selecting an alternate set printing from the **Card Style / Set** dropdown immediately updates the card artwork and the displayed card title for that printing. Standard printings show the primary rules name (for example, *Phyrexian Tower*), while Universes Beyond renamed printings show their alternate title (for example, *Starfleet HQ, Under Assault*) only when that printing is selected in the Card Inspector, set as the chosen default art, or actually used by a deck. Card lists keep the primary name by default. You can also save a printing with **Set as Default** to apply it across the app.
+
+---
+
+### Live Library Sync: Exact Client Data & Snapshot Rollback
+
+**Live Library Sync** is an opt-in, read-only Linux feature that reads your own visible MTG Arena profile data directly from the running client, replacing log-derived guesses with exact values. It is off by default.
+
+#### What It Syncs
+- **Exact Collection Ownership**: every owned card printing and copy count (1–4), validated against the local card database before applying.
+- **Economy & Inventory**: Gold, Gems, Common/Uncommon/Rare/Mythic Wildcards, wildcard track position, Vault percentage, Draft/Jump-In tokens, Golden Pack progress, Mastery Orbs, and unopened Booster Packs.
+- **Ranked Ladder**: current season, Constructed and Limited tier, level, step, wins, and losses.
+- **Daily Quests**: active daily quests, progress, goals, rewards, and reroll availability, synced with the existing Quests dashboard.
+- **Daily / Weekly Win Progress**: reward-track win counts, keeping the reset timestamps learned from the log.
+- **Snapshots & Rollback**: every sync stores the collection state before applying, the validated snapshot applied, and checksums; the panel lists recent snapshots with one-click restore.
+
+#### How to Enable & Use
+1. Open **Settings → MTGA Connection** and locate **Live Library Sync (Read-Only Memory Reader)**.
+2. Turn **Enable Live Library Sync** on. While enabled, Rhystic syncs automatically about every 30 seconds whenever Arena is running and logged in.
+3. Use **Sync Now** for an immediate sync, or **Refresh** to re-check status and access mode.
+4. The status panel shows the active transport, last sync time, per-section results, and snapshot history.
+5. If direct read is denied by your kernel, expand **Optional helper setup** for the small `rhystic-memread` helper instructions (or use **Sync as Admin** for a one-time polkit prompt). Direct reading normally works automatically on Steam/Proton, umu, and Lutris pressure-vessel setups.
+
+#### Safety & Privacy
+- **Opt-in and off by default**; nothing reads Arena memory while disabled. Log-derived collection and telemetry continue working as the fallback.
+- **Read-only, own profile only**: only your visible collection, inventory, rank, quests, and win progress are read. Opponent data, hidden game state, account credentials, and match memory are never read.
+- **No injection, hooks, memory writes, game-file edits, or network calls** are involved.
+- **Validated before applying**: empty or malformed reads are rejected; counts are bounded; card IDs must exist in `cards_cache`. Rejected reads never wipe your existing data.
+- **History guaranteed**: matches, match cards, turn events, decklists, booster openings, and `draw_seen` are never modified by collection sync or rollback. When memory ownership is active, log replay cannot overwrite the exact counts.
+
+#### Snapshot History & Restoring
+In the Live Library Sync panel, **Collection Snapshot History & Rollback** lists recent snapshots:
+- **Before memory sync** — the log-derived state replaced by a sync.
+- **Memory snapshot** — the exact validated state applied.
+- **Before restore** / **Restore point** — created when you roll back, so a restore can itself be undone.
+
+Click **Restore → Confirm Restore** to roll collection ownership back. Restoring rewrites only collection ownership/provenance and preserves matches, decks, and draw history. In memory ownership mode the Card Inspector diamonds are display-only; if you restore a log-derived snapshot, manual ownership editing is available again.
+
+#### Platform Notes & What's Next
+Live Library Sync memory reading is currently **Linux-only**; macOS and Windows continue using log-derived collection and telemetry. The helper `rhystic-memread` is bundled with Linux release packages and requires `CAP_SYS_PTRACE` only when the kernel denies direct access. Look for roadmap additions such as historical pack-opening capture and an in-app deck building environment in upcoming releases.
 
 ---
 
@@ -512,6 +553,7 @@ The **Settings and Configuration** view is organized into 5 dedicated categorize
 3. **MTGA Connection**:
    - *MTGA Log Path Configuration*: Live discovery, direct manual path entry, file browsing, and validation of `Player.log`.
    - *Engine Status*: Real-time tailer activity indicator badge.
+   - *Live Library Sync (Read-Only Memory Reader)*: Opt-in exact collection/economy/rank/quest sync with snapshot history & rollback, status/transport indicator, Sync Now / Sync as Admin fallback, and optional helper capability setup instructions. Off by default; log-derived data remains the fallback.
 4. **Storage & Database**:
    - *Local Card Image Cache*: Real-time disk storage footprint, cached illustration count, Cache Clear, and Pre-download Collection Art tools.
    - *SQLite Database Diagnostics*: Total recorded matches, database file size, local file path, and 1-click **Backup / Export Database** snapshot action.
@@ -538,6 +580,7 @@ All Rhystic Tracker data is stored **100% locally on your machine**:
 - **Settings & Theme**: Stored locally in `localStorage` inside the webview.
 - **Image Cache**: Cached offline under `~/.config/rhystic-tracker/cardimg/`.
 - **Zero Telemetry**: Your match records, decklists, and game logs are never uploaded to any remote server or cloud account.
+- **Live Library Sync**: Opt-in Linux memory reading is local-only and read-only; snapshots and rollback history are stored in your local SQLite database. No profile data leaves your machine.
 
 ---
 
@@ -553,6 +596,12 @@ In **Settings**, under **Database & Storage Management**, click **Backup / Expor
 
 #### Q: Can I run Rhystic Tracker on Steam Deck?
 Yes! Rhystic Tracker runs smoothly on Steam Deck in Desktop Mode or added as a non-Steam game. The installer sets `GDK_BACKEND=x11` automatically, so it runs correctly via XWayland.
+
+#### Q: How does Live Library Sync work, and is it safe?
+It is an **opt-in**, read-only Linux feature in **Settings → MTGA Connection**. Rhystic reads only your own visible Arena profile fields (collection, inventory, ranked ladder, quests, and win progress) through `/proc/<pid>/mem`; nothing is injected, hooked, written, or sent over the network, and opponent/hidden match state is never read. Every read is validated before applying, matches/decks are untouched, and collection snapshots let you roll back. It stays off until you enable it; disable it anytime to return to log-derived updates.
+
+#### Q: Where can I restore my collection if a sync looks wrong?
+Open **Settings → MTGA Connection → Collection Snapshot History & Rollback** and restore the **Before memory sync** snapshot. A pre-restore snapshot is saved automatically, so the restore can be undone. Match history, decks, and draw history are preserved.
 
 #### Q: Why are some cards showing up as "Unknown Card" or missing images?
 Click **Settings** $\rightarrow$ **Re-sync Cards** to index all MTGA raw database cards. If card artwork hasn't loaded yet, make sure you have an internet connection for Scryfall artwork caching, or click **Pre-download Collection Art** in Settings.

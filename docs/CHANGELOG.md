@@ -2,6 +2,43 @@
 
 All notable changes to Rhystic Tracker are documented here.
 
+## [1.10.0] - 2026-12-24 — 🔮 Live Library Sync: Exact Collection, Economy, Rank & Quests Straight From MTG Arena
+
+### 🔮 Live Library Sync (Read-Only Memory Reader, Linux)
+- **Exact Collection Ownership**: Reads the player's real `grpId → count` dictionary directly from the running Arena client, validated against `cards_cache` before applying (counts bounded 1–4, unknown IDs rejected, empty/partial reads refused).
+- **Live Economy & Inventory**: Gold, Gems, Common/Uncommon/Rare/Mythic Wildcards, wildcard track position, Vault percentage, Draft/Jump-In tokens, Golden Pack progress, Mastery Orbs, and unopened Booster Packs.
+- **Ranked Ladder**: Constructed and Limited season, tier, level, step, wins, losses, and draw metadata.
+- **Daily Quests & Reward Track Wins**: Active daily quests with progress, goals, rewards, and swap state; daily/weekly win sequences without overwriting log-learned reset timestamps.
+- **Snapshot History & Rollback**: Versioned `collection_snapshots` table records pre-sync, applied memory, pre-restore, and restore-point snapshots with SHA/FNV checksums and one-click rollback; matches, decklists, booster openings, and `draw_seen` are never touched.
+- **Opt-In & Read-Only**: Off by default; own visible profile data only; no injection, hooks, memory writes, game-file edits, network calls, opponent data, or hidden match state.
+- **Flexible Access**: Direct `/proc/<pid>/mem` read on Steam/Proton, umu, and Lutris pressure-vessel setups; tiny `rhystic-memread` helper + one-off polkit **Sync as Admin** fallback when the kernel denies direct access.
+- **Log-Write Guard**: Once exact memory ownership is applied, draws, decklists, and booster log events can no longer overwrite inventory-managed ownership.
+- **Settings Panel**: Full status/access display, per-section sync report, toggle, Sync Now, Sync as Admin, snapshot history & restore, and optional helper setup guide in **Settings → MTGA Connection**.
+- **Automatic Refresh Wiring**: Dashboard economy, rank, quests, reward tracks, and mastery widgets plus Card Library refresh immediately on sync/restore events.
+
+### 🃏 Card Ownership UI & Universes Beyond Titles
+- **Simplified Ownership Diamonds**: Exact-sync ownership displays as standard diamonds with a **“Synchronized from live client”** hover tooltip — no lock badges or explanatory clutter; backend still guards against accidental manual edits in memory mode.
+- **Per-Printing Alternate Titles**: Printing metadata now returns `primary_name`, per-printing `name`, `alt_name`, and per-printing ownership. Card Inspector headers and labels dynamically follow the selected printing (e.g. *Phyrexian Tower* ↔ *Starfleet HQ, Under Assault*), while standard card lists keep the primary name and decks using Universes Beyond artwork show the renamed title.
+- **Smart Default Printing**: Card Inspector prefers an explicitly saved default art, then the deck's actual printing, then an owned primary-name printing, instead of defaulting to the newest alternate-art printing.
+
+### ⚔️ Data Accuracy & Linux Fixes
+- **Brawl Opponent Commander Capture**: Parse bundled `ConnectResp` + opening `GameStateMessage` payloads together so opponent commanders appear reliably in Match History and Live HUD.
+- **Live Deck Tracker Accuracy**: Authoritative zone snapshots, retired/deleted instance cleanup, opening-hand dedupe, token exclusion, and sideboard/non-physical zone filtering for accurate remaining counts.
+- **Deck Tracker Overlay Usability (Linux)**: Dedicated overlay capability permissions, reliable drag handle, resize grips, clamped persisted position/size, always-on-top reassertion, and GTK `Utility` hint so Hyprland/tiling WMs float the overlay.
+
+### 📦 Packaging & Documentation
+- Linux release tarball, `install.sh`, and both AUR PKGBUILDs now include `rhystic-memread`.
+- Updated **User Manual & Setup Guide** with Live Library Sync setup, safety, privacy, snapshot rollback, and alternate-printing behavior.
+- Updated **README**, **Project Specification**, **Architecture**, and **Roadmap** for v1.10.0.
+
+### 🙏 Contributors
+- **Alexandra Østermark ([@cramt](https://github.com/cramt))**: originated the Linux memory-reader approach and contributed the first `rhystic-memread` prototype, Mono runtime traversal, and collection-sync foundations in PR #22 — the foundation for Live Library Sync.
+
+### 🗺️ Coming Soon
+- Historical pack-opening capture from the client.
+- In-app deck building environment.
+- Additional memory-backed data and roadmap enhancements.
+
 ## [1.9.3] - 2026-11-07 — 📈 Ranked Ladder Continuum, Dual-Distance Telemetry & Reward Visuals
 
 ### 📈 Ranked Ladder View Refinements & Intraday Granularity

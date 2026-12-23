@@ -3,7 +3,7 @@
 
 pkgname=rhystic-tracker-bin
 _pkgname=rhystic-tracker
-pkgver=1.4.4
+pkgver=1.10.0
 pkgrel=1
 pkgdesc="Real-time MTGA match tracking and deck analysis companion for Magic: The Gathering Arena"
 arch=('x86_64')
@@ -33,6 +33,9 @@ sha256sums=(
 package() {
     # Install binary
     install -Dm755 "${srcdir}/${_pkgname}" "${pkgdir}/usr/bin/${_pkgname}"
+
+    # Install optional read-only memory helper for Live Library Sync
+    install -Dm755 "${srcdir}/rhystic-memread" "${pkgdir}/usr/bin/rhystic-memread"
 
     # Install desktop entry
     install -Dm644 "${srcdir}/${_pkgname}.desktop" "${pkgdir}/usr/share/applications/${_pkgname}.desktop"
