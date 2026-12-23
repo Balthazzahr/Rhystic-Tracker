@@ -79,7 +79,16 @@ jobs:
 
       - name: Build macOS Bundle
         run: |
-          npx @tauri-apps/cli build --target universal-apple-darwin --features production-env
+          npx @tauri-apps/cli build --target universal-apple-darwin --features production-env --no-bundle
+          cargo build --release --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --features production-env --bin rhystic-memread
+          cargo build --release --manifest-path src-tauri/Cargo.toml --target x86_64-apple-darwin --features production-env --bin rhystic-memread
+          mkdir -p src-tauri/target/universal-apple-darwin/release
+          lipo -create \
+            src-tauri/target/aarch64-apple-darwin/release/rhystic-memread \
+            src-tauri/target/x86_64-apple-darwin/release/rhystic-memread \
+            -output src-tauri/target/universal-apple-darwin/release/rhystic-memread
+          chmod +x src-tauri/target/universal-apple-darwin/release/rhystic-memread
+          npx @tauri-apps/cli bundle --target universal-apple-darwin --features production-env
 
       - name: Package macOS Artifacts
         run: |
