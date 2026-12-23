@@ -333,6 +333,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleToggleRememberDeckTrackerPosition = (val: boolean) => {
     setRememberDeckTrackerPosition(val);
     localStorage.setItem('rememberDeckTrackerPosition', String(val));
+    if (!val) {
+      invoke('clear_deck_tracker_bounds').catch((e) => {
+        console.error('Failed to clear deck tracker bounds:', e);
+      });
+      localStorage.removeItem('deckTrackerSavedPosition');
+    }
   };
 
   const handleToggleAudioCues = (val: boolean) => {

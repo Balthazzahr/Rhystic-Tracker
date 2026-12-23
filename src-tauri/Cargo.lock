@@ -3404,6 +3404,7 @@ version = "1.9.3"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
+ "gtk",
  "notify",
  "serde",
  "serde_json",

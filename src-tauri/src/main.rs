@@ -916,6 +916,10 @@ fn main() {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+            } else if let tauri::WindowEvent::Focused(true) = event {
+                if window.label() == "live-deck-tracker" {
+                    let _ = window.set_always_on_top(true);
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -1002,6 +1006,8 @@ fn main() {
             get_mastery_pass_status,
             open_deck_tracker_window,
             save_deck_tracker_position,
+            save_deck_tracker_bounds,
+            clear_deck_tracker_bounds,
             close_deck_tracker_window
         ])
         .run(tauri::generate_context!())

@@ -104,7 +104,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Application Behavior Sub-section */}
-      {(matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAudioCues || matchExcludeSparky || matchConfirmDelete || matchAllowDelete || !isSearching) && (
+      {(matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAutoOpenDeckTracker || matchAudioCues || matchExcludeSparky || matchConfirmDelete || matchAllowDelete || !isSearching) && (
         <div className="space-y-3">
           <div className="border-b border-white/10 pb-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
@@ -240,15 +240,15 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
               </div>
             )}
 
-            {/* Remember Deck Tracker Window Position */}
+            {/* Remember Deck Tracker Window Position & Size */}
             {(matchAutoOpenDeckTracker || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
                   <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
-                    Remember Deck Tracker Screen Position
+                    Remember Deck Tracker Position &amp; Size
                   </p>
                   <p className="text-xs font-sans text-neutral-400">
-                    Preserve the exact screen coordinates where you last dragged the deck tracker pop-up on this machine.
+                    Preserve the exact screen coordinates and dimensions where you last positioned the deck tracker pop-up on this machine.
                   </p>
                 </div>
                 <button

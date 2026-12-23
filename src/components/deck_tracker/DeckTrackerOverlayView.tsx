@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow, LogicalPosition } from '@tauri-apps/api/window';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { X } from 'lucide-react';
 import { LiveDeckTrackerPanel, DeckTrackerData } from './LiveDeckTrackerPanel';
 import { ErrorBoundary } from '../ErrorBoundary';
+import { OverlayResizeHandles } from '../overlay/OverlayResizeHandles';
+import { useOverlayBoundsPersistence, startOverlayDrag } from '../../hooks/useOverlayWindowBounds';
 import logoImg from '../../assets/RhysticTrackerLogo.svg';
 import symbolIcon from '../../assets/RhysticTrackerICON.svg';
 
@@ -15,61 +17,9 @@ export const DeckTrackerOverlayView: React.FC = () => {
   const [isMatchActive, setIsMatchActive] = useState<boolean>(true);
   const [matchResult, setMatchResult] = useState<{ result: string; reasonLabel?: string } | null>(null);
 
-  // Restore saved screen position on mount if enabled
-  useEffect(() => {
-    const rememberPos = localStorage.getItem('rememberDeckTrackerPosition') !== 'false';
-    if (!rememberPos) return;
-
-    try {
-      const savedPosRaw = localStorage.getItem('deckTrackerSavedPosition');
-      if (savedPosRaw) {
-        const { x, y } = JSON.parse(savedPosRaw);
-        if (typeof x === 'number' && typeof y === 'number') {
-          getCurrentWindow().setPosition(new LogicalPosition(x, y)).catch(console.error);
-        }
-      }
-    } catch (e) {
-      console.error('Failed to restore saved deck tracker position:', e);
-    }
-  }, []);
-
-  // Track and save window position when moved
-  useEffect(() => {
-    let unlisten: (() => void) | null = null;
-    let saveTimeout: any = null;
-
-    getCurrentWindow().onMoved(() => {
-      const rememberPos = localStorage.getItem('rememberDeckTrackerPosition') !== 'false';
-      if (!rememberPos) return;
-
-      if (saveTimeout) clearTimeout(saveTimeout);
-      saveTimeout = setTimeout(async () => {
-        try {
-          const win = getCurrentWindow();
-          const factor = await win.scaleFactor();
-          const physPos = await win.outerPosition();
-          const logicalPos = physPos.toLogical(factor);
-          localStorage.setItem(
-            'deckTrackerSavedPosition',
-            JSON.stringify({ x: logicalPos.x, y: logicalPos.y })
-          );
-          // Also persist directly into backend settings so Tauri window builder creates it at this coordinate
-          invoke('save_deck_tracker_position', { x: logicalPos.x, y: logicalPos.y }).catch((err) => {
-            console.error('Failed to invoke save_deck_tracker_position:', err);
-          });
-        } catch (err) {
-          console.error('Failed to save deck tracker position:', err);
-        }
-      }, 250);
-    }).then((unsub) => {
-      unlisten = unsub;
-    }).catch(console.error);
-
-    return () => {
-      if (unlisten) unlisten();
-      if (saveTimeout) clearTimeout(saveTimeout);
-    };
-  }, []);
+  // Position/size are restored natively by open_deck_tracker_window and
+  // persisted here whenever the user moves or resizes the frameless window.
+  useOverlayBoundsPersistence('save_deck_tracker_bounds', 'rememberDeckTrackerPosition');
 
   useEffect(() => {
     let cancelled = false;
@@ -77,6 +27,9 @@ export const DeckTrackerOverlayView: React.FC = () => {
 
     const poll = async () => {
       try {
+        // Avoid background polling work while the window is closed/hidden to tray.
+        const visible = await getCurrentWindow().isVisible().catch(() => true);
+        if (cancelled || !visible) return;
         const liveState = await invoke<any>('get_live_match_state');
         if (cancelled) return;
         if (liveState && liveState.is_active && liveState.deck_tracker) {
@@ -127,21 +80,10 @@ export const DeckTrackerOverlayView: React.FC = () => {
     invoke('close_deck_tracker_window').catch(console.error);
   };
 
-  const handleStartDragging = (e: React.MouseEvent) => {
-    // Only drag on left-click and not on buttons/inputs
-    if (e.button === 0 && !(e.target as HTMLElement).closest('button, input')) {
-      import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
-        getCurrentWindow().startDragging().catch(console.error);
-      });
-    }
-  };
-
   return (
     <ErrorBoundary fallbackTitle="Overlay Deck Tracker Error">
-      <div
-        onMouseDown={handleStartDragging}
-        className="w-screen h-screen bg-neutral-950 overflow-hidden select-none flex flex-col border border-white/20 shadow-2xl rounded-none relative"
-      >
+      <div className="w-screen h-screen bg-neutral-950 overflow-hidden select-none flex flex-col border border-white/20 shadow-2xl rounded-none relative">
+        <OverlayResizeHandles />
         {isMatchActive ? (
           <LiveDeckTrackerPanel
             trackerData={trackerData}
@@ -151,12 +93,16 @@ export const DeckTrackerOverlayView: React.FC = () => {
             isOverlay={true}
             defaultExpanded={true}
             onDockBack={handleClose}
+            onDragMouseDown={startOverlayDrag}
           />
         ) : (
           /* Standby / Waiting for Match Screen */
           <div className="w-full h-full flex flex-col justify-between p-4 relative select-none bg-neutral-950 text-white">
             {/* Top Bar with Clear Close 'X' Button */}
-            <div className="flex items-center justify-between w-full border-b border-white/10 pb-2 z-10 pointer-events-auto">
+            <div
+              onMouseDown={startOverlayDrag}
+              className="flex items-center justify-between w-full border-b border-white/10 pb-2 z-10 pointer-events-auto"
+            >
               <div className="flex items-center gap-1.5">
                 <img src={symbolIcon} alt="Rhystic Tracker" className="w-4 h-4 object-contain" />
                 <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-neutral-300">

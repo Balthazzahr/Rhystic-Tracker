@@ -15,6 +15,8 @@ pub struct AppSettings {
     pub last_avatar_sync_bundle_mtime: u64,
     #[serde(default)]
     pub deck_tracker_position: Option<(f64, f64)>,
+    #[serde(default)]
+    pub deck_tracker_size: Option<(f64, f64)>,
 }
 
 fn default_minimize_to_tray() -> bool {
@@ -30,6 +32,7 @@ impl Default for AppSettings {
             setup_completed: false,
             last_avatar_sync_bundle_mtime: 0,
             deck_tracker_position: None,
+            deck_tracker_size: None,
         }
     }
 }

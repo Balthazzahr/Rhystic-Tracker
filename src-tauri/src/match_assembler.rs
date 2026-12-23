@@ -651,16 +651,21 @@ impl MatchAssembler {
     }
 
     pub fn handle_object_id_changed(&mut self, orig_id: u32, new_id: u32) {
-        if let Some(gid) = self.instance_map.get(&orig_id).copied() {
+        if orig_id == new_id {
+            return;
+        }
+        // Move state to the new instance ID and retire the old ID so replaced
+        // objects are never tracked in two places at once.
+        if let Some(gid) = self.instance_map.remove(&orig_id) {
             self.instance_map.insert(new_id, gid);
         }
-        if let Some(seat) = self.instance_owner_map.get(&orig_id).copied() {
+        if let Some(seat) = self.instance_owner_map.remove(&orig_id) {
             self.instance_owner_map.insert(new_id, seat);
         }
-        if let Some(zone) = self.instance_zone_map.get(&orig_id).copied() {
+        if let Some(zone) = self.instance_zone_map.remove(&orig_id) {
             self.instance_zone_map.insert(new_id, zone);
         }
-        if self.instance_flicker_pending.contains(&orig_id) {
+        if self.instance_flicker_pending.remove(&orig_id) {
             self.instance_flicker_pending.insert(new_id);
         }
         if let Some(reanimator) = self.instance_reanimator_map.remove(&orig_id) {
@@ -668,6 +673,18 @@ impl MatchAssembler {
         }
         if let Some(counts) = self.instance_wipe_counts.remove(&orig_id) {
             self.instance_wipe_counts.insert(new_id, counts);
+        }
+        if self.creature_instance_ids.remove(&orig_id) {
+            self.creature_instance_ids.insert(new_id);
+        }
+        if self.token_instance_ids.remove(&orig_id) {
+            self.token_instance_ids.insert(new_id);
+        }
+        if let Some(tname) = self.token_instance_names.remove(&orig_id) {
+            self.token_instance_names.insert(new_id, tname);
+        }
+        if let Some(spawner) = self.token_spawner_map.remove(&orig_id) {
+            self.token_spawner_map.insert(new_id, spawner);
         }
     }
 
@@ -716,15 +733,35 @@ impl MatchAssembler {
                 }
             }
         }
+
+        // Retire deleted instance IDs from active zone tracking. Zone snapshots
+        // later in the same GameState step re-add any object that still exists
+        // in a zone (e.g. a destroyed card now in the graveyard) under its current ID.
+        for inst_id in deleted_ids {
+            self.instance_zone_map.remove(inst_id);
+            self.instance_flicker_pending.remove(inst_id);
+        }
     }
 
     /// Updates zone states from GameStateMessage.zones.
+    ///
+    /// Each zones entry is a complete snapshot for that zone, so instances that
+    /// are no longer listed must be removed from that zone before applying the
+    /// snapshot. This prevents stale zone memberships from accumulating.
     pub fn update_zones(&mut self, zones: &[crate::parser::ZoneStateInfo]) {
         for z in zones {
+            // Revealed/Suppressed are auxiliary info zones (cards remain in their
+            // physical zone); do not overwrite real zone membership with them.
+            if z.zone_type == "ZoneType_Revealed" || z.zone_type == "ZoneType_Suppressed" {
+                continue;
+            }
             let is_hero_zone = z.owner_seat_id.map(|s| s == self.player_seat_id).unwrap_or(false);
             if z.zone_type == "ZoneType_Library" && is_hero_zone {
                 self.deck_tracker_library_instances = Some(z.object_instance_ids.clone());
             }
+            let incoming: HashSet<u32> = z.object_instance_ids.iter().copied().collect();
+            self.instance_zone_map
+                .retain(|inst, zone| *zone != z.zone_id || incoming.contains(inst));
             for inst in &z.object_instance_ids {
                 self.instance_zone_map.insert(*inst, z.zone_id);
                 if let Some(seat) = z.owner_seat_id {
@@ -744,48 +781,60 @@ impl MatchAssembler {
         let mut battlefield_counts: HashMap<u32, u32> = HashMap::new();
         let mut graveyard_counts: HashMap<u32, u32> = HashMap::new();
         let mut exile_counts: HashMap<u32, u32> = HashMap::new();
+        let mut counted_instances: HashSet<u32> = HashSet::new();
 
         // Zone mapping:
-        // Hand: 31, 35
-        // Battlefield: 28
-        // Graveyard: 33, 37
-        // Exile: 29
-        // Stack: 27, Command: 26, Sideboard: 34, 38
-        let outside_zones = [26, 27, 28, 29, 31, 33, 34, 35, 37, 38];
+        // Pending: 25, Command: 26, Stack: 27, Battlefield: 28, Exile: 29,
+        // Limbo: 30, Hand: 31/35, Graveyard: 33/37.
+        // Sideboard (34/38) is intentionally excluded: sideboard basics share a
+        // grpId with maindeck basics and must never subtract from maindeck counts.
+        const OUTSIDE_ZONES: [u32; 10] = [25, 26, 27, 28, 29, 30, 31, 33, 35, 37];
 
         for (inst, zone) in &self.instance_zone_map {
+            if !OUTSIDE_ZONES.contains(zone) {
+                continue;
+            }
+            if self.token_instance_ids.contains(inst) {
+                continue;
+            }
             let owner = self.instance_owner_map.get(inst).copied().unwrap_or(0);
-            if owner == self.player_seat_id || (owner == 0 && self.instance_owner_map.is_empty()) {
-                if outside_zones.contains(zone) {
-                    if let Some(gid) = self.instance_map.get(inst).copied() {
-                        if !self.token_grp_ids.contains(&gid) && self.deck_tracker_initial_cards.contains_key(&gid) {
-                            *outside_counts.entry(gid).or_insert(0) += 1;
-                            if *zone == 31 || *zone == 35 {
-                                *hand_counts.entry(gid).or_insert(0) += 1;
-                            } else if *zone == 28 {
-                                *battlefield_counts.entry(gid).or_insert(0) += 1;
-                            } else if *zone == 33 || *zone == 37 {
-                                *graveyard_counts.entry(gid).or_insert(0) += 1;
-                            } else if *zone == 29 {
-                                *exile_counts.entry(gid).or_insert(0) += 1;
-                            }
-                        }
-                    }
-                }
+            if owner != self.player_seat_id {
+                continue;
+            }
+            let Some(gid) = self.instance_map.get(inst).copied() else {
+                continue;
+            };
+            if !self.deck_tracker_initial_cards.contains_key(&gid) {
+                continue;
+            }
+            if !counted_instances.insert(*inst) {
+                continue;
+            }
+            *outside_counts.entry(gid).or_insert(0) += 1;
+            match *zone {
+                31 | 35 => { *hand_counts.entry(gid).or_insert(0) += 1; }
+                28 => { *battlefield_counts.entry(gid).or_insert(0) += 1; }
+                33 | 37 => { *graveyard_counts.entry(gid).or_insert(0) += 1; }
+                29 => { *exile_counts.entry(gid).or_insert(0) += 1; }
+                _ => {}
             }
         }
 
-        // Also count any cards currently buffered in opening hand before turn 1 finalization
+        // Also count opening hand cards still buffered before turn 1 finalization,
+        // without double-counting instances already present in the hand zone snapshot.
         if !self.opening_hand_finalized {
-            for (_, gid) in &self.player_opening_hand {
-                if self.deck_tracker_initial_cards.contains_key(gid) {
-                    let entry = outside_counts.entry(*gid).or_insert(0);
-                    let initial = self.deck_tracker_initial_cards.get(gid).copied().unwrap_or(0);
-                    if *entry < initial {
-                        *entry += 1;
-                        *hand_counts.entry(*gid).or_insert(0) += 1;
-                    }
+            for (inst, gid) in &self.player_opening_hand {
+                if !self.deck_tracker_initial_cards.contains_key(gid) {
+                    continue;
                 }
+                if self.token_instance_ids.contains(inst) {
+                    continue;
+                }
+                if !counted_instances.insert(*inst) {
+                    continue;
+                }
+                *outside_counts.entry(*gid).or_insert(0) += 1;
+                *hand_counts.entry(*gid).or_insert(0) += 1;
             }
         }
 
@@ -4443,5 +4492,121 @@ use super::*;
             .complete_match_for_id("resolved-match-222", 1, "Loss_Life")
             .expect("Match should complete and populate match_id");
         assert_eq!(populated.0.match_id, "resolved-match-222");
+    }
+
+    #[test]
+    fn test_deck_tracker_zone_snapshots_lifecycle_and_sideboard_exclusion() {
+        use crate::parser::ZoneStateInfo;
+        let zone = |zone_id: u32, zone_type: &str, owner: Option<u32>, ids: Vec<u32>| ZoneStateInfo {
+            zone_id,
+            zone_type: zone_type.to_string(),
+            owner_seat_id: owner,
+            object_instance_ids: ids,
+        };
+
+        let mut assembler = MatchAssembler::new();
+        assembler.set_player_info("hero".to_string(), "Hero".to_string());
+        assembler.start_match("m-dt-zones".to_string(), "Standard".to_string(), false);
+        assembler.update_reserved_players(&serde_json::json!([
+            { "userId": "hero", "playerName": "Hero", "systemSeatId": 1, "teamId": 1 },
+            { "userId": "opp", "playerName": "Opponent", "systemSeatId": 2, "teamId": 2 }
+        ]));
+        // Deck: 2x 101 (Forest), 2x 102 (Creature), 2x 103 (Spell)
+        assembler.set_connect_deck(&[101, 101, 102, 102, 103, 103], &[], &[1]);
+
+        // Inst 1: 101 in hand; inst 2: 102 on battlefield; inst 3: 101 sideboard;
+        // inst 4: 103 in limbo (transient cast zone)
+        assembler.process_game_object(1, Some(101), Some(1), 31, true, false, None);
+        assembler.process_game_object(2, Some(102), Some(1), 28, true, false, None);
+        assembler.process_game_object(3, Some(101), Some(1), 34, true, false, None);
+        assembler.process_game_object(4, Some(103), Some(1), 30, true, false, None);
+
+        assembler.update_zones(&[
+            zone(31, "ZoneType_Hand", Some(1), vec![1]),
+            zone(32, "ZoneType_Library", Some(1), vec![100, 101, 102]),
+            zone(28, "ZoneType_Battlefield", None, vec![2]),
+            zone(34, "ZoneType_Sideboard", Some(1), vec![3]),
+            zone(30, "ZoneType_Limbo", None, vec![4]),
+        ]);
+        assembler.recalculate_deck_tracker();
+
+        // Sideboard copy (inst 3) must not subtract from maindeck Forest count.
+        assert_eq!(assembler.deck_tracker_outside_library.get(&101), Some(&1));
+        assert_eq!(assembler.deck_tracker_outside_library.get(&102), Some(&1));
+        // Limbo card is outside library even though it is not on a visible battlefield zone.
+        assert_eq!(assembler.deck_tracker_outside_library.get(&103), Some(&1));
+        assert_eq!(assembler.deck_tracker_hand_cards.get(&101), Some(&1));
+        assert_eq!(assembler.deck_tracker_battlefield_cards.get(&102), Some(&1));
+
+        // Turn 1 starts (opening hand buffer finalized). Then empty hand snapshot:
+        // stale inst 1 must be removed by the complete zone replacement.
+        assembler.update_game_state(Some(1), 1, &[(1, 20), (2, 20)], 1);
+        assembler.update_zones(&[zone(31, "ZoneType_Hand", Some(1), vec![])]);
+        assembler.recalculate_deck_tracker();
+        assert_eq!(assembler.deck_tracker_outside_library.get(&101), None, "stale hand membership must be cleared");
+
+        // Object ID change 2 -> 20 must not leave inst 2 counted alongside inst 20.
+        assembler.handle_object_id_changed(2, 20);
+        assembler.process_game_object(20, Some(102), Some(1), 28, true, false, None);
+        assembler.recalculate_deck_tracker();
+        assert_eq!(
+            assembler.deck_tracker_outside_library.get(&102),
+            Some(&1),
+            "object ID change must move tracking, not duplicate it"
+        );
+        assert_eq!(assembler.instance_zone_map.get(&2), None);
+
+        // Deleted instance must be retired from active zone tracking.
+        assembler.handle_deleted_instances(&[20]);
+        assembler.recalculate_deck_tracker();
+        assert_eq!(assembler.deck_tracker_outside_library.get(&102), None);
+    }
+
+    #[test]
+    fn test_deck_tracker_opening_hand_not_double_counted() {
+        use crate::parser::ZoneStateInfo;
+        let mut assembler = MatchAssembler::new();
+        assembler.set_player_info("hero".to_string(), "Hero".to_string());
+        assembler.start_match("m-dt-hand".to_string(), "Standard".to_string(), false);
+        assembler.update_reserved_players(&serde_json::json!([
+            { "userId": "hero", "playerName": "Hero", "systemSeatId": 1, "teamId": 1 },
+            { "userId": "opp", "playerName": "Opponent", "systemSeatId": 2, "teamId": 2 }
+        ]));
+        assembler.set_connect_deck(&[101, 101, 101, 101], &[], &[1]);
+
+        // Turn 0 opening hand card appears both in the buffer and the hand zone snapshot.
+        assembler.process_game_object(1, Some(101), Some(1), 31, true, false, None);
+        assembler.update_zones(&[
+            ZoneStateInfo { zone_id: 31, zone_type: "ZoneType_Hand".to_string(), owner_seat_id: Some(1), object_instance_ids: vec![1] },
+            ZoneStateInfo { zone_id: 32, zone_type: "ZoneType_Library".to_string(), owner_seat_id: Some(1), object_instance_ids: vec![2, 3, 4] },
+        ]);
+        assembler.recalculate_deck_tracker();
+        assert_eq!(
+            assembler.deck_tracker_outside_library.get(&101),
+            Some(&1),
+            "opening hand card must be counted once, not duplicated by the buffer"
+        );
+    }
+
+    #[test]
+    fn test_deck_tracker_token_copy_does_not_exclude_real_card() {
+        let mut assembler = MatchAssembler::new();
+        assembler.set_player_info("hero".to_string(), "Hero".to_string());
+        assembler.start_match("m-dt-token".to_string(), "Standard".to_string(), false);
+        assembler.update_reserved_players(&serde_json::json!([
+            { "userId": "hero", "playerName": "Hero", "systemSeatId": 1, "teamId": 1 },
+            { "userId": "opp", "playerName": "Opponent", "systemSeatId": 2, "teamId": 2 }
+        ]));
+        assembler.set_connect_deck(&[101, 101], &[], &[1]);
+
+        // Real card inst 1 leaves library; a token copy with the same grpId appears.
+        assembler.process_game_object(1, Some(101), Some(1), 28, true, false, None);
+        assembler.process_game_object(900, Some(101), Some(1), 28, true, true, Some("Copy Token".to_string()));
+        assembler.recalculate_deck_tracker();
+        assert_eq!(
+            assembler.deck_tracker_outside_library.get(&101),
+            Some(&1),
+            "token copy sharing grpId must not count as a second real card"
+        );
     }
 }

@@ -34,6 +34,7 @@ interface LiveDeckTrackerPanelProps {
   defaultExpanded?: boolean;
   onPopOut?: () => void;
   onDockBack?: () => void;
+  onDragMouseDown?: (e: React.MouseEvent) => void;
 }
 
 type SortMode = 'odds' | 'mana' | 'name';
@@ -61,6 +62,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
   defaultExpanded = false,
   onPopOut,
   onDockBack,
+  onDragMouseDown,
 }) => {
   // If in overlay mode, always remain in the full expanded deck list
   const [isExpanded, setIsExpanded] = useState<boolean>(isOverlay || defaultExpanded);
@@ -405,7 +407,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
       {/* Header bar */}
       <div
         className="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-neutral-900/80"
-        data-tauri-drag-region={isOverlay ? 'true' : undefined}
+        onMouseDown={isOverlay ? onDragMouseDown : undefined}
       >
         <div className="flex items-center gap-1.5 truncate">
           <img src={symbolIcon} alt="Rhystic Tracker" className="w-3.5 h-3.5 object-contain shrink-0" />
@@ -626,7 +628,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
           <div className="bg-neutral-900 border-y border-white/10 px-2.5 py-1 flex items-center justify-between sticky top-0 z-10">
             <span className="text-[10px] font-sans font-bold uppercase tracking-wider text-neutral-300 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-              Cards Still in Deck ({deckCards.reduce((acc, c) => acc + c.remaining_count, 0)})
+              Cards Still in Deck ({trackerData?.total_library_cards ?? deckCards.reduce((acc, c) => acc + c.remaining_count, 0)})
             </span>
           </div>
           {deckCards.length === 0 ? (

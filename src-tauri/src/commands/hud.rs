@@ -114,21 +114,35 @@ pub async fn get_live_match_state(state: tauri::State<'_, SharedMatchState>) -> 
         let mut dt_initial_cards = dt_initial_cards;
         if dt_initial_cards.is_empty() && !active.player_deck_name.is_empty() && active.player_deck_name != "Selected Deck" {
             let clean_name = active.player_deck_name.replace('\'', "").replace('"', "");
-            let row: Option<(String,)> = sqlx::query_as(
-                "SELECT cards_json FROM deck_lists WHERE REPLACE(REPLACE(deck_name, '''', ''), '\"', '') = ? COLLATE NOCASE LIMIT 1"
+            let row: Option<(String, Option<i64>)> = sqlx::query_as(
+                "SELECT cards_json, commander_grp_id FROM deck_lists WHERE REPLACE(REPLACE(deck_name, '''', ''), '\"', '') = ? COLLATE NOCASE LIMIT 1"
             )
             .bind(&clean_name)
             .fetch_optional(db.pool())
             .await
             .unwrap_or(None);
 
-            if let Some((cards_json,)) = row {
+            if let Some((cards_json, commander_grp_id)) = row {
                 if let Ok(entries) = serde_json::from_str::<Vec<serde_json::Value>>(&cards_json) {
                     for entry in entries {
                         let gid = entry.get("grp_id").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
                         let count = entry.get("count").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
                         if gid > 0 && count > 0 {
                             *dt_initial_cards.entry(gid).or_insert(0) += count;
+                        }
+                    }
+                }
+                // Stored decklists include the commander in cards_json; the live
+                // deck tracker initial pool is the maindeck only (the commander
+                // starts in the Command Zone and is not drawn from the library).
+                if let Some(cmdr) = commander_grp_id {
+                    if cmdr > 0 {
+                        let cgid = cmdr as u32;
+                        if let Some(entry) = dt_initial_cards.get_mut(&cgid) {
+                            *entry = entry.saturating_sub(1);
+                            if *entry == 0 {
+                                dt_initial_cards.remove(&cgid);
+                            }
                         }
                     }
                 }
@@ -803,44 +817,175 @@ pub async fn get_live_match_state(state: tauri::State<'_, SharedMatchState>) -> 
     }
 }
 
+#[derive(Clone, Copy)]
+struct OverlayMonitorArea {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+fn monitor_to_area(m: &tauri::Monitor) -> OverlayMonitorArea {
+    let factor = if m.scale_factor() > 0.0 { m.scale_factor() } else { 1.0 };
+    let wa = m.work_area();
+    let (px, py, pw, ph) = if wa.size.width > 0 && wa.size.height > 0 {
+        (wa.position.x as f64, wa.position.y as f64, wa.size.width as f64, wa.size.height as f64)
+    } else {
+        let p = m.position();
+        let s = m.size();
+        (p.x as f64, p.y as f64, s.width as f64, s.height as f64)
+    };
+    OverlayMonitorArea { x: px / factor, y: py / factor, w: pw / factor, h: ph / factor }
+}
+
+fn overlay_monitor_areas(app: &tauri::AppHandle) -> Vec<OverlayMonitorArea> {
+    app.available_monitors()
+        .map(|monitors| monitors.iter().map(monitor_to_area).collect())
+        .unwrap_or_default()
+}
+
+/// Restores saved overlay geometry, clamping it to a currently available monitor
+/// (or centering on the primary monitor when no saved position exists).
+fn resolve_overlay_bounds(
+    app: &tauri::AppHandle,
+    saved_pos: Option<(f64, f64)>,
+    saved_size: Option<(f64, f64)>,
+    default_w: f64,
+    default_h: f64,
+    min_w: f64,
+    min_h: f64,
+) -> (f64, f64, f64, f64) {
+    let areas = overlay_monitor_areas(app);
+    let (mut w, mut h) = saved_size.unwrap_or((default_w, default_h));
+    w = w.max(min_w);
+    h = h.max(min_h);
+
+    if areas.is_empty() {
+        let (x, y) = saved_pos.unwrap_or((80.0, 80.0));
+        return (x, y, w, h);
+    }
+
+    let primary = app.primary_monitor().ok().flatten().map(|m| monitor_to_area(&m));
+    let fallback = primary
+        .filter(|p| areas.iter().any(|a| {
+            (a.x - p.x).abs() < 1.0 && (a.y - p.y).abs() < 1.0
+                && (a.w - p.w).abs() < 1.0 && (a.h - p.h).abs() < 1.0
+        }))
+        .unwrap_or(areas[0]);
+
+    let chosen = match saved_pos {
+        Some((sx, sy)) => {
+            let cx = sx + w / 2.0;
+            let cy = sy + h / 2.0;
+            areas.iter()
+                .find(|a| cx >= a.x && cx <= a.x + a.w && cy >= a.y && cy <= a.y + a.h)
+                .or_else(|| areas.iter().find(|a| sx >= a.x && sx <= a.x + a.w && sy >= a.y && sy <= a.y + a.h))
+                .copied()
+                .unwrap_or(fallback)
+        }
+        None => fallback,
+    };
+
+    w = w.min(chosen.w).max(min_w.min(chosen.w));
+    h = h.min(chosen.h).max(min_h.min(chosen.h));
+
+    let (x, y) = match saved_pos {
+        Some((sx, sy)) => (
+            sx.clamp(chosen.x, chosen.x + (chosen.w - w).max(0.0)),
+            sy.clamp(chosen.y, chosen.y + (chosen.h - h).max(0.0)),
+        ),
+        None => (
+            chosen.x + (chosen.w - w) / 2.0,
+            chosen.y + (chosen.h - h) / 2.0,
+        ),
+    };
+    (x, y, w, h)
+}
+
+/// Marks a Linux overlay window as a floating utility palette before it is mapped.
+/// Tiling window managers such as Hyprland tile normal windows by default; X11
+/// Utility/Dialog hints are treated as floating on those compositors.
+#[cfg(target_os = "linux")]
+fn configure_linux_overlay_window(window: &tauri::WebviewWindow) {
+    use gtk::prelude::*;
+    if let Ok(gtk_window) = window.gtk_window() {
+        gtk_window.set_type_hint(gtk::gdk::WindowTypeHint::Utility);
+        gtk_window.set_skip_taskbar_hint(true);
+        gtk_window.set_skip_pager_hint(true);
+        gtk_window.set_keep_above(true);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn configure_linux_overlay_window(_window: &tauri::WebviewWindow) {}
+
 #[tauri::command]
 pub async fn open_deck_tracker_window(app: tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
     if let Some(existing) = app.get_webview_window("live-deck-tracker") {
         let _ = existing.show();
         let _ = existing.unminimize();
+        let _ = existing.set_always_on_top(true);
         let _ = existing.set_focus();
         return Ok(());
     }
 
     let settings = crate::settings::load_settings();
+    let (x, y, width, height) = resolve_overlay_bounds(
+        &app,
+        settings.deck_tracker_position,
+        settings.deck_tracker_size,
+        280.0,
+        560.0,
+        180.0,
+        220.0,
+    );
 
-    let mut builder = tauri::WebviewWindowBuilder::new(
+    let window = tauri::WebviewWindowBuilder::new(
         &app,
         "live-deck-tracker",
         tauri::WebviewUrl::App("index.html#/overlay/deck-tracker".into()),
     )
     .title("Rhystic Tracker — Live Deck Tracker")
-    .inner_size(280.0, 560.0)
-    .min_inner_size(60.0, 120.0)
+    .inner_size(width, height)
+    .min_inner_size(180.0, 220.0)
     .resizable(true)
     .always_on_top(true)
     .decorations(false)
-    .devtools(true);
+    .visible(false)
+    .skip_taskbar(true)
+    .devtools(true)
+    .position(x, y)
+    .build()
+    .map_err(|e| e.to_string())?;
 
-    if let Some((x, y)) = settings.deck_tracker_position {
-        builder = builder.position(x, y);
-    }
-
-    builder.build().map_err(|e| e.to_string())?;
-
+    configure_linux_overlay_window(&window);
+    window.show().map_err(|e| e.to_string())?;
+    // Re-assert after mapping; some Linux window managers drop the hint on first show.
+    let _ = window.set_always_on_top(true);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn save_deck_tracker_bounds(x: f64, y: f64, width: f64, height: f64) -> Result<(), String> {
+    let mut settings = crate::settings::load_settings();
+    settings.deck_tracker_position = Some((x, y));
+    settings.deck_tracker_size = Some((width.max(1.0), height.max(1.0)));
+    crate::settings::save_settings(&settings)
 }
 
 #[tauri::command]
 pub async fn save_deck_tracker_position(x: f64, y: f64) -> Result<(), String> {
     let mut settings = crate::settings::load_settings();
     settings.deck_tracker_position = Some((x, y));
+    crate::settings::save_settings(&settings)
+}
+
+#[tauri::command]
+pub async fn clear_deck_tracker_bounds() -> Result<(), String> {
+    let mut settings = crate::settings::load_settings();
+    settings.deck_tracker_position = None;
+    settings.deck_tracker_size = None;
     crate::settings::save_settings(&settings)
 }
 
