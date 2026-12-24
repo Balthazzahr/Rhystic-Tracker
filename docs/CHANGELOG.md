@@ -2,6 +2,23 @@
 
 All notable changes to Rhystic Tracker are documented here.
 
+## [1.10.1] - 2026-12-25 — ✨ Mastery Pass Rewards, Dynamic Set Theming & Ranked Season Fix
+
+### 🏆 Mastery Pass & Automatic Set Theming
+- **Full Track Lengths & Real Reward Schedules**: Replaced observed-node truncation with authoritative track metadata (`TRK` 72 free / 80 premium+, `FRA` 40 free) and automatic track-length derivation from captured memory schedules for future sets.
+- **Live Memory Mastery Capture (Linux) + Bundled TRK Fallback**: Added read-only capture of the full visible `RewardTrack` reward schedule (with card-style name enrichment from `cards_cache`), plus a bundled `TRK.json` fallback for Windows, macOS, and fresh installs.
+- **Automatic Scryfall Set Theme Engine**: Samples flagship Scryfall card art per set to derive a muted dark-UI accent palette, ambient backdrop art, and oversized set emblem watermark — cached locally for offline use across `TRK` and all future sets without app updates.
+- **Virtualized Rail & Clear Progress Hierarchy**: Horizontally virtualized the 72–80-level rail with `@tanstack/react-virtual` and instant scrolling (fixing WebKitGTK software-renderer CPU spikes), with accent-washed achieved levels vs. desaturated upcoming levels.
+- **Automatic Set Icons & Silent Scryfall Set Sync**: Added `SetSymbol` + local disk SVG cache (`$APPCONFIG/seticons/`) for sets not yet in Keyrune (including Star Trek `TRK`), placed the set emblem before the Mastery widget title, and made new Scryfall set metadata/icon/card-DB syncing fully automatic in the background.
+
+### 📈 Ranked Ladder & Dashboard Fixes
+- **Ranked Ladder Default Season**: Removed hardcoded season `95` fallback so the view follows the live season automatically as async data arrives while preserving explicit past-season or All Time selections.
+- **Win Reward Tracks**: Muted the next unearned Daily/Weekly win tier so earned vs. unearned tiers are immediately distinct.
+
+### 🔮 Direct Memory Reader Hardening
+- **Null-Safe & Live-Object Checks**: Handled uninitialized Mastery controller vtables cleanly as `not_visible`, verified `m_CachedPtr != 0` to skip destroyed GC remnants, and skipped Mastery heap scans on manual sync when `RewardTrack` isn't open.
+- **Bounds & Timeout Caps**: Added `max_entries` allocation caps to Mono dictionary reads, iteration limits to Mono pointer/hash/inheritance walks, timeouts on direct `spawn_blocking` reads, log auto-discovery fallback for scene priming, and future-set schedule validation.
+
 ## [1.10.0] - 2026-12-24 — 🔮 Live Library Sync: Exact Collection, Economy, Rank & Quests Straight From MTG Arena
 
 ### 🔮 Live Library Sync (Read-Only Memory Reader, Linux)
