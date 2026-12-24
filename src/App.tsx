@@ -26,6 +26,7 @@ import { MatchHistoryView } from './components/MatchHistoryView';
 import { RankedLadderView } from './components/RankedLadderView';
 import { DeckLibraryView } from './components/DeckLibraryView';
 import { LiveHUDView } from './components/LiveHUDView';
+import { DraftView } from './components/draft/DraftView';
 import { CardInspectorModal } from './components/CardInspectorModal';
 import { FirstTimeSetupWizard } from './components/FirstTimeSetupWizard';
 import { AvatarOnboardingModal } from './components/AvatarOnboardingModal';
@@ -75,6 +76,7 @@ const DEFAULT_SIDEBAR_ICONS: Record<string, string> = {
   achievements: 'ms-ability-duels-renowned',
   leaderboards: 'ms-ability-kicker',
   live: 'ms-instant',
+  draft: 'ms-conspiracy',
   settings: 'ms-ability-prototype',
 };
 
@@ -185,9 +187,9 @@ export default function App() {
   }, [isSidebarCollapsedManual]);
 
   // Navigation & Filter State: Respect defaultStartupTab from settings, falling back to 'dashboard'
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'matches' | 'live' | 'decks' | 'collection' | 'achievements' | 'leaderboards' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'matches' | 'ranked' | 'live' | 'draft' | 'decks' | 'collection' | 'achievements' | 'leaderboards' | 'settings'>(() => {
     const savedDefault = localStorage.getItem('defaultStartupTab');
-    if (savedDefault && ['dashboard', 'matches', 'live', 'decks', 'collection', 'achievements', 'leaderboards', 'settings'].includes(savedDefault)) {
+    if (savedDefault && ['dashboard', 'matches', 'ranked', 'live', 'draft', 'decks', 'collection', 'achievements', 'leaderboards', 'settings'].includes(savedDefault)) {
       return savedDefault as any;
     }
     return 'dashboard';
@@ -1069,6 +1071,7 @@ export default function App() {
     { id: 'achievements', label: 'Achievements', manaIcon: 'ms-ability-duels-renowned' },
     { id: 'leaderboards', label: 'Leaderboards', manaIcon: 'ms-ability-kicker' },
     { id: 'live', label: 'Live Match HUD', manaIcon: 'ms-instant' },
+    { id: 'draft', label: 'Draft', manaIcon: 'ms-conspiracy' },
     { id: 'settings', label: 'Settings', manaIcon: 'ms-ability-prototype' },
   ];
 
@@ -1536,6 +1539,14 @@ export default function App() {
             formatChipColor={formatChipColor}
             onCloseMatch={handleCloseLiveMatch}
             onSelectMatch={handleSelectMatch}
+          />
+        )}
+
+        {/* VIEW 3B: Draft Helper & Test Panel */}
+        {activeTab === 'draft' && (
+          <DraftView
+            palette={palette}
+            isTestEnv={Boolean(envInfo?.is_test)}
           />
         )}
 
