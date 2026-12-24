@@ -558,6 +558,69 @@ impl<'p> Runtime<'p> {
             .collect())
     }
 
+    /// Read a Mono `uint[]` / `int[]` array as `Vec<u32>`.
+    pub fn array_u32(&self, array: Object, max: usize) -> Result<Vec<u32>> {
+        let len = self.ptr(array.0 + ARRAY_LENGTH)?;
+        if len as usize > max {
+            return Err(WalkError::Layout(format!("u32 array length {len} implausible")));
+        }
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let mut raw = vec![0u8; len as usize * 4];
+        self.read(array.0 + ARRAY_DATA, &mut raw)?;
+        Ok(raw
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect())
+    }
+
+    /// Read a `System.Collections.Generic.List<uint>` or `List<int>` as `Vec<u32>`.
+    pub fn list_u32(&self, list: Object, max: usize) -> Result<Vec<u32>> {
+        let items = self
+            .object_field(list, "_items")?
+            .ok_or_else(|| WalkError::Layout("u32 list _items was null".into()))?;
+        let size = self.instance_i32(list, "_size")?;
+        if size < 0 || size as usize > max {
+            return Err(WalkError::Layout(format!("u32 list size {size} implausible")));
+        }
+        if size == 0 {
+            return Ok(Vec::new());
+        }
+        let array_len = self.ptr(items.0 + ARRAY_LENGTH)?;
+        if size as u64 > array_len {
+            return Err(WalkError::Layout(format!(
+                "u32 list size {size} exceeds array length {array_len}"
+            )));
+        }
+        let mut raw = vec![0u8; size as usize * 4];
+        self.read(items.0 + ARRAY_DATA, &mut raw)?;
+        Ok(raw
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect())
+    }
+
+    /// Read a Mono `string[]` array, skipping null entries.
+    pub fn array_strings(&self, array: Object, max: usize) -> Result<Vec<String>> {
+        let slots = self.array_objects_optional(array, max)?;
+        let mut out = Vec::with_capacity(slots.len());
+        for slot in slots.into_iter().flatten() {
+            out.push(self.mono_string(slot)?);
+        }
+        Ok(out)
+    }
+
+    /// Read a `System.Collections.Generic.List<string>`.
+    pub fn list_strings(&self, list: Object, max: usize) -> Result<Vec<String>> {
+        let objs = self.list_objects(list, max)?;
+        let mut out = Vec::with_capacity(objs.len());
+        for obj in objs {
+            out.push(self.mono_string(obj)?);
+        }
+        Ok(out)
+    }
+
     /// Read a `System.Collections.Generic.List<T>` of reference-type elements.
     pub fn list_objects(&self, list: Object, max: usize) -> Result<Vec<Object>> {
         let items = self

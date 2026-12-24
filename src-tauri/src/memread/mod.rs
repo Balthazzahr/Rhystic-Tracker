@@ -207,6 +207,106 @@ pub struct MemStatus {
     pub attach: String,
 }
 
+/// Read-only discovery snapshot of the player's own visible draft state.
+/// Strictly limited to own visible pack, own picked pool, pack/pick numbers,
+/// event metadata, and Mono field type diagnostics (never opponent/pod seats).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct DraftProbeSnapshot {
+    /// "bot" | "human" | "unknown"
+    pub pod_kind: String,
+    pub pod_class: String,
+    pub controller_active: Option<bool>,
+    pub event_name: Option<String>,
+    pub draft_id: Option<String>,
+    pub draft_state: Option<i32>,
+    pub draft_state_name: Option<String>,
+    pub pack_number: Option<i32>,
+    pub pick_number: Option<i32>,
+    pub picks_per_step: Option<i32>,
+    pub current_pack_grp_ids: Vec<u32>,
+    pub picked_pool_grp_ids: Vec<u32>,
+    pub field_diagnostics: BTreeMap<String, String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct DraftProbeReport {
+    pub access: MemStatus,
+    pub live_polling_without_admin_prompt: bool,
+    pub access_note: String,
+    /// "ok" | "partial" | "not_visible" | "not_running" | "permission_denied" | "not_logged_in" | "unsupported" | "error"
+    pub status: String,
+    pub detail: Option<String>,
+    pub elapsed_ms: u64,
+    pub controllers_found: usize,
+    pub active_draft: Option<DraftProbeSnapshot>,
+}
+
+impl DraftProbeReport {
+    /// Returns true if two probe reports represent the same observable draft
+    /// state (ignoring `elapsed_ms`), used by `--record` to log every state
+    /// transition, partial read, and failure change without spamming idle ticks.
+    #[allow(dead_code)]
+    pub fn same_observable_state(&self, other: &Self) -> bool {
+        self.access == other.access
+            && self.live_polling_without_admin_prompt == other.live_polling_without_admin_prompt
+            && self.status == other.status
+            && self.detail == other.detail
+            && self.controllers_found == other.controllers_found
+            && self.active_draft == other.active_draft
+    }
+}
+
+pub fn draft_state_label(value: i32) -> &'static str {
+    match value {
+        0 => "None",
+        1 => "Podmaking",
+        2 => "Picking",
+        3 => "Completing",
+        _ => "Unknown",
+    }
+}
+
+pub fn format_dotnet_guid(raw: [u8; 16]) -> String {
+    let d1 = u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
+    let d2 = u16::from_le_bytes([raw[4], raw[5]]);
+    let d3 = u16::from_le_bytes([raw[6], raw[7]]);
+    format!(
+        "{d1:08x}-{d2:04x}-{d3:04x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        raw[8], raw[9], raw[10], raw[11], raw[12], raw[13], raw[14], raw[15]
+    )
+}
+
+pub fn describe_live_polling_access(access: &MemStatus) -> (bool, String) {
+    match access.attach.as_str() {
+        "ok" => (
+            true,
+            if access.cap_sys_ptrace {
+                "Direct read-only memory polling works without an admin prompt (cap_sys_ptrace enabled).".to_string()
+            } else {
+                "Direct read-only memory polling works without an admin prompt.".to_string()
+            },
+        ),
+        "denied" => {
+            let scope = access.ptrace_scope.map(|s| s.to_string()).unwrap_or_else(|| "unknown".into());
+            (
+                false,
+                format!(
+                    "Direct memory read is blocked (ptrace_scope={scope}, cap_sys_ptrace={}). Live polling without an admin prompt requires setting cap_sys_ptrace+ep once on rhystic-memread.",
+                    access.cap_sys_ptrace
+                ),
+            )
+        }
+        "impossible" => (
+            false,
+            "Kernel ptrace_scope=3 blocks all process memory reads until reboot; log-only mode must be used.".to_string(),
+        ),
+        _ => (
+            false,
+            format!("Memory reading is not implemented on {}; log-only mode will be used.", access.os),
+        ),
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod linux_impl {
     use super::*;
@@ -1037,10 +1137,560 @@ mod linux_impl {
             attach: attach.to_string(),
         }
     }
+
+    #[allow(dead_code)]
+    static DRAFT_CONTROLLER_CACHE: Mutex<Option<(u32, u64)>> = Mutex::new(None);
+
+    #[allow(dead_code)]
+    fn read_draft_id_field(
+        rt: &Runtime,
+        pod: Object,
+        field_name: &str,
+        diag: &mut BTreeMap<String, String>,
+    ) -> Option<String> {
+        // Try as a MonoString reference first (common for Guid-as-string DTOs).
+        if let Ok(Some(obj)) = rt.object_field(pod, field_name) {
+            if let Ok(cname) = rt.object_class_name(obj) {
+                diag.insert(field_name.to_string(), cname.clone());
+                if cname == "System.String" {
+                    if let Ok(s) = rt.mono_string(obj) {
+                        if !s.is_empty() {
+                            return Some(s);
+                        }
+                    }
+                }
+            }
+        }
+        // Fallback: 16-byte System.Guid value-type field stored inline.
+        if let Ok(raw) = rt.instance_bytes::<16>(pod, field_name) {
+            if raw.iter().any(|&b| b != 0) {
+                diag.entry(field_name.to_string())
+                    .or_insert_with(|| "System.Guid (inline 16B)".to_string());
+                return Some(format_dotnet_guid(raw));
+            }
+        }
+        None
+    }
+
+    /// Inspect and read a Mono collection of card grpIds (`List<uint>`,
+    /// `List<int>`, `uint[]`, `int[]`, `List<string>`, or `string[]`).
+    /// Strictly bounded to 200 items and positive grpIds.
+    #[allow(dead_code)]
+    fn read_card_id_collection(
+        rt: &Runtime,
+        parent: Object,
+        field_name: &str,
+        diag: &mut BTreeMap<String, String>,
+    ) -> Vec<u32> {
+        const MAX_DRAFT_CARDS: usize = 200;
+        let obj = match rt.object_field(parent, field_name) {
+            Ok(Some(o)) => o,
+            Ok(None) => {
+                diag.insert(field_name.to_string(), "null".to_string());
+                return Vec::new();
+            }
+            Err(e) => {
+                diag.insert(field_name.to_string(), format!("err: {e}"));
+                return Vec::new();
+            }
+        };
+        let cname = match rt.object_class_name(obj) {
+            Ok(c) => c,
+            Err(e) => {
+                diag.insert(field_name.to_string(), format!("class err: {e}"));
+                return Vec::new();
+            }
+        };
+        diag.insert(field_name.to_string(), cname.clone());
+
+        let parsed: Result<Vec<u32>, WalkError> = if cname.contains("UInt32[]") || cname.contains("Int32[]") {
+            rt.array_u32(obj, MAX_DRAFT_CARDS)
+        } else if cname.contains("String[]") {
+            rt.array_strings(obj, MAX_DRAFT_CARDS).map(|v| {
+                v.into_iter()
+                    .filter_map(|s| s.trim().parse::<u32>().ok())
+                    .collect()
+            })
+        } else if cname.contains("List`1") {
+            // Distinguish List<string> vs List<uint>/List<int> by checking _items array class.
+            match rt.object_field(obj, "_items") {
+                Ok(Some(items)) => match rt.object_class_name(items) {
+                    Ok(ic) => {
+                        diag.insert(format!("{field_name}._items"), ic.clone());
+                        if ic.contains("String[]") {
+                            rt.list_strings(obj, MAX_DRAFT_CARDS).map(|v| {
+                                v.into_iter()
+                                    .filter_map(|s| s.trim().parse::<u32>().ok())
+                                    .collect()
+                            })
+                        } else if ic.contains("UInt32[]") || ic.contains("Int32[]") {
+                            rt.list_u32(obj, MAX_DRAFT_CARDS)
+                        } else {
+                            Err(WalkError::Layout(format!("unsupported list backing array {ic}")))
+                        }
+                    }
+                    Err(e) => Err(e),
+                },
+                Ok(None) => Ok(Vec::new()),
+                Err(e) => Err(e),
+            }
+        } else {
+            Err(WalkError::Layout(format!("unhandled collection class {cname}")))
+        };
+
+        match parsed {
+            Ok(ids) => ids
+                .into_iter()
+                .filter(|&id| id > 0 && id < 10_000_000)
+                .collect(),
+            Err(e) => {
+                diag.insert(format!("{field_name}.read_err"), e.to_string());
+                Vec::new()
+            }
+        }
+    }
+
+    #[allow(dead_code)]
+    fn read_i32_diag(
+        rt: &Runtime,
+        obj: Object,
+        field_name: &str,
+        diag: &mut BTreeMap<String, String>,
+    ) -> Option<i32> {
+        match rt.instance_i32(obj, field_name) {
+            Ok(v) => Some(v),
+            Err(e) => {
+                diag.insert(format!("{field_name}.err"), e.to_string());
+                None
+            }
+        }
+    }
+
+    #[allow(dead_code)]
+    fn inspect_draft_controller(rt: &Runtime, controller: Object) -> Option<DraftProbeSnapshot> {
+        if !is_live_unity_object(rt, controller) {
+            return None;
+        }
+        let mut diag = BTreeMap::new();
+        let controller_active = match rt.instance_bool(controller, "_active") {
+            Ok(v) => Some(v),
+            Err(e) => {
+                diag.insert("_active.err".to_string(), e.to_string());
+                None
+            }
+        };
+        let deck_mgr = match rt.object_field(controller, "_draftDeckManager") {
+            Ok(Some(o)) => o,
+            Ok(None) => {
+                diag.insert("_draftDeckManager".to_string(), "null".to_string());
+                return Some(DraftProbeSnapshot {
+                    pod_kind: "partial".to_string(),
+                    pod_class: "none".to_string(),
+                    controller_active,
+                    event_name: None,
+                    draft_id: None,
+                    draft_state: None,
+                    draft_state_name: None,
+                    pack_number: None,
+                    pick_number: None,
+                    picks_per_step: None,
+                    current_pack_grp_ids: Vec::new(),
+                    picked_pool_grp_ids: Vec::new(),
+                    field_diagnostics: diag,
+                });
+            }
+            Err(e) => {
+                diag.insert("_draftDeckManager".to_string(), format!("err: {e}"));
+                return Some(DraftProbeSnapshot {
+                    pod_kind: "partial".to_string(),
+                    pod_class: "none".to_string(),
+                    controller_active,
+                    event_name: None,
+                    draft_id: None,
+                    draft_state: None,
+                    draft_state_name: None,
+                    pack_number: None,
+                    pick_number: None,
+                    picks_per_step: None,
+                    current_pack_grp_ids: Vec::new(),
+                    picked_pool_grp_ids: Vec::new(),
+                    field_diagnostics: diag,
+                });
+            }
+        };
+        let pod = match rt.object_field(deck_mgr, "<DraftPod>k__BackingField") {
+            Ok(Some(o)) => o,
+            Ok(None) => {
+                diag.insert("<DraftPod>k__BackingField".to_string(), "null".to_string());
+                return Some(DraftProbeSnapshot {
+                    pod_kind: "partial".to_string(),
+                    pod_class: "none".to_string(),
+                    controller_active,
+                    event_name: None,
+                    draft_id: None,
+                    draft_state: None,
+                    draft_state_name: None,
+                    pack_number: None,
+                    pick_number: None,
+                    picks_per_step: None,
+                    current_pack_grp_ids: Vec::new(),
+                    picked_pool_grp_ids: Vec::new(),
+                    field_diagnostics: diag,
+                });
+            }
+            Err(e) => {
+                diag.insert("<DraftPod>k__BackingField".to_string(), format!("err: {e}"));
+                return Some(DraftProbeSnapshot {
+                    pod_kind: "partial".to_string(),
+                    pod_class: "none".to_string(),
+                    controller_active,
+                    event_name: None,
+                    draft_id: None,
+                    draft_state: None,
+                    draft_state_name: None,
+                    pack_number: None,
+                    pick_number: None,
+                    picks_per_step: None,
+                    current_pack_grp_ids: Vec::new(),
+                    picked_pool_grp_ids: Vec::new(),
+                    field_diagnostics: diag,
+                });
+            }
+        };
+        let pod_class = match rt.object_class_name(pod) {
+            Ok(c) => c,
+            Err(e) => {
+                diag.insert("pod_class.err".to_string(), e.to_string());
+                return Some(DraftProbeSnapshot {
+                    pod_kind: "partial".to_string(),
+                    pod_class: "error".to_string(),
+                    controller_active,
+                    event_name: None,
+                    draft_id: None,
+                    draft_state: None,
+                    draft_state_name: None,
+                    pack_number: None,
+                    pick_number: None,
+                    picks_per_step: None,
+                    current_pack_grp_ids: Vec::new(),
+                    picked_pool_grp_ids: Vec::new(),
+                    field_diagnostics: diag,
+                });
+            }
+        };
+
+        let event_name = match rt.object_string(pod, "<InternalEventName>k__BackingField") {
+            Ok(Some(s)) if !s.is_empty() => Some(s),
+            Ok(_) => None,
+            Err(e) => {
+                diag.insert("<InternalEventName>k__BackingField.err".to_string(), e.to_string());
+                None
+            }
+        };
+        let draft_id = read_draft_id_field(rt, pod, "<DraftId>k__BackingField", &mut diag);
+        let draft_state = read_i32_diag(rt, pod, "<DraftState>k__BackingField", &mut diag);
+        let draft_state_name = draft_state.map(|v| draft_state_label(v).to_string());
+
+        if pod_class.ends_with("BotDraftPod") {
+            let pack_number = read_i32_diag(rt, pod, "_currentPack", &mut diag);
+            let pick_number = read_i32_diag(rt, pod, "_currentPick", &mut diag);
+            let picks_per_step = read_i32_diag(rt, pod, "_numCardsToPick", &mut diag);
+            let current_pack_grp_ids =
+                read_card_id_collection(rt, pod, "_currentPackCards", &mut diag);
+            let picked_pool_grp_ids =
+                read_card_id_collection(rt, pod, "<PickedCards>k__BackingField", &mut diag);
+            return Some(DraftProbeSnapshot {
+                pod_kind: "bot".to_string(),
+                pod_class,
+                controller_active,
+                event_name,
+                draft_id,
+                draft_state,
+                draft_state_name,
+                pack_number,
+                pick_number,
+                picks_per_step,
+                current_pack_grp_ids,
+                picked_pool_grp_ids,
+                field_diagnostics: diag,
+            });
+        }
+
+        if pod_class.ends_with("HumanDraftPod") {
+            let mut pack_number = None;
+            let mut pick_number = None;
+            let mut picks_per_step = None;
+            let mut current_pack_grp_ids = Vec::new();
+            let mut picked_pool_grp_ids = Vec::new();
+
+            match rt.object_field(pod, "_currentPickInfo") {
+                Ok(Some(pick_info)) => {
+                    if let Ok(c) = rt.object_class_name(pick_info) {
+                        diag.insert("_currentPickInfo".to_string(), c);
+                    }
+                    pack_number = read_i32_diag(rt, pick_info, "SelfPack", &mut diag);
+                    pick_number = read_i32_diag(rt, pick_info, "SelfPick", &mut diag);
+                    picks_per_step = read_i32_diag(rt, pick_info, "NumCardsToPick", &mut diag);
+                    current_pack_grp_ids =
+                        read_card_id_collection(rt, pick_info, "PackCards", &mut diag);
+                }
+                Ok(None) => {
+                    diag.insert("_currentPickInfo".to_string(), "null".to_string());
+                }
+                Err(e) => {
+                    diag.insert("_currentPickInfo".to_string(), format!("err: {e}"));
+                }
+            }
+
+            // Strictly read ONLY own `PickedCards` from `_currentTableInfo` — never `Players`.
+            match rt.object_field(pod, "_currentTableInfo") {
+                Ok(Some(table_info)) => {
+                    if let Ok(c) = rt.object_class_name(table_info) {
+                        diag.insert("_currentTableInfo".to_string(), c);
+                    }
+                    picked_pool_grp_ids =
+                        read_card_id_collection(rt, table_info, "PickedCards", &mut diag);
+                }
+                Ok(None) => {
+                    diag.insert("_currentTableInfo".to_string(), "null".to_string());
+                }
+                Err(e) => {
+                    diag.insert("_currentTableInfo".to_string(), format!("err: {e}"));
+                }
+            }
+
+            return Some(DraftProbeSnapshot {
+                pod_kind: "human".to_string(),
+                pod_class,
+                controller_active,
+                event_name,
+                draft_id,
+                draft_state,
+                draft_state_name,
+                pack_number,
+                pick_number,
+                picks_per_step,
+                current_pack_grp_ids,
+                picked_pool_grp_ids,
+                field_diagnostics: diag,
+            });
+        }
+
+        Some(DraftProbeSnapshot {
+            pod_kind: "unknown".to_string(),
+            pod_class,
+            controller_active,
+            event_name,
+            draft_id,
+            draft_state,
+            draft_state_name,
+            pack_number: None,
+            pick_number: None,
+            picks_per_step: None,
+            current_pack_grp_ids: Vec::new(),
+            picked_pool_grp_ids: Vec::new(),
+            field_diagnostics: diag,
+        })
+    }
+
+    #[allow(dead_code)]
+    pub fn probe_draft() -> DraftProbeReport {
+        let started = std::time::Instant::now();
+        let access = read_status();
+        let (live_ok, access_note) = describe_live_polling_access(&access);
+
+        let Some(mtga) = proc_mem::find_mtga() else {
+            return DraftProbeReport {
+                access,
+                live_polling_without_admin_prompt: live_ok,
+                access_note,
+                status: "not_running".to_string(),
+                detail: Some("MTG Arena is not running".to_string()),
+                elapsed_ms: started.elapsed().as_millis() as u64,
+                controllers_found: 0,
+                active_draft: None,
+            };
+        };
+
+        let proc = match Process::open(mtga.pid) {
+            Ok(p) => p,
+            Err(e) => {
+                return DraftProbeReport {
+                    access,
+                    live_polling_without_admin_prompt: false,
+                    access_note,
+                    status: "permission_denied".to_string(),
+                    detail: Some(format!("cannot open /proc/{}/mem: {e}", mtga.pid)),
+                    elapsed_ms: started.elapsed().as_millis() as u64,
+                    controllers_found: 0,
+                    active_draft: None,
+                };
+            }
+        };
+
+        let rt = match Runtime::attach(&proc, mtga.mono_base) {
+            Ok(rt) => rt,
+            Err(e) => {
+                return DraftProbeReport {
+                    access,
+                    live_polling_without_admin_prompt: live_ok,
+                    access_note,
+                    status: e.kind().to_string(),
+                    detail: Some(e.to_string()),
+                    elapsed_ms: started.elapsed().as_millis() as u64,
+                    controllers_found: 0,
+                    active_draft: None,
+                };
+            }
+        };
+
+        let classes = match rt.find_classes_by_name("Core", "DraftContentController") {
+            Ok(c) => c,
+            Err(e) => {
+                return DraftProbeReport {
+                    access,
+                    live_polling_without_admin_prompt: live_ok,
+                    access_note,
+                    status: e.kind().to_string(),
+                    detail: Some(e.to_string()),
+                    elapsed_ms: started.elapsed().as_millis() as u64,
+                    controllers_found: 0,
+                    active_draft: None,
+                };
+            }
+        };
+        let Some(&class) = classes.first() else {
+            return DraftProbeReport {
+                access,
+                live_polling_without_admin_prompt: live_ok,
+                access_note,
+                status: "not_visible".to_string(),
+                detail: Some("DraftContentController class not initialized yet (enter a draft)".to_string()),
+                elapsed_ms: started.elapsed().as_millis() as u64,
+                controllers_found: 0,
+                active_draft: None,
+            };
+        };
+
+        let class_name = rt.class_name(class).unwrap_or_default();
+        if let Some((pid, addr)) = DRAFT_CONTROLLER_CACHE.lock().ok().and_then(|g| *g) {
+            if pid == rt.pid() {
+                let obj = Object(addr);
+                if rt.object_class_name(obj).ok().as_deref() == Some(class_name.as_str()) {
+                    if let Some(snap) = inspect_draft_controller(&rt, obj) {
+                        return DraftProbeReport {
+                            access,
+                            live_polling_without_admin_prompt: live_ok,
+                            access_note,
+                            status: "ok".to_string(),
+                            detail: None,
+                            elapsed_ms: started.elapsed().as_millis() as u64,
+                            controllers_found: 1,
+                            active_draft: Some(snap),
+                        };
+                    }
+                }
+            }
+            if let Ok(mut guard) = DRAFT_CONTROLLER_CACHE.lock() {
+                *guard = None;
+            }
+        }
+
+        let instances = match rt.find_instances(class, 3 * 1024 * 1024 * 1024) {
+            Ok(v) => v,
+            Err(e) => {
+                return DraftProbeReport {
+                    access,
+                    live_polling_without_admin_prompt: live_ok,
+                    access_note,
+                    status: e.kind().to_string(),
+                    detail: Some(e.to_string()),
+                    elapsed_ms: started.elapsed().as_millis() as u64,
+                    controllers_found: 0,
+                    active_draft: None,
+                };
+            }
+        };
+
+        let controllers_found = instances.len();
+        let mut best_partial: Option<DraftProbeSnapshot> = None;
+        for obj in instances {
+            if let Some(snap) = inspect_draft_controller(&rt, obj) {
+                if snap.pod_kind == "bot" || snap.pod_kind == "human" {
+                    let has_errors = snap
+                        .field_diagnostics
+                        .keys()
+                        .any(|k| k.ends_with(".err") || k.ends_with(".read_err"));
+                    if let Ok(mut guard) = DRAFT_CONTROLLER_CACHE.lock() {
+                        *guard = Some((rt.pid(), obj.0));
+                    }
+                    return DraftProbeReport {
+                        access,
+                        live_polling_without_admin_prompt: live_ok,
+                        access_note,
+                        status: if has_errors { "partial" } else { "ok" }.to_string(),
+                        detail: if has_errors {
+                            Some("Draft pod found with partial field read errors — see field_diagnostics".to_string())
+                        } else {
+                            None
+                        },
+                        elapsed_ms: started.elapsed().as_millis() as u64,
+                        controllers_found,
+                        active_draft: Some(snap),
+                    };
+                }
+                if best_partial.is_none() {
+                    best_partial = Some(snap);
+                }
+            }
+        }
+
+        if let Some(partial) = best_partial {
+            return DraftProbeReport {
+                access,
+                live_polling_without_admin_prompt: live_ok,
+                access_note,
+                status: "partial".to_string(),
+                detail: Some("Live DraftContentController found, but pod was missing or unknown — see field_diagnostics".to_string()),
+                elapsed_ms: started.elapsed().as_millis() as u64,
+                controllers_found,
+                active_draft: Some(partial),
+            };
+        }
+
+        DraftProbeReport {
+            access,
+            live_polling_without_admin_prompt: live_ok,
+            access_note,
+            status: "not_visible".to_string(),
+            detail: Some("No active DraftContentController with a live draft pod found (enter a draft screen)".to_string()),
+            elapsed_ms: started.elapsed().as_millis() as u64,
+            controllers_found,
+            active_draft: None,
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
-pub use linux_impl::{read_snapshot, read_status};
+#[allow(unused_imports)]
+pub use linux_impl::{probe_draft, read_snapshot, read_status};
+
+#[cfg(not(target_os = "linux"))]
+#[allow(dead_code)]
+pub fn probe_draft() -> DraftProbeReport {
+    let access = read_status();
+    let (live_ok, access_note) = describe_live_polling_access(&access);
+    DraftProbeReport {
+        access,
+        live_polling_without_admin_prompt: live_ok,
+        access_note,
+        status: "unsupported".to_string(),
+        detail: Some("draft memory probe is only implemented for Linux".to_string()),
+        elapsed_ms: 0,
+        controllers_found: 0,
+        active_draft: None,
+    }
+}
 
 #[cfg(not(target_os = "linux"))]
 pub fn read_snapshot(_capture_mastery: bool) -> Snapshot {
@@ -1138,5 +1788,78 @@ mod tests {
     fn invalid_helper_json_is_rejected() {
         assert!(serde_json::from_slice::<Snapshot>(b"segfault").is_err());
         assert!(serde_json::from_slice::<Snapshot>(br#"{"ok":true}"#).is_err());
+    }
+
+    #[test]
+    fn dotnet_guid_formats_mixed_endian_correctly() {
+        let raw: [u8; 16] = [
+            0x78, 0x56, 0x34, 0x12, // 12345678
+            0xbc, 0x9a,             // 9abc
+            0xf0, 0xde,             // def0
+            0x11, 0x22,             // 1122
+            0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+        ];
+        assert_eq!(
+            format_dotnet_guid(raw),
+            "12345678-9abc-def0-1122-334455667788"
+        );
+    }
+
+    #[test]
+    fn draft_probe_report_roundtrips_and_reports_polling_access() {
+        let ok_status = MemStatus {
+            os: "linux".to_string(),
+            ptrace_scope: Some(1),
+            cap_sys_ptrace: true,
+            mtga_pid: Some(1234),
+            attach: "ok".to_string(),
+        };
+        let (ok, note) = describe_live_polling_access(&ok_status);
+        assert!(ok);
+        assert!(note.contains("without an admin prompt"));
+
+        let denied_status = MemStatus {
+            os: "linux".to_string(),
+            ptrace_scope: Some(1),
+            cap_sys_ptrace: false,
+            mtga_pid: Some(1234),
+            attach: "denied".to_string(),
+        };
+        let (ok2, note2) = describe_live_polling_access(&denied_status);
+        assert!(!ok2);
+        assert!(note2.contains("cap_sys_ptrace+ep"));
+
+        assert_eq!(draft_state_label(2), "Picking");
+        assert_eq!(draft_state_label(99), "Unknown");
+
+        let mut diag = BTreeMap::new();
+        diag.insert("PackCards".to_string(), "System.Collections.Generic.List`1".to_string());
+        let report = DraftProbeReport {
+            access: ok_status,
+            live_polling_without_admin_prompt: true,
+            access_note: note,
+            status: "ok".to_string(),
+            detail: None,
+            elapsed_ms: 14,
+            controllers_found: 1,
+            active_draft: Some(DraftProbeSnapshot {
+                pod_kind: "human".to_string(),
+                pod_class: "Wotc.Mtga.Wrapper.Draft.HumanDraftPod".to_string(),
+                controller_active: Some(true),
+                event_name: Some("PremierDraft_TRK_20261201".to_string()),
+                draft_id: Some("12345678-9abc-def0-1122-334455667788".to_string()),
+                draft_state: Some(2),
+                draft_state_name: Some("Picking".to_string()),
+                pack_number: Some(1),
+                pick_number: Some(1),
+                picks_per_step: Some(1),
+                current_pack_grp_ids: vec![91234, 91235],
+                picked_pool_grp_ids: vec![],
+                field_diagnostics: diag,
+            }),
+        };
+        let encoded = serde_json::to_vec(&report).unwrap();
+        let decoded: DraftProbeReport = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(decoded, report);
     }
 }
