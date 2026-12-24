@@ -5,6 +5,7 @@ interface WidgetShellProps {
   title: string;
   subtitle?: string;
   icon?: React.ReactNode;
+  titleIcon?: React.ReactNode;
   headerActions?: React.ReactNode;
   isLoading?: boolean;
   isEmpty?: boolean;
@@ -19,6 +20,7 @@ export const WidgetShell: React.FC<WidgetShellProps> = ({
   title,
   subtitle,
   icon,
+  titleIcon,
   headerActions,
   isLoading = false,
   isEmpty = false,
@@ -39,7 +41,8 @@ export const WidgetShell: React.FC<WidgetShellProps> = ({
       <div
         className={`flex items-center justify-between gap-3 pb-2 border-b border-white/10 shrink-0 relative z-10 ${headerClassName}`}
       >
-        <div className="flex items-baseline gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          {titleIcon && <span className="shrink-0 flex items-center">{titleIcon}</span>}
           <h3 className="text-[11px] font-sans font-semibold tracking-[0.16em] uppercase text-neutral-200 truncate">
             {title}
           </h3>

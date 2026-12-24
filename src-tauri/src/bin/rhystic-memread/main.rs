@@ -17,9 +17,10 @@ mod memread;
 fn main() {
     let out = match std::env::args().nth(1).as_deref() {
         Some("status") => serde_json::to_string(&memread::read_status()),
-        Some("snapshot") => serde_json::to_string(&memread::read_snapshot()),
+        Some("snapshot") => serde_json::to_string(&memread::read_snapshot(false)),
+        Some("snapshot-mastery") => serde_json::to_string(&memread::read_snapshot(true)),
         _ => {
-            eprintln!("usage: rhystic-memread <status|snapshot>");
+            eprintln!("usage: rhystic-memread <status|snapshot|snapshot-mastery>");
             std::process::exit(2);
         }
     };

@@ -123,6 +123,43 @@ pub struct RewardTracksSection {
     pub weekly_sequence: i32,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct MemoryMasteryReward {
+    /// UI reward type: pack, orb, style, mythic, rare, uncommon, common,
+    /// draft_token, gold, gems, pet, sleeve, avatar, title, or unknown.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u32>,
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_id: Option<String>,
+    /// Booster set code for pack rewards (e.g. TRK, SOS, EOE).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_code: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct MemoryMasteryLevel {
+    pub level: u32,
+    pub free: Vec<MemoryMasteryReward>,
+    pub premium: Vec<MemoryMasteryReward>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct MasteryRewardsSection {
+    pub set_code: String,
+    pub pass_id: String,
+    /// Every level of the active track, including levels the player has not
+    /// reached yet, captured from the visible Mastery Pass screen.
+    pub levels: Vec<MemoryMasteryLevel>,
+}
+
+fn unsupported_mastery_rewards() -> Section<MasteryRewardsSection> {
+    Section::err("unsupported", "this memory reader build does not capture Mastery rewards")
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub pid: Option<u32>,
@@ -132,6 +169,8 @@ pub struct Snapshot {
     pub rank: Section<RankSection>,
     pub quests: Section<QuestsSection>,
     pub reward_tracks: Section<RewardTracksSection>,
+    #[serde(default = "unsupported_mastery_rewards")]
+    pub mastery_rewards: Section<MasteryRewardsSection>,
 }
 
 impl Snapshot {
@@ -144,6 +183,7 @@ impl Snapshot {
             rank: Section::err(&error.error, &error.detail),
             quests: Section::err(&error.error, &error.detail),
             reward_tracks: Section::err(&error.error, &error.detail),
+            mastery_rewards: Section::err(&error.error, &error.detail),
         }
     }
 
@@ -153,6 +193,7 @@ impl Snapshot {
             || self.rank.is_ok()
             || self.quests.is_ok()
             || self.reward_tracks.is_ok()
+            || self.mastery_rewards.is_ok()
     }
 }
 
@@ -171,6 +212,7 @@ mod linux_impl {
     use super::*;
     use mono::{Object, Runtime, WalkError};
     use proc_mem::{Attach, Process};
+    use std::sync::Mutex;
 
     fn section_err(e: &WalkError) -> SectionError {
         SectionError::new(e.kind(), e.to_string())
@@ -444,6 +486,370 @@ mod linux_impl {
         Ok(RewardTracksSection { daily_sequence, weekly_sequence })
     }
 
+    static MASTERY_VIEW_CACHE: Mutex<Option<(u32, u64)>> = Mutex::new(None);
+
+    fn token_after<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {
+        let idx = path.find(prefix)? + prefix.len();
+        let rest = &path[idx..];
+        let end = rest.find(|c| c == '.' || c == '_' || c == '/').unwrap_or(rest.len());
+        (end > 0).then_some(&rest[..end])
+    }
+
+    fn pack_set_code(thumb: &str, bg: &str, fg: &str, fallback: &str) -> String {
+        [
+            (bg, "BoosterPack_"),
+            (fg, "SetLogo_"),
+            (thumb, "ObjectiveIcon_Pack_"),
+        ]
+        .into_iter()
+        .find_map(|(path, prefix)| token_after(path, prefix))
+        .map(|s| s.to_uppercase())
+        .filter(|s| (2..=6).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric()))
+        .unwrap_or_else(|| fallback.to_uppercase())
+    }
+
+    fn humanize_reward_key(key: &str) -> String {
+        let leaf = key.rsplit('/').next().unwrap_or(key);
+        let words = leaf.replace('_', " ");
+        if words.trim().is_empty() {
+            "Reward".to_string()
+        } else {
+            words
+        }
+    }
+
+    fn read_mastery_reward(
+        rt: &Runtime,
+        obj: Object,
+        default_set: &str,
+    ) -> Result<Option<MemoryMasteryReward>, WalkError> {
+        if rt.object_class_name(obj)? != "Wizards.MDN.Objectives.RewardDisplayData" {
+            return Err(WalkError::Layout(format!(
+                "unexpected mastery reward class {}",
+                rt.object_class_name(obj)?
+            )));
+        }
+        let thumb = rt.object_string(obj, "Thumbnail1Path")?.unwrap_or_default();
+        let popup = rt.object_string(obj, "Popup3dObjectPath")?.unwrap_or_default();
+        let bg = rt
+            .object_string(obj, "PopupObjectBackgroundTexturePath")?
+            .unwrap_or_default();
+        let fg = rt
+            .object_string(obj, "PopupObjectForegroundTexturePath")?
+            .unwrap_or_default();
+        let key = match rt.object_field(obj, "MainText")? {
+            Some(main) => rt.object_string(main, "Key")?.unwrap_or_default(),
+            None => String::new(),
+        };
+        let reference_id = rt
+            .object_string(obj, "ReferenceID")?
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let quantity = rt.instance_i32(obj, "Quantity")?;
+        if !(0..=1_000_000).contains(&quantity) {
+            return Err(WalkError::Layout(format!(
+                "implausible mastery reward quantity {quantity}"
+            )));
+        }
+        if thumb.is_empty() && popup.is_empty() && key.is_empty() && reference_id.is_none() {
+            return Ok(None);
+        }
+
+        let haystack = format!("{thumb} {popup} {key}").to_lowercase();
+        let kind = if haystack.contains("objectiveicon_masteryorb")
+            || haystack.contains("rewardpopup3diicon_orb_")
+            || haystack.contains("/rewards/orb")
+            || haystack.contains("/2orb")
+            || haystack.contains("orbs_bp")
+        {
+            "orb"
+        } else if haystack.contains("premiumskin") || haystack.contains("cardstyle") {
+            "style"
+        } else if haystack.contains("objectiveicon_pack")
+            || haystack.contains("rewardpopup3diicon_pack")
+            || haystack.contains("/eventrewards/pack")
+        {
+            "pack"
+        } else if haystack.contains("mythicrare") || haystack.contains("mythicicr") {
+            "mythic"
+        } else if haystack.contains("uncommoncard") || haystack.contains("uncommonicr") {
+            "uncommon"
+        } else if haystack.contains("rarecard") || haystack.contains("rareicr") {
+            "rare"
+        } else if haystack.contains("commoncard") || haystack.contains("commonicr") {
+            "common"
+        } else if haystack.contains("drafttoken") {
+            "draft_token"
+        } else if haystack.contains("objectiveicon_gold")
+            || haystack.contains("/eventrewards/gold")
+        {
+            "gold"
+        } else if haystack.contains("gembunch")
+            || haystack.contains("/eventrewards/gems")
+            || haystack.contains("rewardpopup3diicon_gem.")
+        {
+            "gems"
+        } else if haystack.contains("companion") || haystack.contains("_pet") {
+            "pet"
+        } else if haystack.contains("sleeve") || haystack.contains("cardback") {
+            "sleeve"
+        } else if haystack.contains("avatar") {
+            "avatar"
+        } else if haystack.contains("title") {
+            "title"
+        } else {
+            "unknown"
+        };
+
+        let qty = quantity.max(1) as u32;
+        let (label, description, count, set_code) = match kind {
+            "pack" => {
+                let set = pack_set_code(&thumb, &bg, &fg, default_set);
+                let plural = if qty == 1 { "Pack" } else { "Packs" };
+                (
+                    format!("{set} Booster Pack"),
+                    format!("{qty} {set} Booster {plural}"),
+                    Some(qty),
+                    Some(set),
+                )
+            }
+            "orb" => (
+                "Mastery Orb".to_string(),
+                "Spend in the Mastery Tree to unlock card styles and avatars.".to_string(),
+                Some(qty),
+                None,
+            ),
+            "style" => (
+                "Card Style".to_string(),
+                "Premium card style".to_string(),
+                None,
+                None,
+            ),
+            "mythic" => (
+                "Mythic Rare ICR".to_string(),
+                "Individual Mythic Rare card reward".to_string(),
+                None,
+                None,
+            ),
+            "rare" => (
+                "Rare ICR".to_string(),
+                "Individual Rare card reward".to_string(),
+                None,
+                None,
+            ),
+            "uncommon" => (
+                "Uncommon ICR".to_string(),
+                "Individual Uncommon card reward".to_string(),
+                None,
+                None,
+            ),
+            "common" => (
+                "Common ICR".to_string(),
+                "Individual Common card reward".to_string(),
+                None,
+                None,
+            ),
+            "draft_token" => (
+                "Player Draft Token".to_string(),
+                "Entry token for a Premier or Traditional Draft".to_string(),
+                None,
+                None,
+            ),
+            "gold" => (
+                format!("{qty} Gold"),
+                format!("{qty} Arena Gold"),
+                Some(qty),
+                None,
+            ),
+            "gems" => (
+                format!("{qty} Gems"),
+                format!("{qty} Arena Gems"),
+                Some(qty),
+                None,
+            ),
+            "pet" => (
+                "Companion Pet".to_string(),
+                "Mastery Pass companion pet".to_string(),
+                None,
+                None,
+            ),
+            "sleeve" => (
+                "Card Sleeve".to_string(),
+                "Mastery Pass card sleeve".to_string(),
+                None,
+                None,
+            ),
+            "avatar" => (
+                "Player Avatar".to_string(),
+                "Mastery Pass player avatar".to_string(),
+                None,
+                None,
+            ),
+            "title" => (
+                "Player Title".to_string(),
+                "Mastery Pass player title".to_string(),
+                None,
+                None,
+            ),
+            _ => (
+                humanize_reward_key(&key),
+                "Mastery Pass reward".to_string(),
+                None,
+                None,
+            ),
+        };
+
+        Ok(Some(MemoryMasteryReward {
+            kind: kind.to_string(),
+            label,
+            count,
+            description,
+            reference_id,
+            set_code,
+        }))
+    }
+
+    fn is_live_unity_object(rt: &Runtime, obj: Object) -> bool {
+        // UnityEngine.Object stores its native C++ backing pointer in
+        // `m_CachedPtr`; destroyed MonoBehaviours/controllers have it zeroed
+        // even before Boehm GC collects the managed wrapper.
+        match rt.instance_ptr(obj, "m_CachedPtr") {
+            Ok(ptr) => ptr != 0,
+            Err(_) => true,
+        }
+    }
+
+    fn mastery_view(rt: &Runtime, controller: Object) -> Option<(Object, String)> {
+        if !is_live_unity_object(rt, controller) {
+            return None;
+        }
+        let view = rt.object_field(controller, "_activeView").ok().flatten()?;
+        if !is_live_unity_object(rt, view) {
+            return None;
+        }
+        if rt.object_class_name(view).ok().as_deref() != Some("RewardTrackView") {
+            return None;
+        }
+        let context = rt.object_field(controller, "_context").ok().flatten()?;
+        if rt.object_class_name(context).ok().as_deref()
+            != Some("ProgressionTrackPageContext")
+        {
+            return None;
+        }
+        let track = rt.object_string(view, "TrackName").ok().flatten()?;
+        track.starts_with("BattlePass_").then_some((view, track))
+    }
+
+    fn find_mastery_view(rt: &Runtime) -> Result<(Object, String), WalkError> {
+        let classes = rt.find_classes_by_name("Core", "ProgressionTracksContentController")?;
+        let class = *classes.first().ok_or(WalkError::NotVisible)?;
+        let class_name = rt.class_name(class)?;
+
+        let cached = MASTERY_VIEW_CACHE.lock().ok().and_then(|g| *g);
+        if let Some((pid, addr)) = cached {
+            if pid == rt.pid() {
+                let obj = Object(addr);
+                if rt.object_class_name(obj).ok().as_deref() == Some(class_name.as_str()) {
+                    if let Some((view, track)) = mastery_view(rt, obj) {
+                        return Ok((view, track));
+                    }
+                }
+            }
+            if let Ok(mut guard) = MASTERY_VIEW_CACHE.lock() {
+                *guard = None;
+            }
+        }
+
+        let instances = rt.find_instances(class, 3 * 1024 * 1024 * 1024)?;
+        for obj in instances {
+            if let Some((view, track)) = mastery_view(rt, obj) {
+                if let Ok(mut guard) = MASTERY_VIEW_CACHE.lock() {
+                    *guard = Some((rt.pid(), obj.0));
+                }
+                return Ok((view, track));
+            }
+        }
+        Err(WalkError::NotVisible)
+    }
+
+    fn read_mastery_rewards(rt: &Runtime) -> Result<MasteryRewardsSection, WalkError> {
+        let (view, pass_id) = find_mastery_view(rt)?;
+        let set_code = pass_id
+            .strip_prefix("BattlePass_")
+            .map(|s| s.to_uppercase())
+            .filter(|s| (2..=6).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric()))
+            .ok_or_else(|| WalkError::Layout(format!("implausible mastery track {pass_id:?}")))?;
+
+        let levels_obj = rt
+            .object_field(view, "_levels")?
+            .ok_or(WalkError::NotVisible)?;
+        let rewards_obj = rt
+            .object_field(view, "_levelRewardData")?
+            .ok_or(WalkError::NotVisible)?;
+        let levels = rt.list_objects(levels_obj, 300)?;
+        let reward_arrays = rt.list_objects(rewards_obj, 300)?;
+        if levels.is_empty() || levels.len() != reward_arrays.len() {
+            return Err(WalkError::Layout(format!(
+                "mastery level/reward count mismatch levels={} rewards={}",
+                levels.len(),
+                reward_arrays.len()
+            )));
+        }
+        if levels.len() < 30 {
+            return Err(WalkError::Layout(format!(
+                "mastery reward track has only {} levels",
+                levels.len()
+            )));
+        }
+
+        let mut out = Vec::with_capacity(levels.len());
+        let mut total_rewards = 0usize;
+        for (i, (level_obj, reward_array)) in levels.iter().zip(reward_arrays.iter()).enumerate() {
+            let raw_level = rt.instance_i32(*level_obj, "RawLevel")?;
+            if raw_level < 1 || raw_level as usize != i + 1 {
+                return Err(WalkError::Layout(format!(
+                    "mastery level at index {i} has raw level {raw_level}"
+                )));
+            }
+            let level_id = rt.object_string(*level_obj, "LevelId")?.unwrap_or_default();
+            if !level_id.is_empty() && level_id != format!("LevelTrack_Level_{raw_level}") {
+                return Err(WalkError::Layout(format!(
+                    "mastery level {raw_level} has unexpected id {level_id:?}"
+                )));
+            }
+            let slots = rt.array_objects_optional(*reward_array, 8)?;
+            let mut free = Vec::new();
+            let mut premium = Vec::new();
+            for (slot_idx, slot) in slots.into_iter().enumerate().take(2) {
+                let Some(reward_obj) = slot else { continue };
+                let Some(item) = read_mastery_reward(rt, reward_obj, &set_code)? else {
+                    continue;
+                };
+                if slot_idx == 0 {
+                    free.push(item);
+                } else {
+                    premium.push(item);
+                }
+                total_rewards += 1;
+            }
+            out.push(MemoryMasteryLevel {
+                level: raw_level as u32,
+                free,
+                premium,
+            });
+        }
+        if total_rewards == 0 {
+            return Err(WalkError::Layout(
+                "mastery reward track contained no rewards".into(),
+            ));
+        }
+        Ok(MasteryRewardsSection {
+            set_code,
+            pass_id,
+            levels: out,
+        })
+    }
+
     /// Locate the inventory service via WrapperController (menus) or PAPA
     /// (survives into matches). Returns the service object or a descriptive error.
     fn locate_inventory_service(
@@ -478,7 +884,7 @@ mod linux_impl {
         }
     }
 
-    pub fn read_snapshot() -> Snapshot {
+    pub fn read_snapshot(capture_mastery: bool) -> Snapshot {
         let mtga = match proc_mem::find_mtga() {
             Some(m) => m,
             None => {
@@ -515,6 +921,7 @@ mod linux_impl {
             rank: Section::err("uninitialized", "not read"),
             quests: Section::err("uninitialized", "not read"),
             reward_tracks: Section::err("uninitialized", "not read"),
+            mastery_rewards: Section::err("uninitialized", "not read"),
         };
 
         let mut root_err: Option<SectionError> = None;
@@ -584,12 +991,24 @@ mod linux_impl {
                 snapshot.rank = from_walk(read_rank(&rt, w));
                 snapshot.quests = from_walk(read_quests(&rt, w));
                 snapshot.reward_tracks = from_walk(read_reward_tracks(&rt, w));
+                snapshot.mastery_rewards = if capture_mastery {
+                    from_walk(read_mastery_rewards(&rt))
+                } else {
+                    Section::err(
+                        "not_visible",
+                        "Open the Mastery Pass screen in Arena to capture its reward schedule",
+                    )
+                };
             }
             None => {
                 let se = no_wrapper();
                 snapshot.rank = Section::err(&se.error, &se.detail);
                 snapshot.quests = Section::err(&se.error, &se.detail);
                 snapshot.reward_tracks = Section::err(&se.error, &se.detail);
+                snapshot.mastery_rewards = Section::err(
+                    "not_visible",
+                    "Open the Mastery Pass screen in Arena to capture its reward schedule",
+                );
             }
         }
 
@@ -624,7 +1043,7 @@ mod linux_impl {
 pub use linux_impl::{read_snapshot, read_status};
 
 #[cfg(not(target_os = "linux"))]
-pub fn read_snapshot() -> Snapshot {
+pub fn read_snapshot(_capture_mastery: bool) -> Snapshot {
     Snapshot::fatal(
         None,
         &SectionError::new("unsupported", "memory reading is only implemented for Linux"),
@@ -671,6 +1090,31 @@ mod tests {
             rank: Section::err("in_match", "menus only"),
             quests: Section::err("in_match", "menus only"),
             reward_tracks: Section::err("in_match", "menus only"),
+            mastery_rewards: Section::Ok {
+                data: MasteryRewardsSection {
+                    set_code: "TRK".to_string(),
+                    pass_id: "BattlePass_TRK".to_string(),
+                    levels: vec![MemoryMasteryLevel {
+                        level: 1,
+                        free: vec![MemoryMasteryReward {
+                            kind: "pack".to_string(),
+                            label: "TRK Booster Pack".to_string(),
+                            count: Some(1),
+                            description: "1 TRK Booster Pack".to_string(),
+                            reference_id: Some("100064".to_string()),
+                            set_code: Some("TRK".to_string()),
+                        }],
+                        premium: vec![MemoryMasteryReward {
+                            kind: "style".to_string(),
+                            label: "Card Style".to_string(),
+                            count: None,
+                            description: "Premium card style".to_string(),
+                            reference_id: Some("DA.106599".to_string()),
+                            set_code: None,
+                        }],
+                    }],
+                },
+            },
         };
         let json = serde_json::to_vec(&snap).unwrap();
         let parsed: Snapshot = serde_json::from_slice(&json).unwrap();
@@ -687,6 +1131,7 @@ mod tests {
         assert!(snap.rank.error().is_some());
         assert!(snap.quests.error().is_some());
         assert!(snap.reward_tracks.error().is_some());
+        assert!(snap.mastery_rewards.error().is_some());
     }
 
     #[test]

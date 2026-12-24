@@ -1,0 +1,1347 @@
+[
+  {
+    "level": 1,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Malfunctioning Holodeck Card Style",
+        "description": "Premium card style for Malfunctioning Holodeck",
+        "reference_id": "DA.106599"
+      }
+    ]
+  },
+  {
+    "level": 2,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ]
+  },
+  {
+    "level": 3,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 2,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 4,
+    "free": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 1,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ],
+    "premium": [
+      {
+        "type": "mythic",
+        "label": "Mythic Rare ICR",
+        "description": "Individual Mythic Rare card reward"
+      }
+    ]
+  },
+  {
+    "level": 5,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Kirk, Commanding Officer Card Style",
+        "description": "Premium card style for Kirk, Commanding Officer",
+        "reference_id": "DA.106820"
+      }
+    ]
+  },
+  {
+    "level": 6,
+    "free": [],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 2,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 7,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Seven of Nine Card Style",
+        "description": "Premium card style for Seven of Nine",
+        "reference_id": "DA.106829"
+      }
+    ]
+  },
+  {
+    "level": 8,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "FRA Booster Pack",
+        "count": 1,
+        "description": "1 FRA Booster Pack",
+        "reference_id": "100063",
+        "set_code": "FRA"
+      }
+    ]
+  },
+  {
+    "level": 9,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "gold",
+        "label": "1000 Gold",
+        "count": 1000,
+        "description": "1000 Arena Gold"
+      }
+    ]
+  },
+  {
+    "level": 10,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Federation Probe Card Style",
+        "description": "Premium card style for Federation Probe",
+        "reference_id": "DA.106636"
+      }
+    ]
+  },
+  {
+    "level": 11,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 2,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 12,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Locutus, the One Who Speaks Card Style",
+        "description": "Premium card style for Locutus, the One Who Speaks",
+        "reference_id": "DA.106822"
+      }
+    ]
+  },
+  {
+    "level": 13,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "SOS Booster Pack",
+        "count": 1,
+        "description": "1 SOS Booster Pack",
+        "reference_id": "100060",
+        "set_code": "SOS"
+      }
+    ]
+  },
+  {
+    "level": 14,
+    "free": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 1,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ],
+    "premium": [
+      {
+        "type": "draft_token",
+        "label": "Player Draft Token",
+        "description": "Entry token for a Premier or Traditional Draft"
+      }
+    ]
+  },
+  {
+    "level": 15,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "style",
+        "label": "He's Dead, Jim Card Style",
+        "description": "Premium card style for He's Dead, Jim",
+        "reference_id": "DA.106691"
+      }
+    ]
+  },
+  {
+    "level": 16,
+    "free": [],
+    "premium": [
+      {
+        "type": "mythic",
+        "label": "Mythic Rare ICR",
+        "description": "Individual Mythic Rare card reward"
+      }
+    ]
+  },
+  {
+    "level": 17,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 2,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 18,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "ECL Booster Pack",
+        "count": 1,
+        "description": "1 ECL Booster Pack",
+        "reference_id": "100058",
+        "set_code": "ECL"
+      }
+    ]
+  },
+  {
+    "level": 19,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "gems",
+        "label": "300 Gems",
+        "count": 300,
+        "description": "300 Arena Gems"
+      }
+    ]
+  },
+  {
+    "level": 20,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Plasma Cascade Card Style",
+        "description": "Premium card style for Plasma Cascade",
+        "reference_id": "DA.106741"
+      }
+    ]
+  },
+  {
+    "level": 21,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 2,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 22,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Spock, Always Your Friend Card Style",
+        "description": "Premium card style for Spock, Always Your Friend",
+        "reference_id": "DA.106830"
+      }
+    ]
+  },
+  {
+    "level": 23,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "EOE Booster Pack",
+        "count": 1,
+        "description": "1 EOE Booster Pack",
+        "reference_id": "100055",
+        "set_code": "EOE"
+      }
+    ]
+  },
+  {
+    "level": 24,
+    "free": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 1,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ],
+    "premium": [
+      {
+        "type": "mythic",
+        "label": "Mythic Rare ICR",
+        "description": "Individual Mythic Rare card reward"
+      }
+    ]
+  },
+  {
+    "level": 25,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Common Goal Card Style",
+        "description": "Premium card style for Common Goal",
+        "reference_id": "DA.106767"
+      }
+    ]
+  },
+  {
+    "level": 26,
+    "free": [],
+    "premium": [
+      {
+        "type": "mythic",
+        "label": "Mythic Rare ICR",
+        "description": "Individual Mythic Rare card reward"
+      }
+    ]
+  },
+  {
+    "level": 27,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 3,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 28,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ]
+  },
+  {
+    "level": 29,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "gold",
+        "label": "1000 Gold",
+        "count": 1000,
+        "description": "1000 Arena Gold"
+      }
+    ]
+  },
+  {
+    "level": 30,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Oberth-Class Starship Card Style",
+        "description": "Premium card style for Oberth-Class Starship",
+        "reference_id": "DA.106603"
+      }
+    ]
+  },
+  {
+    "level": 31,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "FRA Booster Pack",
+        "count": 1,
+        "description": "1 FRA Booster Pack",
+        "reference_id": "100063",
+        "set_code": "FRA"
+      }
+    ]
+  },
+  {
+    "level": 32,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "The Doctor, EMH Card Style",
+        "description": "Premium card style for The Doctor, EMH",
+        "reference_id": "DA.106811"
+      }
+    ]
+  },
+  {
+    "level": 33,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "SOS Booster Pack",
+        "count": 1,
+        "description": "1 SOS Booster Pack",
+        "reference_id": "100060",
+        "set_code": "SOS"
+      }
+    ]
+  },
+  {
+    "level": 34,
+    "free": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 1,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ],
+    "premium": [
+      {
+        "type": "pet",
+        "label": "Companion Pet",
+        "description": "Mastery Pass companion pet"
+      }
+    ]
+  },
+  {
+    "level": 35,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Suurok-Class Science Vessel Card Style",
+        "description": "Premium card style for Suurok-Class Science Vessel",
+        "reference_id": "DA.106660"
+      }
+    ]
+  },
+  {
+    "level": 36,
+    "free": [],
+    "premium": [
+      {
+        "type": "mythic",
+        "label": "Mythic Rare ICR",
+        "description": "Individual Mythic Rare card reward"
+      }
+    ]
+  },
+  {
+    "level": 37,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 3,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 38,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "ECL Booster Pack",
+        "count": 1,
+        "description": "1 ECL Booster Pack",
+        "reference_id": "100058",
+        "set_code": "ECL"
+      }
+    ]
+  },
+  {
+    "level": 39,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "gems",
+        "label": "300 Gems",
+        "count": 300,
+        "description": "300 Arena Gems"
+      }
+    ]
+  },
+  {
+    "level": 40,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Eject the Warp Core Card Style",
+        "description": "Premium card style for Eject the Warp Core",
+        "reference_id": "DA.106682"
+      }
+    ]
+  },
+  {
+    "level": 41,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "mythic",
+        "label": "Mythic Rare ICR",
+        "description": "Individual Mythic Rare card reward"
+      }
+    ]
+  },
+  {
+    "level": 42,
+    "free": [],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 3,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 43,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "EOE Booster Pack",
+        "count": 1,
+        "description": "1 EOE Booster Pack",
+        "reference_id": "100055",
+        "set_code": "EOE"
+      }
+    ]
+  },
+  {
+    "level": 44,
+    "free": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 1,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ],
+    "premium": [
+      {
+        "type": "mythic",
+        "label": "Mythic Rare ICR",
+        "description": "Individual Mythic Rare card reward"
+      }
+    ]
+  },
+  {
+    "level": 45,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Planetary Bombardment Card Style",
+        "description": "Premium card style for Planetary Bombardment",
+        "reference_id": "DA.106739"
+      }
+    ]
+  },
+  {
+    "level": 46,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ]
+  },
+  {
+    "level": 47,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Constable Odo Card Style",
+        "description": "Premium card style for Constable Odo",
+        "reference_id": "DA.106807"
+      }
+    ]
+  },
+  {
+    "level": 48,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "FRA Booster Pack",
+        "count": 1,
+        "description": "1 FRA Booster Pack",
+        "reference_id": "100063",
+        "set_code": "FRA"
+      }
+    ]
+  },
+  {
+    "level": 49,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "gold",
+        "label": "1000 Gold",
+        "count": 1000,
+        "description": "1000 Arena Gold"
+      }
+    ]
+  },
+  {
+    "level": 50,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Cold-Blooded Crew Card Style",
+        "description": "Premium card style for Cold-Blooded Crew",
+        "reference_id": "DA.106766"
+      }
+    ]
+  },
+  {
+    "level": 51,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "mythic",
+        "label": "Mythic Rare ICR",
+        "description": "Individual Mythic Rare card reward"
+      }
+    ]
+  },
+  {
+    "level": 52,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "ECL Booster Pack",
+        "count": 1,
+        "description": "1 ECL Booster Pack",
+        "reference_id": "100058",
+        "set_code": "ECL"
+      }
+    ]
+  },
+  {
+    "level": 53,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "pet",
+        "label": "Companion Pet",
+        "description": "Mastery Pass companion pet"
+      }
+    ]
+  },
+  {
+    "level": 54,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Free Borg Revolutionaries Card Style",
+        "description": "Premium card style for Free Borg Revolutionaries",
+        "reference_id": "DA.106596"
+      }
+    ]
+  },
+  {
+    "level": 55,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "EOE Booster Pack",
+        "count": 1,
+        "description": "1 EOE Booster Pack",
+        "reference_id": "100055",
+        "set_code": "EOE"
+      }
+    ]
+  },
+  {
+    "level": 56,
+    "free": [],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 3,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 57,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Dal R'El, Augment Orphan Card Style",
+        "description": "Premium card style for Dal R'El, Augment Orphan",
+        "reference_id": "DA.106808"
+      }
+    ]
+  },
+  {
+    "level": 58,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ]
+  },
+  {
+    "level": 59,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "gems",
+        "label": "300 Gems",
+        "count": 300,
+        "description": "300 Arena Gems"
+      }
+    ]
+  },
+  {
+    "level": 60,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Guidance Failure Card Style",
+        "description": "Premium card style for Guidance Failure",
+        "reference_id": "DA.106637"
+      }
+    ]
+  },
+  {
+    "level": 61,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "FRA Booster Pack",
+        "count": 1,
+        "description": "1 FRA Booster Pack",
+        "reference_id": "100063",
+        "set_code": "FRA"
+      }
+    ]
+  },
+  {
+    "level": 62,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "L'Rell, Fierce Visionary Card Style",
+        "description": "Premium card style for L'Rell, Fierce Visionary",
+        "reference_id": "DA.106824"
+      }
+    ]
+  },
+  {
+    "level": 63,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "SOS Booster Pack",
+        "count": 1,
+        "description": "1 SOS Booster Pack",
+        "reference_id": "100060",
+        "set_code": "SOS"
+      }
+    ]
+  },
+  {
+    "level": 64,
+    "free": [],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 3,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 65,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "gold",
+        "label": "1000 Gold",
+        "count": 1000,
+        "description": "1000 Arena Gold"
+      }
+    ]
+  },
+  {
+    "level": 66,
+    "free": [],
+    "premium": [
+      {
+        "type": "mythic",
+        "label": "Mythic Rare ICR",
+        "description": "Individual Mythic Rare card reward"
+      }
+    ]
+  },
+  {
+    "level": 67,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 3,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 68,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "ECL Booster Pack",
+        "count": 1,
+        "description": "1 ECL Booster Pack",
+        "reference_id": "100058",
+        "set_code": "ECL"
+      }
+    ]
+  },
+  {
+    "level": 69,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "gems",
+        "label": "300 Gems",
+        "count": 300,
+        "description": "300 Arena Gems"
+      }
+    ]
+  },
+  {
+    "level": 70,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Pattern Buffer Preservation Card Style",
+        "description": "Premium card style for Pattern Buffer Preservation",
+        "reference_id": "DA.106700"
+      }
+    ]
+  },
+  {
+    "level": 71,
+    "free": [
+      {
+        "type": "pack",
+        "label": "TRK Booster Pack",
+        "count": 1,
+        "description": "1 TRK Booster Pack",
+        "reference_id": "100064",
+        "set_code": "TRK"
+      }
+    ],
+    "premium": [
+      {
+        "type": "mythic",
+        "label": "Mythic Rare ICR",
+        "description": "Individual Mythic Rare card reward"
+      }
+    ]
+  },
+  {
+    "level": 72,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Daniels, Temporal Agent Card Style",
+        "description": "Premium card style for Daniels, Temporal Agent",
+        "reference_id": "DA.106809"
+      }
+    ]
+  },
+  {
+    "level": 73,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "SOS Booster Pack",
+        "count": 1,
+        "description": "1 SOS Booster Pack",
+        "reference_id": "100060",
+        "set_code": "SOS"
+      }
+    ]
+  },
+  {
+    "level": 74,
+    "free": [],
+    "premium": [
+      {
+        "type": "sleeve",
+        "label": "Card Sleeve",
+        "description": "Mastery Pass card sleeve",
+        "reference_id": "CardBack_TRK_476705"
+      }
+    ]
+  },
+  {
+    "level": 75,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Tal Shiar Analyst Card Style",
+        "description": "Premium card style for Tal Shiar Analyst",
+        "reference_id": "DA.106751"
+      }
+    ]
+  },
+  {
+    "level": 76,
+    "free": [],
+    "premium": [
+      {
+        "type": "orb",
+        "label": "Mastery Orb",
+        "count": 3,
+        "description": "Spend in the Mastery Tree to unlock card styles and avatars."
+      }
+    ]
+  },
+  {
+    "level": 77,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "The Traveler Card Style",
+        "description": "Premium card style for The Traveler",
+        "reference_id": "DA.106831"
+      }
+    ]
+  },
+  {
+    "level": 78,
+    "free": [],
+    "premium": [
+      {
+        "type": "pack",
+        "label": "EOE Booster Pack",
+        "count": 1,
+        "description": "1 EOE Booster Pack",
+        "reference_id": "100055",
+        "set_code": "EOE"
+      }
+    ]
+  },
+  {
+    "level": 79,
+    "free": [],
+    "premium": [
+      {
+        "type": "style",
+        "label": "Temporal Conqueror Card Style",
+        "description": "Premium card style for Temporal Conqueror",
+        "reference_id": "DA.106796"
+      }
+    ]
+  },
+  {
+    "level": 80,
+    "free": [],
+    "premium": [
+      {
+        "type": "uncommon",
+        "label": "Uncommon ICR",
+        "description": "Individual Uncommon card reward"
+      }
+    ]
+  }
+]

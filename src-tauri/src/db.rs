@@ -309,6 +309,9 @@ CREATE TABLE IF NOT EXISTS player_mastery_pass (
     orbs INTEGER NOT NULL DEFAULT 0,
     max_level INTEGER NOT NULL DEFAULT 40,
     claimed_levels_json TEXT NOT NULL DEFAULT '[]',
+    rewards_json TEXT NOT NULL DEFAULT '[]',
+    rewards_source TEXT,
+    rewards_captured_at TEXT,
     updated_at TEXT NOT NULL
 );
 
@@ -348,7 +351,19 @@ pub struct MasteryPassStatusResponse {
     pub xp_per_level: u32,
     pub is_premium: bool,
     pub orbs: u32,
-    pub max_level: u32,
+    /// Free-track length from authoritative metadata or a marked fallback.
+    pub free_max_level: u32,
+    /// Premium-track length from authoritative metadata or a marked fallback.
+    pub premium_max_level: u32,
+    /// Selected track's display length (premium when owned), extended to keep
+    /// the current level visible in bonus levels.
+    pub track_max_level: u32,
+    pub track_metadata_verified: bool,
+    pub premium_bonus_levels: bool,
+    /// Whether accurate per-set reward details are bundled for this set.
+    pub rewards_known: bool,
+    /// Full per-level reward schedule captured from the visible Mastery screen.
+    pub rewards: Vec<crate::mastery::MasteryLevelRewards>,
     pub claimed_levels: Vec<u32>,
     pub updated_at: String,
 }
@@ -1518,6 +1533,20 @@ impl DatabaseManager {
         if economy_source_check.is_none() {
             let _ = sqlx::query("ALTER TABLE player_economy_snapshots ADD COLUMN source TEXT NOT NULL DEFAULT 'log'").execute(&pool).await;
             println!("[DB MIGRATION] Added source column to player_economy_snapshots table");
+        }
+
+        // Migration: cache the visible Mastery reward schedule read from memory.
+        let rewards_col_check: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('player_mastery_pass') WHERE name = 'rewards_json'"
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap_or(None);
+        if rewards_col_check.is_none() {
+            let _ = sqlx::query("ALTER TABLE player_mastery_pass ADD COLUMN rewards_json TEXT NOT NULL DEFAULT '[]'").execute(&pool).await;
+            let _ = sqlx::query("ALTER TABLE player_mastery_pass ADD COLUMN rewards_source TEXT").execute(&pool).await;
+            let _ = sqlx::query("ALTER TABLE player_mastery_pass ADD COLUMN rewards_captured_at TEXT").execute(&pool).await;
+            println!("[DB MIGRATION] Added cached Mastery reward schedule columns to player_mastery_pass");
         }
 
         // Migration: Ensure collection snapshot history table exists on old DBs.
@@ -4737,7 +4766,7 @@ impl DatabaseManager {
         .bind(record.xp_per_level as i64)
         .bind(if record.is_premium { 1 } else { 0 })
         .bind(record.orbs as i64)
-        .bind(record.max_level as i64)
+        .bind(record.observed_max_level as i64)
         .bind(&claimed_json)
         .bind(&now)
         .execute(&self.pool)
@@ -4815,6 +4844,88 @@ impl DatabaseManager {
         Ok(())
     }
 
+    /// Cache the full per-level Mastery reward schedule captured from the
+    /// visible Mastery screen. Only the matching set's pass row is updated so
+    /// swapped/old passes cannot inherit another set's rewards.
+    pub async fn record_mastery_reward_schedule(
+        &self,
+        set_code: &str,
+        levels: &[crate::mastery::MasteryLevelRewards],
+        source: &str,
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        let set_upper = set_code.trim().to_uppercase();
+        if set_upper.is_empty() {
+            return Err("mastery reward schedule has no set code".into());
+        }
+        if levels.len() < 30 || levels.len() > 300 {
+            return Err(format!("mastery reward schedule has implausible level count {}", levels.len()).into());
+        }
+        for (i, level) in levels.iter().enumerate() {
+            if level.level as usize != i + 1 {
+                return Err(format!(
+                    "mastery reward schedule is not sequential at index {i} (level {})",
+                    level.level
+                )
+                .into());
+            }
+        }
+
+        let mut levels = levels.to_vec();
+        let mut names: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
+        for level in &mut levels {
+            for item in level.free.iter_mut().chain(level.premium.iter_mut()) {
+                if item.kind != "style" {
+                    continue;
+                }
+                let Some(reference) = item.reference_id.as_deref() else { continue };
+                let Some(grp) = reference.rsplit('.').next().and_then(|s| s.parse::<i64>().ok()) else {
+                    continue;
+                };
+                let name = if let Some(name) = names.get(&grp) {
+                    Some(name.clone())
+                } else {
+                    let found: Option<String> =
+                        sqlx::query_scalar("SELECT name FROM cards_cache WHERE grp_id = ?")
+                            .bind(grp)
+                            .fetch_optional(&self.pool)
+                            .await?;
+                    if let Some(name) = &found {
+                        names.insert(grp, name.clone());
+                    }
+                    found
+                };
+                if let Some(name) = name {
+                    item.label = format!("{name} Card Style");
+                    item.description = format!("Premium card style for {name}");
+                }
+            }
+        }
+
+        let rewards_json = serde_json::to_string(&levels)?;
+        let existing: Option<String> = sqlx::query_scalar(
+            "SELECT rewards_json FROM player_mastery_pass WHERE UPPER(set_code) = UPPER(?) ORDER BY updated_at DESC LIMIT 1",
+        )
+        .bind(&set_upper)
+        .fetch_optional(&self.pool)
+        .await?;
+        if existing.as_deref() == Some(rewards_json.as_str()) {
+            return Ok(false);
+        }
+
+        let now = chrono::Utc::now().to_rfc3339();
+        let result = sqlx::query(
+            "UPDATE player_mastery_pass SET rewards_json = ?, rewards_source = ?, rewards_captured_at = ? \
+             WHERE UPPER(set_code) = UPPER(?)",
+        )
+        .bind(&rewards_json)
+        .bind(source)
+        .bind(&now)
+        .bind(&set_upper)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
     /// Retrieve the most current active mastery pass.
     pub async fn get_mastery_pass_status(
         &self,
@@ -4822,7 +4933,7 @@ impl DatabaseManager {
         let row = sqlx::query(
             r#"
             SELECT pass_id, set_code, pass_name, current_level, current_xp, xp_per_level,
-                   is_premium, orbs, max_level, claimed_levels_json, updated_at
+                   is_premium, orbs, max_level, claimed_levels_json, rewards_json, updated_at
             FROM player_mastery_pass
             ORDER BY updated_at DESC LIMIT 1
             "#
@@ -4834,17 +4945,65 @@ impl DatabaseManager {
             let claimed_str: String = r.get("claimed_levels_json");
             let claimed_levels: Vec<u32> = serde_json::from_str(&claimed_str).unwrap_or_default();
             let is_premium_int: i64 = r.get("is_premium");
+            let is_premium = is_premium_int == 1;
+            let set_code: String = r.get("set_code");
+            let current_level = r.get::<i64, _>("current_level") as u32;
+            let observed_max_level = r.get::<i64, _>("max_level") as u32;
+            let rewards_str: String = r
+                .try_get("rewards_json")
+                .unwrap_or_else(|_| "[]".to_string());
+            let mut rewards: Vec<crate::mastery::MasteryLevelRewards> =
+                serde_json::from_str(&rewards_str).unwrap_or_default();
+            if rewards.is_empty() {
+                if let Some(bundled) = crate::mastery::bundled_mastery_rewards(&set_code) {
+                    rewards = bundled;
+                }
+            }
+            let rewards_known = !rewards.is_empty();
+            let mut track = crate::mastery::resolve_mastery_track(
+                &set_code,
+                is_premium,
+                current_level,
+                observed_max_level,
+            );
+            // For future/unlisted sets (no static rule in mastery.rs yet),
+            // a live memory-captured reward schedule already carries the exact
+            // free and premium track lengths.
+            if !track.track_metadata_verified && !rewards.is_empty() {
+                let derived_premium = rewards.len() as u32;
+                let derived_free = rewards
+                    .iter()
+                    .filter(|lvl| !lvl.free.is_empty())
+                    .map(|lvl| lvl.level)
+                    .max()
+                    .unwrap_or(derived_premium);
+                track.free_max_level = derived_free;
+                track.premium_max_level = derived_premium;
+                track.track_max_level = (if is_premium {
+                    derived_premium
+                } else {
+                    derived_free
+                })
+                .max(current_level);
+                track.track_metadata_verified = true;
+            }
 
             Ok(Some(MasteryPassStatusResponse {
                 pass_id: r.get("pass_id"),
-                set_code: r.get("set_code"),
+                set_code,
                 pass_name: r.get("pass_name"),
-                current_level: r.get::<i64, _>("current_level") as u32,
+                current_level,
                 current_xp: r.get::<i64, _>("current_xp") as u32,
                 xp_per_level: r.get::<i64, _>("xp_per_level") as u32,
-                is_premium: is_premium_int == 1,
+                is_premium,
                 orbs: r.get::<i64, _>("orbs") as u32,
-                max_level: r.get::<i64, _>("max_level") as u32,
+                free_max_level: track.free_max_level,
+                premium_max_level: track.premium_max_level,
+                track_max_level: track.track_max_level,
+                track_metadata_verified: track.track_metadata_verified,
+                premium_bonus_levels: track.premium_bonus_levels,
+                rewards_known,
+                rewards,
                 claimed_levels,
                 updated_at: r.get("updated_at"),
             }))
@@ -6067,7 +6226,7 @@ mod tests {
             xp_per_level: 1000,
             is_premium: true,
             orbs: 0,
-            max_level: 40,
+            observed_max_level: 3,
             claimed_levels: vec![1, 2],
         };
 
@@ -6080,12 +6239,159 @@ mod tests {
         assert_eq!(status.current_level, 3);
         assert_eq!(status.current_xp, 750);
         assert!(status.is_premium);
+        assert_eq!(status.free_max_level, 40);
+        assert_eq!(status.track_max_level, 40);
+        assert!(!status.track_metadata_verified);
         assert_eq!(status.claimed_levels, vec![1, 2]);
 
         // Update orbs
         db.update_mastery_orbs("BattlePass_FRA_Orb", 2).await.unwrap();
         let status2 = db.get_mastery_pass_status().await.unwrap().unwrap();
         assert_eq!(status2.orbs, 2);
+    }
+
+    #[tokio::test]
+    async fn test_mastery_pass_trk_track_ignores_observed_52() {
+        let db = in_memory_db().await;
+        sqlx::query("INSERT INTO sets_metadata (set_code, name, released_at, updated_at) VALUES ('TRK', 'Star Trek', '2026-11-20', datetime('now'))")
+            .execute(db.pool()).await.unwrap();
+
+        let pass_record = crate::parser::MasteryPassRecord {
+            pass_id: "BattlePass_TRK".to_string(),
+            set_code: "TRK".to_string(),
+            current_level: 52,
+            current_xp: 400,
+            xp_per_level: 1000,
+            is_premium: false,
+            orbs: 0,
+            observed_max_level: 52,
+            claimed_levels: (1..=51).collect(),
+        };
+        db.record_mastery_pass_update(&pass_record).await.unwrap();
+
+        let free = db.get_mastery_pass_status().await.unwrap().unwrap();
+        assert_eq!(free.free_max_level, 72);
+        assert_eq!(free.premium_max_level, 80);
+        assert_eq!(free.track_max_level, 72);
+        assert!(free.track_metadata_verified);
+        assert!(free.premium_bonus_levels);
+        // No memory capture yet, but the bundled TRK fallback supplies rewards.
+        assert!(free.rewards_known);
+        assert_eq!(free.rewards.len(), 80);
+
+        let mut premium_record = pass_record;
+        premium_record.is_premium = true;
+        db.record_mastery_pass_update(&premium_record).await.unwrap();
+        let premium = db.get_mastery_pass_status().await.unwrap().unwrap();
+        assert_eq!(premium.track_max_level, 80);
+    }
+
+    #[tokio::test]
+    async fn test_mastery_reward_schedule_cache_and_style_enrichment() {
+        let db = in_memory_db().await;
+        sqlx::query("INSERT INTO cards_cache (grp_id, name, set_code, rarity, last_updated) VALUES (106599, 'Malfunctioning Holodeck', 'TRK', 2, datetime('now'))")
+            .execute(db.pool()).await.unwrap();
+        let pass_record = crate::parser::MasteryPassRecord {
+            pass_id: "BattlePass_TRK".to_string(),
+            set_code: "TRK".to_string(),
+            current_level: 52,
+            current_xp: 400,
+            xp_per_level: 1000,
+            is_premium: true,
+            orbs: 0,
+            observed_max_level: 52,
+            claimed_levels: vec![],
+        };
+        db.record_mastery_pass_update(&pass_record).await.unwrap();
+
+        let mut levels = Vec::new();
+        for lvl in 1..=80u32 {
+            let mut free = Vec::new();
+            let mut premium = Vec::new();
+            if lvl <= 72 {
+                free.push(crate::mastery::MasteryRewardItem {
+                    kind: "pack".to_string(),
+                    label: "TRK Booster Pack".to_string(),
+                    count: Some(1),
+                    description: "1 TRK Booster Pack".to_string(),
+                    reference_id: Some("100064".to_string()),
+                    set_code: Some("TRK".to_string()),
+                });
+            }
+            if lvl == 1 {
+                premium.push(crate::mastery::MasteryRewardItem {
+                    kind: "style".to_string(),
+                    label: "Card Style".to_string(),
+                    count: None,
+                    description: "Premium card style".to_string(),
+                    reference_id: Some("DA.106599".to_string()),
+                    set_code: None,
+                });
+            }
+            levels.push(crate::mastery::MasteryLevelRewards { level: lvl, free, premium });
+        }
+
+        assert!(db.record_mastery_reward_schedule("trk", &levels, "memory").await.unwrap());
+        let status = db.get_mastery_pass_status().await.unwrap().unwrap();
+        assert!(status.rewards_known);
+        assert_eq!(status.rewards.len(), 80);
+        assert_eq!(status.rewards[0].free[0].label, "TRK Booster Pack");
+        assert_eq!(status.rewards[0].premium[0].label, "Malfunctioning Holodeck Card Style");
+        assert_eq!(status.rewards[79].free.len(), 0);
+
+        assert!(!db.record_mastery_reward_schedule("TRK", &levels, "memory").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn test_future_set_derives_track_lengths_from_cached_memory_schedule() {
+        let db = in_memory_db().await;
+        sqlx::query("INSERT INTO sets_metadata (set_code, name, released_at, updated_at) VALUES ('NOC', 'Noctis', '2027-02-01', datetime('now'))")
+            .execute(db.pool()).await.unwrap();
+
+        let rec = crate::parser::MasteryPassRecord {
+            pass_id: "BattlePass_NOC".to_string(),
+            set_code: "NOC".to_string(),
+            current_level: 12,
+            current_xp: 250,
+            xp_per_level: 1000,
+            is_premium: true,
+            orbs: 1,
+            observed_max_level: 12,
+            claimed_levels: vec![1, 2],
+        };
+        db.record_mastery_pass_update(&rec).await.unwrap();
+
+        let mut levels = Vec::new();
+        for lvl in 1..=70u32 {
+            let mut free = Vec::new();
+            if lvl <= 60 && lvl % 2 == 0 {
+                free.push(crate::mastery::MasteryRewardItem {
+                    kind: "pack".to_string(),
+                    label: "NOC Booster Pack".to_string(),
+                    count: Some(1),
+                    description: "1 NOC Booster Pack".to_string(),
+                    reference_id: None,
+                    set_code: Some("NOC".to_string()),
+                });
+            }
+            let premium = vec![crate::mastery::MasteryRewardItem {
+                kind: "orb".to_string(),
+                label: "Mastery Orb".to_string(),
+                count: Some(1),
+                description: "Mastery Orb".to_string(),
+                reference_id: None,
+                set_code: None,
+            }];
+            levels.push(crate::mastery::MasteryLevelRewards { level: lvl, free, premium });
+        }
+
+        assert!(db.record_mastery_reward_schedule("NOC", &levels, "memory").await.unwrap());
+        let status = db.get_mastery_pass_status().await.unwrap().unwrap();
+        assert!(status.rewards_known);
+        assert!(status.track_metadata_verified);
+        assert_eq!(status.free_max_level, 60);
+        assert_eq!(status.premium_max_level, 70);
+        assert_eq!(status.track_max_level, 70);
     }
 
     #[tokio::test]
@@ -6272,21 +6578,25 @@ mod tests {
     #[tokio::test]
     async fn test_reward_track_wins_update_preserves_reset_timestamps() {
         let db = in_memory_db().await;
-        db.record_reward_tracks_update(
-            "2026-12-24T15:00:00Z",
-            "2026-12-27T15:00:00Z",
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+        let now = chrono::Utc::now();
+        let daily_reset = (now + chrono::Duration::days(1))
+            .format("%Y-%m-%dT15:00:00Z")
+            .to_string();
+        let weekly_reset = (now + chrono::Duration::days(4))
+            .format("%Y-%m-%dT15:00:00Z")
+            .to_string();
+        let expected_daily = daily_reset.replace('Z', "+00:00");
+        let expected_weekly = weekly_reset.replace('Z', "+00:00");
+        db.record_reward_tracks_update(&daily_reset, &weekly_reset, None, None)
+            .await
+            .unwrap();
         assert!(db.update_reward_track_wins(3, 1).await.unwrap());
         assert!(!db.update_reward_track_wins(3, 1).await.unwrap());
         let status = db.get_reward_tracks_status().await.unwrap();
         assert_eq!(status.daily_wins, 3);
         assert_eq!(status.weekly_wins, 1);
-        assert_eq!(status.daily_reset_timestamp, "2026-12-24T15:00:00+00:00");
-        assert_eq!(status.weekly_reset_timestamp, "2026-12-27T15:00:00+00:00");
+        assert_eq!(status.daily_reset_timestamp, expected_daily);
+        assert_eq!(status.weekly_reset_timestamp, expected_weekly);
     }
 }
 

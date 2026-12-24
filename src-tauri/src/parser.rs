@@ -113,7 +113,10 @@ pub struct MasteryPassRecord {
     pub xp_per_level: u32,
     pub is_premium: bool,
     pub orbs: u32,
-    pub max_level: u32,
+    /// Highest `LevelTrack_Level_n` node present in the Arena graph. Kept for
+    /// diagnostics/unknown-set fallback only; never used as the track length
+    /// when authoritative metadata exists.
+    pub observed_max_level: u32,
     pub claimed_levels: Vec<u32>,
 }
 
@@ -1300,7 +1303,7 @@ pub fn extract_mastery_pass(v: &serde_json::Value, raw_line: &str) -> Option<Mas
 
     let mut current_level = 1u32;
     let mut current_xp = 0u32;
-    let mut max_level = 0u32;
+    let mut observed_max_level = 0u32;
     let mut claimed_levels = Vec::new();
     let mut is_premium = false;
 
@@ -1315,8 +1318,8 @@ pub fn extract_mastery_pass(v: &serde_json::Value, raw_line: &str) -> Option<Mas
         if node_name.starts_with("LevelTrack_Level_") && !node_name.ends_with("_Reward") {
             if let Some(num_str) = node_name.strip_prefix("LevelTrack_Level_") {
                 if let Ok(lvl) = num_str.parse::<u32>() {
-                    if lvl > max_level {
-                        max_level = lvl;
+                    if lvl > observed_max_level {
+                        observed_max_level = lvl;
                     }
                     let status = state.get("Status").and_then(|s| s.as_str()).unwrap_or("");
                     if status == "Completed" {
@@ -1349,15 +1352,12 @@ pub fn extract_mastery_pass(v: &serde_json::Value, raw_line: &str) -> Option<Mas
 
     claimed_levels.sort_unstable();
 
-    // If max level was reached and completed, current_level is max_level
+    // If the highest observed level was completed, current_level is that level.
     if current_level < 1 {
         current_level = 1;
     }
-    if max_level < 44 {
-        max_level = 44;
-    }
-    if max_level < current_level {
-        max_level = current_level;
+    if observed_max_level < current_level {
+        observed_max_level = current_level;
     }
 
     Some(MasteryPassRecord {
@@ -1368,7 +1368,7 @@ pub fn extract_mastery_pass(v: &serde_json::Value, raw_line: &str) -> Option<Mas
         xp_per_level: 1000,
         is_premium,
         orbs: 0, // Ingested/reconciled with inventory orbs
-        max_level,
+        observed_max_level,
         claimed_levels,
     })
 }
@@ -1950,7 +1950,7 @@ mod tests {
                 assert_eq!(pass.xp_per_level, 1000);
                 assert!(pass.is_premium);
                 assert_eq!(pass.claimed_levels, vec![1, 2]);
-                assert_eq!(pass.max_level, 44);
+                assert_eq!(pass.observed_max_level, 3);
             }
             other => panic!("expected MasteryPassUpdate, got {:?}", other),
         }

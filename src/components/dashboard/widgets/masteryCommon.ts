@@ -1,6 +1,36 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
+export interface MasteryRewardItem {
+  type:
+    | "pack"
+    | "orb"
+    | "mythic"
+    | "rare"
+    | "uncommon"
+    | "common"
+    | "style"
+    | "avatar"
+    | "pet"
+    | "sleeve"
+    | "title"
+    | "draft_token"
+    | "gems"
+    | "gold"
+    | "unknown";
+  label: string;
+  count?: number;
+  description: string;
+  reference_id?: string;
+  set_code?: string;
+}
+
+export interface MasteryLevelRewards {
+  level: number;
+  free: MasteryRewardItem[];
+  premium: MasteryRewardItem[];
+}
+
 export interface MasteryPassStatus {
   pass_id: string;
   set_code: string;
@@ -10,7 +40,13 @@ export interface MasteryPassStatus {
   xp_per_level: number;
   is_premium: boolean;
   orbs: number;
-  max_level: number;
+  free_max_level: number;
+  premium_max_level: number;
+  track_max_level: number;
+  track_metadata_verified: boolean;
+  premium_bonus_levels: boolean;
+  rewards_known: boolean;
+  rewards: MasteryLevelRewards[];
   claimed_levels: number[];
   updated_at: string;
 }

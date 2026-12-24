@@ -3,20 +3,7 @@ import { Gem, Coins, Award, Package, Lock, Unlock, ShieldAlert } from "lucide-re
 import { WidgetProps } from "../types";
 import { WidgetShell } from "../WidgetShell";
 import { usePlayerEconomy, formatCurrency, BoosterPack } from "./economyCommon";
-
-// Map MTGA set code aliases to Keyrune classes
-const KEYRUNE_CODE_ALIAS: Record<string, string> = {
-  DAR: "dom",
-  CONF: "con",
-  TLA: "tla",
-  HOB: "hob",
-  ZNR: "znr",
-  THB: "thb",
-  MSH: "msh",
-  FRA: "fra",
-};
-const keyruneClass = (code: string) =>
-  `ss ss-${(KEYRUNE_CODE_ALIAS[code.toUpperCase()] || code).toLowerCase()}`;
+import { SetSymbol } from "../../common/SetSymbol";
 
 /**
  * Authentic MTGA Physical Foil Booster Pack Graphic
@@ -68,10 +55,9 @@ const FoilBoosterPack: React.FC<FoilBoosterPackProps> = ({ setCode, className = 
             style={{ fontSize: "38px" }}
           />
         ) : (
-          <i
-            className={`${keyruneClass(
-              setCode
-            )} text-amber-300 leading-none group-hover:text-amber-200 group-hover:scale-105 transition-transform duration-150`}
+          <SetSymbol
+            setCode={setCode}
+            className="text-amber-300 leading-none group-hover:text-amber-200 group-hover:scale-105 transition-transform duration-150"
             style={{ fontSize: "38px" }}
           />
         )}

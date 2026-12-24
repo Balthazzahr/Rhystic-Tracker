@@ -238,7 +238,19 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
   const { history } = usePlayerRankHistory(1000);
 
   const isLimited = activeTab === "limited";
-  const currentSeason = rank?.season_ordinal ?? 95;
+
+  const latestHistorySeason = useMemo(() => {
+    if (!history || history.length === 0) return null;
+    const latest = history.reduce(
+      (max, snap) => Math.max(max, snap.season_ordinal),
+      0
+    );
+    return latest > 0 ? latest : null;
+  }, [history]);
+
+  // The current season comes from live rank data, then the newest history
+  // snapshot while rank is still loading. Never lock the view to a guessed season.
+  const currentSeason = rank?.season_ordinal ?? latestHistorySeason;
 
   // Parse Raw Historical Climb Snapshots chronologically
   const rawPoints: RawPoint[] = useMemo(() => {
@@ -282,29 +294,36 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
     return pts;
   }, [history, isLimited]);
 
-  // Distinct seasons present in history
+  // Distinct seasons present in history, always including the live season.
   const distinctSeasons = useMemo(() => {
-    const s = Array.from(new Set(rawPoints.map((p) => p.season)));
-    return s.sort((a, b) => b - a);
-  }, [rawPoints]);
+    const s = new Set(rawPoints.map((p) => p.season));
+    if (currentSeason !== null) s.add(currentSeason);
+    return Array.from(s).sort((a, b) => b - a);
+  }, [rawPoints, currentSeason]);
 
   const previousSeason = useMemo(() => {
+    if (currentSeason === null) return null;
     return (
       distinctSeasons.find((s) => s < currentSeason) ??
       (currentSeason > 1 ? currentSeason - 1 : null)
     );
   }, [distinctSeasons, currentSeason]);
 
-  // Selected season state (defaults to current season)
-  const [selectedSeason, setSelectedSeason] = useState<number | "all">(
-    distinctSeasons[0] ?? currentSeason
-  );
+  // "current" follows the live season as async data arrives; an explicit past
+  // season or "all" is preserved as the user's intentional selection.
+  const [seasonSelection, setSeasonSelection] = useState<number | "all" | "current">("current");
+  const selectedSeason =
+    seasonSelection === "current" ? currentSeason : seasonSelection;
 
-  const isPastSeason = selectedSeason !== "all" && selectedSeason !== currentSeason;
+  const isPastSeason =
+    typeof selectedSeason === "number" &&
+    currentSeason !== null &&
+    selectedSeason !== currentSeason;
   const isAllSeasons = selectedSeason === "all";
 
   // Filter raw points belonging to the selected season
   const seasonRawPoints = useMemo(() => {
+    if (selectedSeason === null) return [];
     if (selectedSeason === "all") return rawPoints;
     return rawPoints.filter((p) => p.season === selectedSeason);
   }, [rawPoints, selectedSeason]);
@@ -664,7 +683,11 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
     }
 
     // 7. Full Season (default)
-    const targetSeason = selectedSeason !== "all" ? selectedSeason : currentSeason;
+    const targetSeason =
+      typeof selectedSeason === "number" ? selectedSeason : currentSeason;
+    if (targetSeason === null) {
+      return { chartData: [] };
+    }
     const range = seasonRanges.get(targetSeason);
     const start = range ? range.start : new Date(now.getFullYear(), now.getMonth(), 1);
     const end = range
@@ -1071,6 +1094,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
   // --- Filtered Ranked Matches (Global to entire view: matches, decks, stats) ---
   const filteredRankedMatches = useMemo(() => {
     if (!matches) return [];
+    if (selectedSeason === null) return [];
 
     const now = Date.now();
     let timeCutoffStart: number | null = null;
@@ -1463,18 +1487,21 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
 
     if (filterId === "prev_season") {
       if (previousSeason !== null) {
-        setSelectedSeason(previousSeason);
+        setSeasonSelection(previousSeason);
       }
     } else if (filterId === "all_time") {
-      setSelectedSeason("all");
+      setSeasonSelection("all");
     } else if (filterId === "full_season") {
-      if (selectedSeason === "all" || selectedSeason === previousSeason) {
-        setSelectedSeason(currentSeason);
-      }
+      setSeasonSelection("current");
     } else {
-      // "1d", "7d", "30d", "60d"
-      if (selectedSeason !== "all" && selectedSeason !== currentSeason) {
-        setSelectedSeason(currentSeason);
+      // "1d", "7d", "30d", "60d" always operate on the live season unless the
+      // user is already explicitly following it.
+      if (
+        seasonSelection !== "current" &&
+        (selectedSeason === "all" ||
+          (typeof selectedSeason === "number" && selectedSeason !== currentSeason))
+      ) {
+        setSeasonSelection("current");
       }
     }
   };
@@ -1489,7 +1516,13 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
             RANKED LADDER
           </h1>
           <span className="text-xs text-neutral-400 font-sans ml-2">
-            ({isPastSeason ? `Season ${selectedSeason} Final` : isAllSeasons ? "All Seasons Overview" : `Season ${currentSeason}`} •{" "}
+            ({selectedSeason === null
+              ? "Loading Season"
+              : isPastSeason
+              ? `Season ${selectedSeason} Final`
+              : isAllSeasons
+              ? "All Seasons Overview"
+              : `Season ${selectedSeason}`} •{" "}
             {displayTier}{" "}
             {displayTier.toLowerCase() !== "mythic" && formatRomanLevel(displayLevel)} •{" "}
             {displayStep} / {displayMaxSteps} Tier Points)
@@ -1514,12 +1547,15 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
           <button
             type="button"
             onClick={() => setIsSeasonOpen((prev) => !prev)}
-            className="flex items-center gap-2 bg-white/[0.05] hover:bg-white/[0.09] border border-white/15 hover:border-white/30 px-3 py-1.5 text-xs font-mono transition-colors shadow-sm cursor-pointer select-none backdrop-blur-md rounded-none"
+            disabled={distinctSeasons.length === 0}
+            className="flex items-center gap-2 bg-white/[0.05] hover:bg-white/[0.09] border border-white/15 hover:border-white/30 px-3 py-1.5 text-xs font-mono transition-colors shadow-sm cursor-pointer select-none backdrop-blur-md rounded-none disabled:opacity-60 disabled:cursor-wait"
           >
             <Award className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span className="text-white font-bold uppercase tracking-wider">
               {selectedSeason === "all"
                 ? "All Seasons"
+                : selectedSeason === null
+                ? "Loading Season…"
                 : `Season ${selectedSeason} ${selectedSeason === currentSeason ? "(Current)" : ""}`}
             </span>
             <ChevronDown
@@ -1536,7 +1572,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                   key={s}
                   type="button"
                   onClick={() => {
-                    setSelectedSeason(s);
+                    setSeasonSelection(s === currentSeason ? "current" : s);
                     setIsSeasonOpen(false);
                     if (s === previousSeason) {
                       setTimeFilter("prev_season");
@@ -1564,7 +1600,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedSeason("all");
+                  setSeasonSelection("all");
                   setIsSeasonOpen(false);
                   setTimeFilter("all_time");
                 }}

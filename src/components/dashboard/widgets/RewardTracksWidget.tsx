@@ -65,7 +65,7 @@ export const RewardTracksWidget: React.FC<WidgetProps> = React.memo(({ widget })
                         ? "bg-gradient-to-t from-purple-600/50 to-purple-500/20 border-purple-400/80 text-purple-200 shadow-[0_0_6px_rgba(168,85,247,0.3)]"
                         : "bg-gradient-to-t from-amber-600/50 to-amber-500/20 border-amber-400/80 text-amber-200 shadow-[0_0_6px_rgba(245,158,11,0.3)]"
                       : isNext
-                      ? "border-amber-400 bg-amber-400/20 text-white ring-1 ring-amber-400/80 shadow-[0_0_8px_rgba(245,158,11,0.5)]"
+                      ? "border-amber-200/25 bg-white/[0.04] text-neutral-300"
                       : "bg-white/[0.03] border-white/10 text-neutral-500 hover:border-white/20"
                   }`}
                   title={`Win #${m.win_number}: ${
@@ -154,7 +154,7 @@ export const RewardTracksWidget: React.FC<WidgetProps> = React.memo(({ widget })
                     isEarned
                       ? "bg-gradient-to-t from-cyan-600/50 to-cyan-500/20 border-cyan-400/80 text-cyan-200 shadow-[0_0_6px_rgba(6,182,212,0.3)]"
                       : isNext
-                      ? "border-cyan-400 bg-cyan-400/20 text-white ring-1 ring-cyan-400/80 shadow-[0_0_8px_rgba(6,182,212,0.5)]"
+                      ? "border-cyan-200/25 bg-white/[0.04] text-neutral-300"
                       : "bg-white/[0.03] border-white/10 text-neutral-500 hover:border-white/20"
                   }`}
                   title={`Win #${winNum}: 250 Mastery Pass XP`}

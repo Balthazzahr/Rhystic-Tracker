@@ -18,14 +18,16 @@
 
 use crate::db::{CollectionRestoreResult, CollectionSnapshotSummary, DatabaseManager};
 use crate::memread::{
-    self, CollectionSection, InventorySection, MemoryBooster, MemStatus, QuestsSection, RankSection,
-    RewardTracksSection, Section, SectionError, Snapshot,
+    self, CollectionSection, InventorySection, MasteryRewardsSection,
+    MemoryMasteryReward, MemStatus, QuestsSection, RankSection, RewardTracksSection, Section,
+    SectionError, Snapshot,
 };
 use crate::parser::{BoosterPackItem, PlayerEconomyRecord, PlayerRankRecord, RawQuestData};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -36,6 +38,71 @@ const AUTO_SYNC_INTERVAL: Duration = Duration::from_secs(30);
 
 static SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static LAST_SYNC: Mutex<Option<LiveSyncReport>> = Mutex::new(None);
+static MASTERY_SCENE_OPEN: AtomicBool = AtomicBool::new(false);
+static MASTERY_SCENE_SEEN: AtomicBool = AtomicBool::new(false);
+static MASTERY_SCENE_PRIMED: AtomicBool = AtomicBool::new(false);
+
+fn prime_mastery_scene_from_log() {
+    if MASTERY_SCENE_PRIMED.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some(path) = crate::settings::load_settings()
+        .mtga_log_path
+        .map(PathBuf::from)
+        .or_else(crate::tailer::discover_log_path)
+    else {
+        return;
+    };
+    let Ok(mut file) = std::fs::File::open(&path) else { return };
+    MASTERY_SCENE_PRIMED.store(true, Ordering::Relaxed);
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    use std::io::{Read, Seek, SeekFrom};
+    if len > 128 * 1024 {
+        let _ = file.seek(SeekFrom::Start(len - 128 * 1024));
+    }
+    let mut buf = Vec::new();
+    if file.read_to_end(&mut buf).is_err() {
+        return;
+    }
+    let text = String::from_utf8_lossy(&buf);
+    for line in text.lines().filter(|l| l.contains("Client.SceneChange")) {
+        note_log_line(line);
+    }
+}
+
+/// Track Arena's `Client.SceneChange` log lines so the expensive Mastery
+/// reward-track memory walk only runs when the RewardTrack scene is open (or
+/// when the user explicitly triggers a manual sync).
+pub fn note_log_line(line: &str) {
+    if !line.contains("Client.SceneChange") {
+        return;
+    }
+    let Some(pos) = line.find('{') else { return };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&line[pos..]) else {
+        return;
+    };
+    let from = value.get("fromSceneName").and_then(|v| v.as_str()).unwrap_or("");
+    let to = value.get("toSceneName").and_then(|v| v.as_str()).unwrap_or("");
+    if !from.is_empty() || !to.is_empty() {
+        MASTERY_SCENE_SEEN.store(true, Ordering::Relaxed);
+    }
+    if to == "RewardTrack" {
+        MASTERY_SCENE_OPEN.store(true, Ordering::Relaxed);
+    } else if from == "RewardTrack" {
+        MASTERY_SCENE_OPEN.store(false, Ordering::Relaxed);
+    }
+}
+
+pub fn mastery_scene_open() -> bool {
+    MASTERY_SCENE_OPEN.load(Ordering::Relaxed)
+}
+
+fn should_capture_mastery_on_manual_sync() -> bool {
+    prime_mastery_scene_from_log();
+    // Avoid scanning up to 3 GB of Arena memory on every manual sync when we
+    // know from Client.SceneChange that the Mastery Pass screen is not open.
+    mastery_scene_open() || !MASTERY_SCENE_SEEN.load(Ordering::Relaxed)
+}
 
 fn now() -> String {
     chrono::Utc::now().to_rfc3339()
@@ -125,6 +192,7 @@ pub struct LiveSyncReport {
     pub rank: SectionOutcome,
     pub quests: SectionOutcome,
     pub reward_tracks: SectionOutcome,
+    pub mastery_rewards: SectionOutcome,
 }
 
 impl LiveSyncReport {
@@ -134,6 +202,7 @@ impl LiveSyncReport {
             || self.rank.is_updated()
             || self.quests.is_updated()
             || self.reward_tracks.is_updated()
+            || self.mastery_rewards.is_updated()
     }
 }
 
@@ -296,9 +365,24 @@ fn parse_helper_snapshot(stdout: &[u8]) -> Result<Snapshot, (String, String)> {
         .map_err(|e| ("bad_output".to_string(), format!("helper snapshot was not valid JSON: {e}")))
 }
 
-async fn helper_snapshot(helper: &PathBuf, elevated: bool) -> Result<Snapshot, (String, String)> {
-    let stdout = run_helper(helper, "snapshot", elevated).await?;
-    parse_helper_snapshot(&stdout)
+async fn helper_snapshot(
+    helper: &PathBuf,
+    elevated: bool,
+    capture_mastery: bool,
+) -> Result<Snapshot, (String, String)> {
+    if !capture_mastery {
+        let stdout = run_helper(helper, "snapshot", elevated).await?;
+        return parse_helper_snapshot(&stdout);
+    }
+    match run_helper(helper, "snapshot-mastery", elevated).await {
+        Ok(stdout) => parse_helper_snapshot(&stdout),
+        Err((error, detail)) if error == "helper_failed" && detail.to_lowercase().contains("usage") => {
+            // Older helper binaries predate the Mastery screen capture.
+            let stdout = run_helper(helper, "snapshot", elevated).await?;
+            parse_helper_snapshot(&stdout)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Current access posture for the Settings panel. When Arena is closed we can
@@ -381,6 +465,10 @@ fn classify_section_error(err: &SectionError) -> SectionOutcome {
         "not_logged_in" => SectionOutcome::skipped(
             "not_logged_in",
             "Arena has not loaded this profile data yet (log in and open the home screen)",
+        ),
+        "not_visible" => SectionOutcome::skipped(
+            "not_visible",
+            "Open the Mastery Pass screen in Arena to capture its reward schedule",
         ),
         other => SectionOutcome::failed(other, err.detail.clone()),
     }
@@ -660,6 +748,107 @@ pub fn map_reward_tracks(data: &RewardTracksSection) -> Result<(u32, u32), Strin
     ))
 }
 
+fn map_mastery_item(item: &MemoryMasteryReward) -> Result<crate::mastery::MasteryRewardItem, String> {
+    const KINDS: &[&str] = &[
+        "pack", "orb", "style", "mythic", "rare", "uncommon", "common", "draft_token",
+        "gold", "gems", "pet", "sleeve", "avatar", "title", "unknown",
+    ];
+    if !KINDS.contains(&item.kind.as_str()) {
+        return Err(format!("unknown mastery reward type {:?}", item.kind));
+    }
+    let label = item.label.trim();
+    if label.is_empty() || label.len() > 200 {
+        return Err(format!("implausible mastery reward label {:?}", item.label));
+    }
+    let description = item.description.trim();
+    if description.len() > 500 {
+        return Err("mastery reward description was too long".to_string());
+    }
+    if item.count.is_some_and(|c| c == 0 || c > 1_000_000) {
+        return Err(format!("implausible mastery reward count {:?}", item.count));
+    }
+    let reference_id = item
+        .reference_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(200).collect::<String>());
+    let set_code = match item.set_code.as_deref() {
+        Some(raw) => {
+            let code = raw.trim().to_uppercase();
+            if !(2..=6).contains(&code.len()) || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
+                return Err(format!("implausible mastery reward set code {raw:?}"));
+            }
+            Some(code)
+        }
+        None => None,
+    };
+    Ok(crate::mastery::MasteryRewardItem {
+        kind: item.kind.clone(),
+        label: label.to_string(),
+        count: item.count,
+        description: description.to_string(),
+        reference_id,
+        set_code,
+    })
+}
+
+pub fn map_mastery_rewards(
+    data: &MasteryRewardsSection,
+) -> Result<(String, Vec<crate::mastery::MasteryLevelRewards>), String> {
+    let set_code = data.set_code.trim().to_uppercase();
+    if !(2..=6).contains(&set_code.len()) || !set_code.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(format!("implausible mastery set code {:?}", data.set_code));
+    }
+    if data.pass_id.trim().is_empty() || data.pass_id.len() > 64 {
+        return Err("mastery pass id was empty or too long".to_string());
+    }
+    if data.levels.len() < 30 || data.levels.len() > 300 {
+        return Err(format!(
+            "mastery reward schedule had implausible level count {}",
+            data.levels.len()
+        ));
+    }
+    let track = crate::mastery::resolve_mastery_track(
+        &set_code,
+        true,
+        data.levels.len() as u32,
+        data.levels.len() as u32,
+    );
+    if track.track_metadata_verified && data.levels.len() < track.premium_max_level as usize {
+        return Err(format!(
+            "mastery reward schedule for {set_code} had {} levels, expected at least {}",
+            data.levels.len(),
+            track.premium_max_level
+        ));
+    }
+    let mut levels = Vec::with_capacity(data.levels.len());
+    for (i, level) in data.levels.iter().enumerate() {
+        if level.level as usize != i + 1 {
+            return Err(format!(
+                "mastery reward schedule was not sequential at index {i} (level {})",
+                level.level
+            ));
+        }
+        let free = level
+            .free
+            .iter()
+            .map(map_mastery_item)
+            .collect::<Result<Vec<_>, _>>()?;
+        let premium = level
+            .premium
+            .iter()
+            .map(map_mastery_item)
+            .collect::<Result<Vec<_>, _>>()?;
+        levels.push(crate::mastery::MasteryLevelRewards {
+            level: level.level,
+            free,
+            premium,
+        });
+    }
+    Ok((set_code, levels))
+}
+
 async fn quest_signature(db: &DatabaseManager) -> Result<String, sqlx::Error> {
     let rows = sqlx::query(
         "SELECT quest_id, status, current_progress, can_swap FROM player_quests ORDER BY quest_id",
@@ -780,24 +969,68 @@ async fn apply_snapshot(
         Section::Err { error, detail } => section_outcome_from_err(error, detail),
     };
 
+    // ---- Mastery reward schedule (visible Mastery screen only) -----------
+    let mastery_rewards = match &snapshot.mastery_rewards {
+        Section::Ok { data } => match map_mastery_rewards(data) {
+            Ok((set_code, levels)) => match db
+                .record_mastery_reward_schedule(&set_code, &levels, "memory")
+                .await
+            {
+                Ok(true) => SectionOutcome::updated(
+                    Some(levels.len() as u64),
+                    format!("{set_code} Mastery rewards ({} levels)", levels.len()),
+                ),
+                Ok(false) => {
+                    let has_row: Option<i64> = sqlx::query_scalar(
+                        "SELECT 1 FROM player_mastery_pass WHERE UPPER(set_code) = UPPER(?) LIMIT 1",
+                    )
+                    .bind(&set_code)
+                    .fetch_optional(db.pool())
+                    .await
+                    .ok()
+                    .flatten();
+                    if has_row.is_some() {
+                        SectionOutcome::unchanged(
+                            Some(levels.len() as u64),
+                            format!("{set_code} Mastery rewards unchanged"),
+                        )
+                    } else {
+                        SectionOutcome::skipped(
+                            "not_ready",
+                            "Mastery Pass progress has not been logged yet",
+                        )
+                    }
+                }
+                Err(e) => SectionOutcome::failed("db", e.to_string()),
+            },
+            Err(e) => SectionOutcome::failed("validation", e),
+        },
+        Section::Err { error, detail } => section_outcome_from_err(error, detail),
+    };
+
     let any_updated = collection.is_updated()
         || inventory.is_updated()
         || rank.is_updated()
         || quests.is_updated()
-        || reward_tracks.is_updated();
+        || reward_tracks.is_updated()
+        || mastery_rewards.is_updated();
     let any_ok = collection.is_ok()
         || inventory.is_ok()
         || rank.is_ok()
         || quests.is_ok()
-        || reward_tracks.is_ok();
+        || reward_tracks.is_ok()
+        || mastery_rewards.is_ok();
     let any_failed = collection.is_failed()
         || inventory.is_failed()
         || rank.is_failed()
         || quests.is_failed()
-        || reward_tracks.is_failed();
+        || reward_tracks.is_failed()
+        || mastery_rewards.is_failed();
     let all_in_match = [&collection, &inventory, &rank, &quests, &reward_tracks]
         .iter()
-        .all(|s| s.outcome == "skipped" && s.error.as_deref() == Some("in_match"));
+        .all(|s| s.outcome == "skipped" && s.error.as_deref() == Some("in_match"))
+        && mastery_rewards.outcome == "skipped"
+        && matches!(mastery_rewards.error.as_deref(), Some("in_match") | Some("not_visible"));
 
     let outcome = if any_updated && any_failed {
         SyncOutcome::Partial
@@ -826,6 +1059,7 @@ async fn apply_snapshot(
         rank,
         quests,
         reward_tracks,
+        mastery_rewards,
     }
 }
 
@@ -900,11 +1134,16 @@ fn failed_report(transport: &str, error: &str, detail: &str) -> LiveSyncReport {
         inventory: section.clone(),
         rank: section.clone(),
         quests: section.clone(),
-        reward_tracks: section,
+        reward_tracks: section.clone(),
+        mastery_rewards: section,
     }
 }
 
-async fn run_sync_inner(db: &DatabaseManager, elevated_only: bool) -> LiveSyncReport {
+async fn run_sync_inner(
+    db: &DatabaseManager,
+    elevated_only: bool,
+    capture_mastery: bool,
+) -> LiveSyncReport {
     let (snapshot, transport) = if elevated_only {
         let Some(helper) = find_helper() else {
             return failed_report(
@@ -913,15 +1152,27 @@ async fn run_sync_inner(db: &DatabaseManager, elevated_only: bool) -> LiveSyncRe
                 "rhystic-memread helper is not installed; see the setup instructions in Settings",
             );
         };
-        match helper_snapshot(&helper, true).await {
+        match helper_snapshot(&helper, true, capture_mastery).await {
             Ok(snap) => (snap, "elevated"),
             Err((error, detail)) => return failed_report("elevated", &error, &detail),
         }
     } else {
-        let direct = match tokio::task::spawn_blocking(memread::read_snapshot).await {
-            Ok(s) => s,
-            Err(e) => {
+        let direct = match tokio::time::timeout(
+            HELPER_TIMEOUT,
+            tokio::task::spawn_blocking(move || memread::read_snapshot(capture_mastery)),
+        )
+        .await
+        {
+            Ok(Ok(s)) => s,
+            Ok(Err(e)) => {
                 return failed_report("direct", "reader_panicked", &e.to_string());
+            }
+            Err(_) => {
+                return failed_report(
+                    "direct",
+                    "reader_timeout",
+                    "direct memory read timed out",
+                );
             }
         };
         let needs_helper = direct
@@ -930,7 +1181,7 @@ async fn run_sync_inner(db: &DatabaseManager, elevated_only: bool) -> LiveSyncRe
             .is_some_and(|e| e.error == "permission_denied");
         if needs_helper {
             if let Some(helper) = find_helper() {
-                match helper_snapshot(&helper, false).await {
+                match helper_snapshot(&helper, false, capture_mastery).await {
                     Ok(snap) => (snap, "helper"),
                     Err((error, detail)) => {
                         let direct_detail = direct
@@ -965,8 +1216,12 @@ async fn run_sync_inner(db: &DatabaseManager, elevated_only: bool) -> LiveSyncRe
     apply_snapshot(db, &snapshot, transport).await
 }
 
-async fn run_and_record(db: &DatabaseManager, elevated_only: bool) -> LiveSyncReport {
-    let report = run_sync_inner(db, elevated_only).await;
+async fn run_and_record(
+    db: &DatabaseManager,
+    elevated_only: bool,
+    capture_mastery: bool,
+) -> LiveSyncReport {
+    let report = run_sync_inner(db, elevated_only, capture_mastery).await;
     *LAST_SYNC.lock().unwrap() = Some(report.clone());
     report
 }
@@ -984,18 +1239,38 @@ pub async fn auto_sync_loop(app: tauri::AppHandle) {
     if std::env::consts::OS != "linux" {
         return;
     }
+    prime_mastery_scene_from_log();
     loop {
         tokio::time::sleep(AUTO_SYNC_INTERVAL).await;
         if !crate::settings::load_settings().live_library_sync_enabled {
             continue;
         }
-        let status = memread::read_status();
+        let status = match tokio::task::spawn_blocking(memread::read_status).await {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
         if status.mtga_pid.is_none() {
+            MASTERY_SCENE_OPEN.store(false, Ordering::Relaxed);
             continue;
         }
         let Ok(_guard) = SYNC_LOCK.try_lock() else { continue };
         let Ok(db) = DatabaseManager::init().await else { continue };
-        let report = run_and_record(&db, false).await;
+        // The Mastery reward walk scans several GB of UI heap, so auto-sync only
+        // runs it while the RewardTrack scene is open and the active pass has no
+        // cached schedule yet. Manual sync always forces a fresh capture.
+        let capture_mastery = if mastery_scene_open() {
+            let cached: Option<String> = sqlx::query_scalar(
+                "SELECT rewards_json FROM player_mastery_pass ORDER BY updated_at DESC LIMIT 1",
+            )
+            .fetch_optional(db.pool())
+            .await
+            .ok()
+            .flatten();
+            !cached.is_some_and(|json| !json.is_empty() && json != "[]")
+        } else {
+            false
+        };
+        let report = run_and_record(&db, false, capture_mastery).await;
         emit_if_updated(&app, &report);
     }
 }
@@ -1017,7 +1292,8 @@ pub fn set_live_library_sync_enabled(enabled: bool) -> Result<bool, String> {
 pub async fn sync_live_library_now(app: tauri::AppHandle) -> Result<LiveSyncReport, String> {
     let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
     let _guard = SYNC_LOCK.lock().await;
-    let report = run_and_record(&db, false).await;
+    let capture_mastery = should_capture_mastery_on_manual_sync();
+    let report = run_and_record(&db, false, capture_mastery).await;
     emit_if_updated(&app, &report);
     Ok(report)
 }
@@ -1026,7 +1302,8 @@ pub async fn sync_live_library_now(app: tauri::AppHandle) -> Result<LiveSyncRepo
 pub async fn sync_live_library_elevated(app: tauri::AppHandle) -> Result<LiveSyncReport, String> {
     let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
     let _guard = SYNC_LOCK.lock().await;
-    let report = run_and_record(&db, true).await;
+    let capture_mastery = should_capture_mastery_on_manual_sync();
+    let report = run_and_record(&db, true, capture_mastery).await;
     emit_if_updated(&app, &report);
     Ok(report)
 }
@@ -1207,6 +1484,63 @@ mod tests {
         assert!(map_reward_tracks(&bad).is_err());
     }
 
+    #[test]
+    fn scene_change_tracks_mastery_screen() {
+        note_log_line(
+            r#"[UnityCrossThreadLogger]Client.SceneChange {"fromSceneName":"Home","toSceneName":"RewardTrack","initiator":"User"}"#,
+        );
+        assert!(mastery_scene_open());
+        note_log_line(
+            r#"[UnityCrossThreadLogger]Client.SceneChange {"fromSceneName":"RewardTrack","toSceneName":"Home","initiator":"User"}"#,
+        );
+        assert!(!mastery_scene_open());
+    }
+
+    #[test]
+    fn mastery_reward_schedule_validates_full_track_and_items() {
+        let levels = (1..=80u32)
+            .map(|level| crate::memread::MemoryMasteryLevel {
+                level,
+                free: Vec::new(),
+                premium: vec![crate::memread::MemoryMasteryReward {
+                    kind: "pack".to_string(),
+                    label: "TRK Booster Pack".to_string(),
+                    count: Some(1),
+                    description: "1 TRK Booster Pack".to_string(),
+                    reference_id: Some("100064".to_string()),
+                    set_code: Some("TRK".to_string()),
+                }],
+            })
+            .collect();
+        let data = MasteryRewardsSection {
+            set_code: "TRK".to_string(),
+            pass_id: "BattlePass_TRK".to_string(),
+            levels,
+        };
+        let (set, mapped) = map_mastery_rewards(&data).unwrap();
+        assert_eq!(set, "TRK");
+        assert_eq!(mapped.len(), 80);
+        assert_eq!(mapped[79].premium[0].kind, "pack");
+
+        let mut short = data.clone();
+        short.levels.truncate(60);
+        assert!(map_mastery_rewards(&short).is_err());
+
+        let mut bad_kind = data.clone();
+        bad_kind.levels[0].premium[0].kind = "bogus".to_string();
+        assert!(map_mastery_rewards(&bad_kind).is_err());
+
+        // Unknown/future sets without verified premium metadata must not be
+        // rejected by the +10 fallback estimate.
+        let mut future_set = data;
+        future_set.set_code = "XYZ".to_string();
+        future_set.pass_id = "BattlePass_XYZ".to_string();
+        future_set.levels.truncate(70);
+        let (future_code, future_mapped) = map_mastery_rewards(&future_set).unwrap();
+        assert_eq!(future_code, "XYZ");
+        assert_eq!(future_mapped.len(), 70);
+    }
+
     #[tokio::test]
     async fn apply_snapshot_syncs_everything_and_is_idempotent() {
         let db = DatabaseManager::init().await.unwrap();
@@ -1254,6 +1588,10 @@ mod tests {
                 error: "not_logged_in".to_string(),
                 detail: "no timestamps yet".to_string(),
             },
+            mastery_rewards: Section::Err {
+                error: "not_visible".to_string(),
+                detail: "Mastery screen not open".to_string(),
+            },
         };
 
         let first = apply_snapshot(&db, &snapshot, "test").await;
@@ -1298,6 +1636,10 @@ mod tests {
             rank: in_match(),
             quests: in_match(),
             reward_tracks: in_match(),
+            mastery_rewards: Section::Err {
+                error: "not_visible".to_string(),
+                detail: "Mastery screen not open".to_string(),
+            },
         };
         let report = apply_snapshot(&db, &snapshot, "test").await;
         assert_eq!(report.outcome, SyncOutcome::Unchanged, "{report:?}");
@@ -1327,6 +1669,7 @@ mod tests {
             rank: Section::Err { error: "in_match".to_string(), detail: "menus".to_string() },
             quests: Section::Err { error: "in_match".to_string(), detail: "menus".to_string() },
             reward_tracks: Section::Err { error: "in_match".to_string(), detail: "menus".to_string() },
+            mastery_rewards: Section::Err { error: "not_visible".to_string(), detail: "menus".to_string() },
         };
         let report = apply_snapshot(&db, &snapshot, "test").await;
         assert_eq!(report.collection.outcome, "failed");
@@ -1346,6 +1689,7 @@ mod tests {
             rank: Section::Err { error: "in_match".to_string(), detail: "x".to_string() },
             quests: Section::Err { error: "in_match".to_string(), detail: "x".to_string() },
             reward_tracks: Section::Err { error: "in_match".to_string(), detail: "x".to_string() },
+            mastery_rewards: Section::Err { error: "not_visible".to_string(), detail: "x".to_string() },
         };
         let encoded = serde_json::to_vec(&snap).unwrap();
         assert_eq!(parse_helper_snapshot(&encoded).unwrap(), snap);

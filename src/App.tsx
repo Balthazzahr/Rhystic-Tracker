@@ -33,6 +33,8 @@ import { LiveLibrarySyncWelcomeModal } from './components/LiveLibrarySyncWelcome
 import { LiveSyncStatusIndicator } from './components/LiveSyncStatusIndicator';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { NewSetReminderModal, DetectedSet } from './components/NewSetReminderModal';
+import { ensureSetIconDataUrl, hasKeyruneGlyph } from './utils/setIconCache';
+import { ensureSetTheme } from './utils/setThemeEngine';
 import { NewAvatarReminderModal } from './components/NewAvatarReminderModal';
 import { BlurredCardBackground } from './components/BlurredCardBackground';
 import { MemoryStatsPanel } from './components/MemoryStatsPanel';
@@ -484,8 +486,42 @@ export default function App() {
         }
 
         if (newlyDiscovered.length > 0 && !cancelled) {
-          setDetectedNewSets(newlyDiscovered);
-          setShowNewSetReminder(true);
+          // Automatically sync new Scryfall set metadata, cache missing set
+          // SVG icons on disk, and refresh the local MTGA card database in the
+          // background without interrupting the user with a modal.
+          const setsPayload = rawSets.map((s: any) => ({
+            code: s.code,
+            name: s.name,
+            released_at: s.released_at || null,
+            icon_svg_uri: s.icon_svg_uri || null,
+          }));
+          await invoke('refresh_set_metadata', { sets: setsPayload });
+
+          await Promise.allSettled([
+            ...newlyDiscovered
+              .filter((s) => !hasKeyruneGlyph(s.code))
+              .map((s) => ensureSetIconDataUrl(s.code, s.icon_svg_uri)),
+            ...newlyDiscovered
+              .filter((s) => s.set_type === 'expansion' || s.set_type === 'core')
+              .slice(0, 3)
+              .map((s) => ensureSetTheme(s.code)),
+          ]);
+
+          await invoke('sync_card_database').catch(() => {});
+
+          const updatedDismissed = Array.from(
+            new Set([
+              ...dismissedCodes.map((c) => c.toUpperCase()),
+              ...newlyDiscovered.map((s) => s.code.toUpperCase()),
+            ])
+          );
+          localStorage.setItem('rhystic_dismissed_sets', JSON.stringify(updatedDismissed));
+
+          if (!cancelled) {
+            window.dispatchEvent(new Event('rhystic_settings_changed'));
+            window.dispatchEvent(new CustomEvent('rhystic-collection-updated', { detail: {} }));
+            window.dispatchEvent(new Event('rhystic-mastery-updated'));
+          }
         }
       } catch (e) {
         // Network or Scryfall offline, quietly ignore

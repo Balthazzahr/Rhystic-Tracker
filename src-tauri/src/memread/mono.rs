@@ -50,14 +50,23 @@ const ARRAY_DATA: u64 = 0x20;
 const STRING_LENGTH: u64 = 0x10;
 const STRING_CHARS: u64 = 0x14;
 const MAX_STRING_CHARS: usize = 8192;
+const MAX_PE_EXPORTS: u64 = 65_536;
+const MAX_ASSEMBLIES: usize = 512;
+const MAX_HASH_BUCKETS: u64 = 131_072;
+const MAX_HASH_CHAIN: usize = 2_048;
+const MAX_CLASS_DEPTH: usize = 64;
+const MAX_CLASS_FIELDS: u64 = 4_096;
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub enum WalkError {
     NotRunning,
     PermissionDenied(String),
     NotLoggedIn,
     /// The menu scene, which owns the collection, is torn down during a duel.
     InMatch,
+    /// The optional screen backing this section (Mastery Pass) is not open.
+    NotVisible,
     /// The memory doesn't look like what we expect: the game updated, or we
     /// raced the client mid-write. Retrying fixes the second; the first needs a
     /// code update.
@@ -72,6 +81,7 @@ impl WalkError {
             WalkError::PermissionDenied(_) => "permission_denied",
             WalkError::NotLoggedIn => "not_logged_in",
             WalkError::InMatch => "in_match",
+            WalkError::NotVisible => "not_visible",
             WalkError::Layout(_) => "layout",
             WalkError::Read(_) => "read",
         }
@@ -85,6 +95,7 @@ impl fmt::Display for WalkError {
             WalkError::PermissionDenied(e) => write!(f, "cannot open the Arena process's memory: {e}"),
             WalkError::NotLoggedIn => write!(f, "Arena has not loaded this profile data yet (log in first)"),
             WalkError::InMatch => write!(f, "Arena keeps this profile data in the menus; it refreshes once you return to the menus"),
+            WalkError::NotVisible => write!(f, "Open the Mastery Pass screen in Arena to capture its reward schedule"),
             WalkError::Layout(e) => write!(f, "unexpected memory layout: {e}"),
             WalkError::Read(addr) => write!(f, "read failed at {addr:#x}"),
         }
@@ -127,6 +138,10 @@ impl<'p> Runtime<'p> {
             return Err(WalkError::NotLoggedIn);
         }
         Ok(rt)
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.p.pid()
     }
 
     fn read(&self, addr: u64, buf: &mut [u8]) -> Result<()> {
@@ -182,11 +197,14 @@ impl<'p> Runtime<'p> {
         // PE32+ optional header starts at nt+0x18; its data directory at +0x70,
         // and entry 0 is the export table.
         let export_dir = base + self.u32(nt + 0x18 + 0x70)? as u64;
-        let count = self.u32(export_dir + 0x18)?;
+        let count = self.u32(export_dir + 0x18)? as u64;
+        if count > MAX_PE_EXPORTS {
+            return Err(WalkError::Layout(format!("PE export count {count} implausible")));
+        }
         let functions = base + self.u32(export_dir + 0x1c)? as u64;
         let names = base + self.u32(export_dir + 0x20)? as u64;
         let ordinals = base + self.u32(export_dir + 0x24)? as u64;
-        for i in 0..count as u64 {
+        for i in 0..count {
             let name_addr = base + self.u32(names + i * 4)? as u64;
             if self.cstr(name_addr)? == name {
                 let ordinal = self.u16(ordinals + i * 2)? as u64;
@@ -198,7 +216,10 @@ impl<'p> Runtime<'p> {
 
     fn image(&self, assembly_name: &str) -> Result<u64> {
         let mut node = self.ptr(self.domain + DOMAIN_ASSEMBLIES)?;
-        while node != 0 {
+        for _ in 0..MAX_ASSEMBLIES {
+            if node == 0 {
+                break;
+            }
             let assembly = self.ptr(node)?;
             if assembly != 0 && self.cstr(self.ptr(assembly + ASSEMBLY_NAME)?)? == assembly_name {
                 return self.ptr(assembly + ASSEMBLY_IMAGE);
@@ -208,13 +229,134 @@ impl<'p> Runtime<'p> {
         Err(WalkError::Layout(format!("assembly {assembly_name} not loaded")))
     }
 
+    pub fn class_name(&self, class: Class) -> Result<String> {
+        let name = self.cstr(self.ptr(class.0 + CLASS_NAME)?)?;
+        let namespace = self.cstr(self.ptr(class.0 + CLASS_NAMESPACE)?)?;
+        if namespace.is_empty() {
+            Ok(name)
+        } else {
+            Ok(format!("{namespace}.{name}"))
+        }
+    }
+
+    pub fn find_classes_by_name(&self, assembly: &str, name: &str) -> Result<Vec<Class>> {
+        let image = self.image(assembly)?;
+        let size = self.u32(image + IMAGE_CLASS_CACHE + HASH_SIZE)? as u64;
+        if size > MAX_HASH_BUCKETS {
+            return Err(WalkError::Layout(format!("class cache bucket count {size} implausible")));
+        }
+        let table = self.ptr(image + IMAGE_CLASS_CACHE + HASH_TABLE)?;
+        let mut found = Vec::new();
+        for bucket in 0..size {
+            let mut class = self.ptr(table + bucket * 8)?;
+            for _ in 0..MAX_HASH_CHAIN {
+                if class == 0 {
+                    break;
+                }
+                if self.cstr(self.ptr(class + CLASS_NAME)?)? == name {
+                    found.push(Class(class));
+                }
+                class = self.ptr(class + CLASS_NEXT_CACHE)?;
+            }
+        }
+        Ok(found)
+    }
+
+    pub fn object_class_name(&self, obj: Object) -> Result<String> {
+        self.class_name(self.class_of(obj)?)
+    }
+
+    /// Vtable pointer stored at the head of every instance of this class,
+    /// or `None` when the class has not been initialized by the runtime yet.
+    pub fn class_vtable(&self, class: Class) -> Result<Option<u64>> {
+        let runtime_info = self.ptr(class.0 + CLASS_RUNTIME_INFO)?;
+        if runtime_info == 0 {
+            return Ok(None);
+        }
+        let vtable = self.ptr(runtime_info + RUNTIME_INFO_VTABLES)?;
+        Ok((vtable != 0).then_some(vtable))
+    }
+
+    /// Scan readable/writable process mappings for live instances of a class.
+    /// This is reserved for transient UI controllers that have no static
+    /// singleton, such as the active Mastery reward-track screen.
+    pub fn find_instances(&self, class: Class, max_scan_bytes: u64) -> Result<Vec<Object>> {
+        let Some(vtable) = self.class_vtable(class)? else {
+            return Ok(Vec::new());
+        };
+        if self.ptr(vtable)? != class.0 {
+            return Err(WalkError::Layout(format!(
+                "{} vtable does not point back to class",
+                self.class_name(class)?
+            )));
+        }
+        let needle = vtable.to_le_bytes();
+        let maps = std::fs::read_to_string(format!("/proc/{}/maps", self.p.pid()))
+            .map_err(|_| WalkError::Read(0))?;
+        let mut regions: Vec<(u64, u64)> = Vec::new();
+        for line in maps.lines() {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() < 2 || !parts[1].starts_with("rw") {
+                continue;
+            }
+            let Some((sa, sb)) = parts[0].split_once('-') else { continue };
+            let (Ok(start), Ok(end)) = (
+                u64::from_str_radix(sa, 16),
+                u64::from_str_radix(sb, 16),
+            ) else {
+                continue;
+            };
+            if end > start && end - start <= 512 * 1024 * 1024 {
+                regions.push((start, end));
+            }
+        }
+        let mut found = Vec::new();
+        let mut scanned = 0u64;
+        let mut buf = vec![0u8; 4 * 1024 * 1024];
+        // Most managed UI objects live in Mono's ~16 MB GC chunks. Scan those
+        // first (half a gigabyte instead of several), then fall back to every
+        // remaining readable/writable mapping if the object isn't there.
+        for narrow in [true, false] {
+            for &(start, end) in &regions {
+                let size = end - start;
+                let is_narrow = (12 * 1024 * 1024..=20 * 1024 * 1024).contains(&size);
+                if is_narrow != narrow || scanned >= max_scan_bytes {
+                    continue;
+                }
+                let mut addr = start;
+                while addr < end && scanned < max_scan_bytes {
+                    let len = ((end - addr) as usize).min(buf.len());
+                    if self.p.read(addr, &mut buf[..len]).is_ok() {
+                        for (i, chunk) in buf[..len].chunks_exact(8).enumerate() {
+                            if chunk == needle {
+                                found.push(Object(addr + (i * 8) as u64));
+                            }
+                        }
+                    }
+                    addr += len as u64;
+                    scanned += len as u64;
+                }
+            }
+            if !found.is_empty() {
+                break;
+            }
+        }
+        Ok(found)
+    }
+
     pub fn find_class(&self, assembly: &str, namespace: &str, name: &str) -> Result<Class> {
         let image = self.image(assembly)?;
         let size = self.u32(image + IMAGE_CLASS_CACHE + HASH_SIZE)? as u64;
+        if size > MAX_HASH_BUCKETS {
+            return Err(WalkError::Layout(format!("class cache bucket count {size} implausible")));
+        }
         let table = self.ptr(image + IMAGE_CLASS_CACHE + HASH_TABLE)?;
         for bucket in 0..size {
             let mut class = self.ptr(table + bucket * 8)?;
-            while class != 0 {
+            for _ in 0..MAX_HASH_CHAIN {
+                if class == 0 {
+                    break;
+                }
                 if self.cstr(self.ptr(class + CLASS_NAME)?)? == name
                     && self.cstr(self.ptr(class + CLASS_NAMESPACE)?)? == namespace
                 {
@@ -235,7 +377,10 @@ impl<'p> Runtime<'p> {
     /// InventoryManagerCore.InventoryServiceWrapper) live on the base class.
     fn field(&self, mut class: Class, name: &str) -> Result<Field> {
         let start = class;
-        while class.0 != 0 {
+        for _ in 0..MAX_CLASS_DEPTH {
+            if class.0 == 0 {
+                break;
+            }
             // A generic instance's own field array is filled lazily; its
             // definition always has the count, and its fields when ours are null.
             let def = if self.u8(class.0 + CLASS_KIND)? & 0x7 == KIND_GINST {
@@ -244,6 +389,9 @@ impl<'p> Runtime<'p> {
                 class
             };
             let count = self.i32(def.0 + CLASS_FIELD_COUNT)?.max(0) as u64;
+            if count > MAX_CLASS_FIELDS {
+                return Err(WalkError::Layout(format!("class field count {count} implausible")));
+            }
             let mut fields = self.ptr(class.0 + CLASS_FIELDS)?;
             if fields == 0 {
                 fields = self.ptr(def.0 + CLASS_FIELDS)?;
@@ -346,6 +494,11 @@ impl<'p> Runtime<'p> {
         self.i32(addr)
     }
 
+    pub fn instance_ptr(&self, obj: Object, name: &str) -> Result<u64> {
+        let addr = self.instance_field_addr(obj, name)?;
+        self.ptr(addr)
+    }
+
     pub fn instance_f32(&self, obj: Object, name: &str) -> Result<f32> {
         let addr = self.instance_field_addr(obj, name)?;
         Ok(f32::from_le_bytes(self.bytes(addr)?))
@@ -385,6 +538,26 @@ impl<'p> Runtime<'p> {
         }
     }
 
+    /// Read a Mono reference-type array (`T[]`) preserving null slots.
+    pub fn array_objects_optional(&self, array: Object, max: usize) -> Result<Vec<Option<Object>>> {
+        let len = self.ptr(array.0 + ARRAY_LENGTH)?;
+        if len as usize > max {
+            return Err(WalkError::Layout(format!("array length {len} implausible")));
+        }
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let mut raw = vec![0u8; len as usize * 8];
+        self.read(array.0 + ARRAY_DATA, &mut raw)?;
+        Ok(raw
+            .chunks_exact(8)
+            .map(|chunk| {
+                let ptr = u64::from_le_bytes(chunk.try_into().unwrap());
+                (ptr != 0).then_some(Object(ptr))
+            })
+            .collect())
+    }
+
     /// Read a `System.Collections.Generic.List<T>` of reference-type elements.
     pub fn list_objects(&self, list: Object, max: usize) -> Result<Vec<Object>> {
         let items = self
@@ -417,7 +590,7 @@ impl<'p> Runtime<'p> {
     /// Two-pass read of a Dictionary's entry array. The version check brackets
     /// the bulk read so a concurrent mutation surfaces as a retryable error
     /// instead of a torn snapshot.
-    fn dictionary_raw(&self, dict: Object, stride: usize) -> Result<(Vec<u8>, i32, i32)> {
+    fn dictionary_raw(&self, dict: Object, stride: usize, max_entries: usize) -> Result<(Vec<u8>, i32, i32)> {
         let version = self.instance_i32(dict, "_version")?;
         let count = self.instance_i32(dict, "_count")?;
         let free = self.instance_i32(dict, "_freeCount")?;
@@ -428,7 +601,7 @@ impl<'p> Runtime<'p> {
             return Err(WalkError::Layout("dictionary _entries was null".into()));
         };
         let len = self.ptr(entries.0 + ARRAY_LENGTH)?;
-        if count < 0 || free < 0 || free > count || count as u64 > len {
+        if count < 0 || free < 0 || free > count || count as u64 > len || count as usize > max_entries {
             return Err(WalkError::Layout(format!("dictionary counters count={count} free={free} len={len}")));
         }
         let mut raw = vec![0u8; count as usize * stride];
@@ -446,7 +619,7 @@ impl<'p> Runtime<'p> {
     /// negative hashCode).
     pub fn dictionary_u32_i32(&self, dict: Object) -> Result<Vec<(u32, i32)>> {
         const ENTRY: usize = 16;
-        let (raw, count, free) = self.dictionary_raw(dict, ENTRY)?;
+        let (raw, count, free) = self.dictionary_raw(dict, ENTRY, 250_000)?;
         let cards: Vec<(u32, i32)> = raw
             .chunks_exact(ENTRY)
             .filter(|e| i32::from_le_bytes(e[0..4].try_into().unwrap()) >= 0)
@@ -467,7 +640,7 @@ impl<'p> Runtime<'p> {
     /// string key@8, int value@16).
     pub fn dictionary_string_i32(&self, dict: Object) -> Result<Vec<(String, i32)>> {
         const ENTRY: usize = 24;
-        let (raw, count, free) = self.dictionary_raw(dict, ENTRY)?;
+        let (raw, count, free) = self.dictionary_raw(dict, ENTRY, 50_000)?;
         let mut out = Vec::new();
         for e in raw.chunks_exact(ENTRY) {
             if i32::from_le_bytes(e[0..4].try_into().unwrap()) < 0 {
@@ -490,7 +663,7 @@ impl<'p> Runtime<'p> {
     /// Reads a `Dictionary<string, string>` (same 24-byte entry layout).
     pub fn dictionary_string_string(&self, dict: Object) -> Result<Vec<(String, String)>> {
         const ENTRY: usize = 24;
-        let (raw, count, free) = self.dictionary_raw(dict, ENTRY)?;
+        let (raw, count, free) = self.dictionary_raw(dict, ENTRY, 10_000)?;
         let mut out = Vec::new();
         for e in raw.chunks_exact(ENTRY) {
             if i32::from_le_bytes(e[0..4].try_into().unwrap()) < 0 {

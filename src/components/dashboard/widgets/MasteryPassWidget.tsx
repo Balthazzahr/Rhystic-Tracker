@@ -1,14 +1,34 @@
 import React, { useRef, useEffect, useState, useMemo } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Sparkles, Check, ChevronLeft, ChevronRight, Lock, Crown, User, PawPrint, Layers, Coins, Gem, Ticket } from "lucide-react";
 import { WidgetProps } from "../types";
 import { WidgetShell } from "../WidgetShell";
-import { useMasteryPass } from "./masteryCommon";
+import { MasteryLevelRewards, useMasteryPass } from "./masteryCommon";
+import { SetSymbol } from "../../common/SetSymbol";
+import { SetTheme, useSetTheme } from "../../../utils/setThemeEngine";
 
 export interface RewardItem {
-  type: "pack" | "orb" | "mythic" | "rare" | "style" | "avatar" | "pet" | "sleeve" | "draft_token" | "gems" | "gold";
+  type:
+    | "pack"
+    | "orb"
+    | "mythic"
+    | "rare"
+    | "uncommon"
+    | "common"
+    | "style"
+    | "avatar"
+    | "pet"
+    | "sleeve"
+    | "title"
+    | "draft_token"
+    | "gems"
+    | "gold"
+    | "unknown";
   label: string;
   count?: number;
   description: string;
+  reference_id?: string;
+  set_code?: string;
 }
 
 export interface LevelRewards {
@@ -16,127 +36,16 @@ export interface LevelRewards {
   premium: RewardItem[];
 }
 
-export function getRewardsForLevel(level: number, setCode: string): LevelRewards {
-  const free: RewardItem[] = [];
-  const premium: RewardItem[] = [];
-
-  // Free Track:
-  // Packs at even levels: 2, 4, 6, 8, 10, etc.
-  // Mastery Orbs at levels: 5, 11, 17, 23, 29, 35, 41
-  if (level === 5 || level === 11 || level === 17 || level === 23 || level === 29 || level === 35 || level === 41) {
-    free.push({
-      type: "orb",
-      label: "Mastery Orb",
-      count: 1,
-      description: "Spend in the Mastery Tree to unlock card styles and avatars.",
-    });
-  } else if (level % 2 === 0) {
-    free.push({
-      type: "pack",
-      label: `${setCode.toUpperCase()} Booster Pack`,
-      count: 1,
-      description: `1 Booster Pack of ${setCode.toUpperCase()}`,
-    });
-  }
-
-  // Premium Track:
-  if (level === 1) {
-    premium.push(
-      { type: "avatar", label: "Special Avatar", description: "Exclusive Mastery Pass Avatar cosmetic" },
-      { type: "pet", label: "Companion Pet", description: "Interactive companion pet on the battlefield" },
-      { type: "sleeve", label: "Mastery Card Sleeves", description: "Exquisite themed deck card sleeves" }
-    );
-  } else if (level === 2) {
-    premium.push({
-      type: "style",
-      label: "Card Style",
-      count: 1,
-      description: "Parallax cosmetic style",
-    });
-  } else if (level === 3) {
-    premium.push({
-      type: "mythic",
-      label: "Mythic Rare ICRs",
-      count: 3,
-      description: "3 Individual Mythic Rare Cards from the active set",
-    });
-  } else if (level === 4) {
-    premium.push({
-      type: "style",
-      label: "Card Style",
-      count: 1,
-      description: "Parallax cosmetic style",
-    });
-  } else if (level === 5) {
-    premium.push(
-      { type: "orb", label: "Mastery Orb", count: 1, description: "1 Mastery Tree Orb" },
-      { type: "style", label: "Card Style", count: 1, description: "Parallax cosmetic style" }
-    );
-  } else if (level === 6) {
-    premium.push(
-      { type: "orb", label: "Mastery Orb", count: 1, description: "1 Mastery Tree Orb" },
-      { type: "style", label: "Card Style", count: 1, description: "Parallax cosmetic style" }
-    );
-  } else if (level === 7) {
-    premium.push(
-      { type: "orb", label: "Mastery Orb", count: 1, description: "1 Mastery Tree Orb" },
-      { type: "style", label: "Card Style", count: 1, description: "Parallax cosmetic style" }
-    );
-  } else if (level === 8) {
-    premium.push({
-      type: "pack",
-      label: "Mythic Booster Pack",
-      count: 1,
-      description: "Special Mythic Booster Pack (Guaranteed Rare/Mythic)",
-    });
-  } else if (level === 9 || level === 10) {
-    premium.push(
-      { type: "orb", label: "Mastery Orb", count: 1, description: "1 Mastery Tree Orb" },
-      { type: "style", label: "Card Style", count: 1, description: "Parallax cosmetic style" }
-    );
-  } else if (level === 15) {
-    premium.push({
-      type: "draft_token",
-      label: "Player Draft Token",
-      count: 1,
-      description: "Entry token to any Premier Draft or Traditional Draft event",
-    });
-  } else if (level === 20 || level === 30 || level === 40) {
-    premium.push({
-      type: "gems",
-      label: "400 Gems",
-      count: 400,
-      description: "Premium currency to use in drafts or store items",
-    });
-  } else if (level % 10 === 5) {
-    premium.push({
-      type: "gold",
-      label: "1,000 Gold",
-      count: 1000,
-      description: "1,000 Arena Gold currency",
-    });
-  } else if (level % 4 === 0) {
-    premium.push({
-      type: "mythic",
-      label: "Mythic Rare ICR",
-      count: 1,
-      description: "1 Individual Mythic Rare Card",
-    });
-  } else if (level % 2 === 1) {
-    premium.push(
-      { type: "orb", label: "Mastery Orb", count: 1, description: "1 Mastery Tree Orb" },
-      { type: "style", label: "Card Style", count: 1, description: "Parallax cosmetic style" }
-    );
-  } else {
-    premium.push({
-      type: "style",
-      label: "Card Style",
-      count: 1,
-      description: "Parallax cosmetic card style",
-    });
-  }
-
-  return { free, premium };
+export function getRewardsForLevel(
+  level: number,
+  _setCode: string,
+  schedule?: MasteryLevelRewards[]
+): LevelRewards {
+  const entry = schedule?.find((row) => row.level === level);
+  return {
+    free: (entry?.free ?? []) as RewardItem[],
+    premium: (entry?.premium ?? []) as RewardItem[],
+  };
 }
 
 export function getRewardTheme(item: RewardItem) {
@@ -156,6 +65,22 @@ export function getRewardTheme(item: RewardItem) {
         glow: "shadow-[0_0_12px_rgba(245,158,11,0.3)]",
         badgeBg: "bg-amber-500/20 text-amber-300 border-amber-500/50",
         accent: "text-amber-400",
+      };
+    case "uncommon":
+      return {
+        bg: "from-sky-700/25 via-neutral-900/50 to-neutral-950",
+        border: "border-sky-400/50 hover:border-sky-300",
+        glow: "shadow-[0_0_10px_rgba(56,189,248,0.2)]",
+        badgeBg: "bg-sky-500/20 text-sky-300 border-sky-500/50",
+        accent: "text-sky-300",
+      };
+    case "common":
+      return {
+        bg: "from-neutral-700/25 via-neutral-900/50 to-neutral-950",
+        border: "border-neutral-400/40 hover:border-neutral-300",
+        glow: "shadow-none",
+        badgeBg: "bg-white/10 text-neutral-300 border-white/20",
+        accent: "text-neutral-300",
       };
     case "orb":
       return {
@@ -200,6 +125,7 @@ export function getRewardTheme(item: RewardItem) {
     case "avatar":
     case "pet":
     case "sleeve":
+    case "title":
       return {
         bg: "from-purple-600/25 via-purple-950/40 to-neutral-950",
         border: "border-purple-500/50 hover:border-purple-400",
@@ -218,30 +144,41 @@ export function getRewardTheme(item: RewardItem) {
   }
 }
 
-export const RewardVisual: React.FC<{ item: RewardItem; setCode: string; size?: "sm" | "md" | "lg" }> = ({
-  item,
-  setCode,
-  size = "md",
-}) => {
+export const RewardVisual: React.FC<{
+  item: RewardItem;
+  setCode: string;
+  size?: "sm" | "md" | "lg" | "rail";
+  setTheme?: SetTheme;
+}> = ({ item, setCode, size = "md", setTheme }) => {
+  const rail = size === "rail";
   const cardDims = {
     sm: "w-7 h-9",
     md: "w-9 h-12 sm:w-10 sm:h-14 md:w-11 md:h-16",
     lg: "w-12 h-17 sm:w-14 sm:h-20",
+    rail: "w-9 h-12",
   }[size];
 
   const orbDims = {
     sm: "w-6 h-6",
     md: "w-9 h-9 sm:w-10 sm:h-10 md:w-11 md:h-11",
     lg: "w-12 h-12 sm:w-14 sm:h-14",
+    rail: "w-11 h-11",
   }[size];
+
+  const frameWrap = rail
+    ? "flex items-center justify-center"
+    : "relative flex flex-col items-center justify-center";
+  const orbWrap = rail
+    ? "flex items-center justify-center"
+    : "relative flex items-center justify-center";
 
   switch (item.type) {
     case "mythic":
       return (
-        <div className="relative flex flex-col items-center justify-center">
+        <div className={frameWrap}>
           <div className={`${cardDims} rounded-[3px] bg-gradient-to-b from-orange-500 via-red-950 to-neutral-950 border-2 border-orange-500 shadow-[0_0_14px_rgba(249,115,22,0.6)] flex flex-col items-center justify-center relative overflow-hidden transition-transform duration-150 group-hover:scale-105`}>
             <div className="w-[60%] h-[60%] rounded-full bg-gradient-to-b from-orange-400/40 to-black/80 flex items-center justify-center shadow-inner">
-              <i className="ms ms-planeswalker text-orange-200 text-sm sm:text-base" />
+              <i className={`ms ms-planeswalker text-orange-200 ${rail ? "text-lg" : "text-sm sm:text-base"}`} />
             </div>
             {item.count && item.count > 1 && (
               <span className="absolute bottom-0.5 font-mono text-[9px] sm:text-[10px] font-black text-white px-1 rounded-sm bg-black/85 shadow">
@@ -251,66 +188,119 @@ export const RewardVisual: React.FC<{ item: RewardItem; setCode: string; size?: 
           </div>
         </div>
       );
-    case "pack":
+    case "rare":
+    case "uncommon":
+    case "common": {
+      const tone =
+        item.type === "rare"
+          ? "from-amber-500 via-amber-950 to-neutral-950 border-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.35)]"
+          : item.type === "uncommon"
+          ? "from-sky-500 via-sky-950 to-neutral-950 border-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.3)]"
+          : "from-neutral-500 via-neutral-900 to-neutral-950 border-neutral-400";
       return (
-        <div className="flex flex-col items-center justify-center">
-          <div className={`${cardDims} rounded-[3px] bg-gradient-to-b from-neutral-800 via-neutral-900 to-black border-2 border-amber-500/60 flex flex-col items-center justify-center shadow-[0_0_10px_rgba(245,158,11,0.3)] transition-transform duration-150 group-hover:scale-105`}>
-            <i className={`ss ss-${setCode.toLowerCase() || "c19"} text-amber-400 text-base sm:text-lg`} />
-            <span className="text-[7px] sm:text-[8px] font-sans font-black uppercase text-amber-300 mt-1 leading-none tracking-tight">PACK</span>
+        <div className={frameWrap}>
+          <div className={`${cardDims} rounded-[3px] bg-gradient-to-b ${tone} border-2 flex flex-col items-center justify-center relative overflow-hidden transition-transform duration-150 group-hover:scale-105`}>
+            <span className={`font-sans font-black uppercase text-white/90 tracking-wider ${rail ? "text-[10px]" : "text-[8px] sm:text-[9px]"}`}>
+              {item.type === "rare" ? "RARE" : item.type === "uncommon" ? "UNC" : "COM"}
+            </span>
+            {item.count && item.count > 1 && (
+              <span className="absolute bottom-0.5 font-mono text-[9px] sm:text-[10px] font-black text-white px-1 rounded-sm bg-black/85 shadow">
+                {item.count}
+              </span>
+            )}
           </div>
         </div>
       );
+    }
+    case "pack": {
+      const packAccent = setTheme?.accent ?? "#5AA9D6";
+      const packBright = setTheme?.accentBright ?? "#8CC8EA";
+      const packRgb = setTheme?.accentRgb ?? "90, 169, 214";
+      return (
+        <div className={frameWrap}>
+          <div
+            className={`${cardDims} rounded-[2px] bg-gradient-to-b from-neutral-800 via-neutral-900 to-black border-2 flex flex-col items-center justify-center transition-transform duration-150 group-hover:scale-105`}
+            style={{
+              borderColor: `rgba(${packRgb}, 0.65)`,
+              boxShadow: `0 0 10px rgba(${packRgb}, 0.25)`,
+            }}
+          >
+            <SetSymbol
+              setCode={item.set_code || setCode || "c19"}
+              className={rail ? "text-xl" : "text-base sm:text-lg"}
+              style={{ color: packBright }}
+            />
+            <span
+              className={`font-sans font-black uppercase mt-1 leading-none tracking-tight ${rail ? "text-[7px]" : "text-[7px] sm:text-[8px]"}`}
+              style={{ color: packAccent }}
+            >
+              PACK
+            </span>
+          </div>
+        </div>
+      );
+    }
     case "orb":
       return (
-        <div className="relative flex items-center justify-center">
+        <div className={orbWrap}>
           <div className={`${orbDims} rounded-full bg-gradient-to-b from-sky-400 via-sky-700 to-indigo-950 border-2 border-sky-300 shadow-[0_0_16px_rgba(56,189,248,0.7)] flex items-center justify-center transition-transform duration-150 group-hover:scale-105`}>
-            <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
+            <Sparkles className={`${rail ? "w-1/2 h-1/2" : "w-5 h-5 sm:w-6 sm:h-6"} text-white`} />
           </div>
         </div>
       );
     case "style":
       return (
-        <div className={`${cardDims} rounded-[3px] bg-gradient-to-b from-sky-900/60 via-purple-950/60 to-black border-2 border-cyan-400/60 shadow-[0_0_10px_rgba(6,182,212,0.3)] flex flex-col items-center justify-center relative transition-transform duration-150 group-hover:scale-105`}>
-          <Sparkles className="w-5 h-5 text-cyan-300" />
-          <span className="text-[7px] sm:text-[8px] font-sans font-bold uppercase text-cyan-300 mt-1 leading-none">STYLE</span>
+        <div className={frameWrap}>
+          <div className={`${cardDims} rounded-[3px] bg-gradient-to-b from-sky-900/60 via-purple-950/60 to-black border-2 border-cyan-400/60 shadow-[0_0_10px_rgba(6,182,212,0.3)] flex flex-col items-center justify-center relative transition-transform duration-150 group-hover:scale-105`}>
+            <Sparkles className={`${rail ? "w-1/2 h-1/2" : "w-5 h-5"} text-cyan-300`} />
+            <span className={`font-sans font-bold uppercase text-cyan-300 mt-1 leading-none ${rail ? "text-[7px]" : "text-[7px] sm:text-[8px]"}`}>STYLE</span>
+          </div>
         </div>
       );
     case "avatar":
       return (
-        <div className={`${orbDims} rounded-full bg-purple-500/20 border-2 border-purple-400/70 flex items-center justify-center shadow-[0_0_10px_rgba(168,85,247,0.4)]`}>
-          <User className="w-5 h-5 text-purple-200" />
+        <div className={orbWrap}>
+          <div className={`${orbDims} rounded-full bg-purple-500/20 border-2 border-purple-400/70 flex items-center justify-center shadow-[0_0_10px_rgba(168,85,247,0.4)]`}>
+            <User className={`${rail ? "w-1/2 h-1/2" : "w-5 h-5"} text-purple-200`} />
+          </div>
         </div>
       );
     case "pet":
       return (
-        <div className={`${orbDims} rounded-full bg-purple-500/20 border-2 border-purple-400/70 flex items-center justify-center shadow-[0_0_10px_rgba(168,85,247,0.4)]`}>
-          <PawPrint className="w-5 h-5 text-purple-200" />
+        <div className={orbWrap}>
+          <div className={`${orbDims} rounded-full bg-purple-500/20 border-2 border-purple-400/70 flex items-center justify-center shadow-[0_0_10px_rgba(168,85,247,0.4)]`}>
+            <PawPrint className={`${rail ? "w-1/2 h-1/2" : "w-5 h-5"} text-purple-200`} />
+          </div>
         </div>
       );
     case "sleeve":
       return (
-        <div className={`${cardDims} rounded-[3px] bg-purple-900/50 border-2 border-purple-400/70 flex items-center justify-center shadow-[0_0_10px_rgba(168,85,247,0.4)]`}>
-          <Layers className="w-5 h-5 text-purple-200" />
+        <div className={frameWrap}>
+          <div className={`${cardDims} rounded-[3px] bg-purple-900/50 border-2 border-purple-400/70 flex items-center justify-center shadow-[0_0_10px_rgba(168,85,247,0.4)]`}>
+            <Layers className={`${rail ? "w-1/2 h-1/2" : "w-5 h-5"} text-purple-200`} />
+          </div>
         </div>
       );
     case "draft_token":
       return (
-        <div className={`${orbDims} rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center shadow-[0_0_14px_rgba(16,185,129,0.5)]`}>
-          <Ticket className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-300" />
+        <div className={orbWrap}>
+          <div className={`${orbDims} rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center shadow-[0_0_14px_rgba(16,185,129,0.5)]`}>
+            <Ticket className={`${rail ? "w-1/2 h-1/2" : "w-5 h-5 sm:w-6 sm:h-6"} text-emerald-300`} />
+          </div>
         </div>
       );
     case "gems":
       return (
-        <div className="flex flex-col items-center justify-center">
-          <Gem className="w-7 h-7 sm:w-8 sm:h-8 text-cyan-400" />
-          <span className="text-[9px] sm:text-[10px] font-mono font-bold text-cyan-300 leading-none mt-1">{item.count}</span>
+        <div className={rail ? "h-full w-full flex flex-col items-center justify-center" : "flex flex-col items-center justify-center"}>
+          <Gem className={`${rail ? "w-9 h-9" : "w-7 h-7 sm:w-8 sm:h-8"} text-cyan-400`} />
+          <span className={`font-mono font-bold text-cyan-300 leading-none mt-1 ${rail ? "text-[8px]" : "text-[9px] sm:text-[10px]"}`}>{item.count}</span>
         </div>
       );
     case "gold":
       return (
-        <div className="flex flex-col items-center justify-center">
-          <Coins className="w-7 h-7 sm:w-8 sm:h-8 text-yellow-400" />
-          <span className="text-[9px] sm:text-[10px] font-mono font-bold text-yellow-300 leading-none mt-1">{item.count}</span>
+        <div className={rail ? "h-full w-full flex flex-col items-center justify-center" : "flex flex-col items-center justify-center"}>
+          <Coins className={`${rail ? "w-9 h-9" : "w-7 h-7 sm:w-8 sm:h-8"} text-yellow-400`} />
+          <span className={`font-mono font-bold text-yellow-300 leading-none mt-1 ${rail ? "text-[8px]" : "text-[9px] sm:text-[10px]"}`}>{item.count}</span>
         </div>
       );
     default:
@@ -333,8 +323,15 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
   const orbs = pass?.orbs ?? 0;
   const passName = pass?.pass_name ?? "Mastery Pass";
   const setCode = pass?.set_code ?? "";
+  const setTheme = useSetTheme(setCode);
+  const accentRgb = setTheme.accentRgb;
   const claimedLevels = useMemo(() => new Set(pass?.claimed_levels ?? []), [pass?.claimed_levels]);
-  const maxTrackLevel = Math.max(pass?.max_level ?? 44, 44);
+  const maxTrackLevel = Math.max(pass?.track_max_level ?? pass?.current_level ?? 1, currentLevel);
+  const freeMaxLevel = pass?.free_max_level ?? maxTrackLevel;
+  const trackMetadataVerified = pass?.track_metadata_verified ?? false;
+  const rewardsKnown = pass?.rewards_known ?? false;
+  const hasPremiumBonusLevels = Boolean(pass?.premium_bonus_levels && isPremium);
+  const premiumBonusStart = pass?.premium_max_level ?? 0;
 
   const allLevels = useMemo(() => {
     const arr: number[] = [];
@@ -342,47 +339,109 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
     return arr;
   }, [maxTrackLevel]);
 
+  // Mount only the visible rail cards. Rendering all 72-80 levels (each with
+  // two reward visuals) is too heavy for WebKitGTK's software renderer.
+  const railVirtualizer = useVirtualizer({
+    count: allLevels.length,
+    getScrollElement: () => railScrollRef.current,
+    estimateSize: () => 144,
+    horizontal: true,
+    overscan: 2,
+  });
+
   const handleScroll = (direction: "left" | "right") => {
     if (railScrollRef.current) {
       const scrollAmount = 400;
-      railScrollRef.current.scrollBy({
-        left: direction === "left" ? -scrollAmount : scrollAmount,
-        behavior: "smooth",
-      });
+      railScrollRef.current.scrollLeft += direction === "left" ? -scrollAmount : scrollAmount;
     }
   };
 
   useEffect(() => {
-    if (railScrollRef.current) {
-      const targetElement = document.getElementById(`mastery-level-${currentLevel}`);
-      if (targetElement) {
-        targetElement.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-      }
+    if (railScrollRef.current && allLevels.length > 0) {
+      railVirtualizer.scrollToIndex(
+        Math.min(allLevels.length - 1, Math.max(0, currentLevel - 1)),
+        { align: "center" }
+      );
     }
-  }, [currentLevel]);
+  }, [currentLevel, allLevels.length]);
 
   return (
     <WidgetShell
       title={passName}
-      subtitle={isPremium ? "Mastery Pass Unlocked" : "Free Track"}
-      icon={<i className={`ss ss-${setCode.toLowerCase()} text-amber-400 text-sm`} />}
+      subtitle={`${isPremium ? "Mastery Pass Unlocked" : "Free Track"} · ${currentLevel} / ${maxTrackLevel}`}
+      titleIcon={
+        setCode ? (
+          <SetSymbol
+            setCode={setCode}
+            className="text-sm"
+            style={{ color: setTheme.accentBright }}
+          />
+        ) : undefined
+      }
       isLoading={loading}
       isEmpty={!pass && !loading}
       emptyMessage="No Mastery Pass progress logged yet."
+      background={
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+          {setTheme.backdropUrl && (
+            <img
+              src={setTheme.backdropUrl}
+              alt=""
+              loading="lazy"
+              className="absolute inset-0 w-full h-full object-cover opacity-[0.14] scale-105"
+            />
+          )}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(10,10,12,0.92) 0%, rgba(10,10,12,0.78) 50%, rgba(10,10,12,0.88) 100%)",
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `radial-gradient(ellipse 60% 80% at 14% 0%, rgba(${accentRgb}, 0.14), transparent 65%), radial-gradient(ellipse 55% 75% at 88% 100%, rgba(${setTheme.washRgb}, 0.22), transparent 70%)`,
+            }}
+          />
+          {setCode && (
+            <div
+              className="absolute -right-5 -bottom-8 opacity-[0.05]"
+              style={{ color: setTheme.accent, fontSize: "172px", lineHeight: 1 }}
+            >
+              <SetSymbol setCode={setCode} />
+            </div>
+          )}
+        </div>
+      }
       headerActions={
         <div className="flex items-center gap-2">
-          {/* Spend Orbs Pill */}
-          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500/20 via-orange-500/20 to-amber-500/20 border border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.2)]">
-            <Sparkles className="w-3 h-3 text-amber-400" />
-            <span className="text-[10px] font-sans font-bold uppercase tracking-wider text-amber-300">
+          {/* Spend Orbs Badge */}
+          <div
+            className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-none border"
+            style={{
+              backgroundColor: `rgba(${accentRgb}, 0.14)`,
+              borderColor: `rgba(${accentRgb}, 0.45)`,
+              color: setTheme.accentBright,
+            }}
+          >
+            <Sparkles className="w-3 h-3" style={{ color: setTheme.accentBright }} />
+            <span className="text-[10px] font-sans font-bold uppercase tracking-wider tabular-nums">
               {orbs} {orbs === 1 ? "Orb" : "Orbs"}
             </span>
           </div>
 
           {/* Premium Pass Crown Badge */}
           {isPremium ? (
-            <div className="flex items-center gap-1 px-2 py-0.5 bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-sans font-bold uppercase tracking-wider">
-              <Crown className="w-3 h-3 text-amber-400" />
+            <div
+              className="flex items-center gap-1 px-2 py-0.5 border text-[10px] font-sans font-bold uppercase tracking-wider"
+              style={{
+                backgroundColor: `rgba(${accentRgb}, 0.12)`,
+                borderColor: `rgba(${accentRgb}, 0.4)`,
+                color: setTheme.accentBright,
+              }}
+            >
+              <Crown className="w-3 h-3" style={{ color: setTheme.accentBright }} />
               <span className="hidden sm:inline">Pass Activated</span>
             </div>
           ) : (
@@ -396,22 +455,34 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
     >
       <div className="flex-1 flex flex-col justify-between gap-1.5 min-h-0 pt-0.5 relative">
         {/* Header Ribbon: Level Crest & XP Bar */}
-        <div className="shrink-0 flex items-center gap-3 bg-gradient-to-r from-amber-950/20 via-neutral-900/40 to-neutral-950/60 border border-white/10 p-2 relative overflow-hidden">
-          <div className="absolute -left-6 top-1/2 -translate-y-1/2 w-28 h-28 bg-[radial-gradient(circle,rgba(245,158,11,0.12)_0%,transparent_70%)] rounded-full pointer-events-none" />
-
+        <div
+          className="shrink-0 flex items-center gap-3 border border-white/10 p-2 relative overflow-hidden"
+          style={{
+            background: `linear-gradient(90deg, rgba(${accentRgb}, 0.12), rgba(15,15,18,0.65) 55%, rgba(10,10,12,0.75))`,
+          }}
+        >
           {/* Level Crest / Badge */}
           <div
             onClick={() => setSelectedModalLevel(currentLevel)}
-            className="relative shrink-0 flex flex-col items-center justify-center w-12 h-12 rounded-lg bg-gradient-to-b from-amber-900/60 via-neutral-900 to-neutral-950 border-2 border-amber-500/60 shadow-[0_0_15px_rgba(245,158,11,0.3)] cursor-pointer hover:border-amber-400 transition-colors"
+            className="relative shrink-0 flex flex-col items-center justify-center w-12 h-12 rounded-none bg-neutral-950/90 border-2 cursor-pointer transition-colors"
+            style={{
+              borderColor: setTheme.accent,
+              boxShadow: `0 0 14px rgba(${accentRgb}, 0.25)`,
+            }}
             title="Click to view current level rewards"
           >
-            <span className="text-[8px] font-sans font-bold uppercase tracking-widest text-amber-400/80 -mb-0.5">
+            <span
+              className="text-[8px] font-sans font-bold uppercase tracking-widest -mb-0.5 opacity-80"
+              style={{ color: setTheme.accentBright }}
+            >
               LVL
             </span>
-            <span className="text-xl font-mono font-black text-amber-300 tracking-tight leading-none">
+            <span
+              className="text-xl font-mono font-black tracking-tight leading-none tabular-nums"
+              style={{ color: setTheme.accentBright }}
+            >
               {currentLevel}
             </span>
-            <div className="absolute -bottom-1 w-6 h-0.5 bg-gradient-to-r from-transparent via-amber-400 to-transparent" />
           </div>
 
           {/* Level Progression & XP Track */}
@@ -425,17 +496,23 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
                   Progress to Level {currentLevel + 1}
                 </span>
               </div>
-              <div className="text-[11px] font-mono tabular-nums font-semibold text-amber-300 shrink-0">
+              <div
+                className="text-[11px] font-mono tabular-nums font-semibold shrink-0"
+                style={{ color: setTheme.accentBright }}
+              >
                 {currentXp.toLocaleString()} <span className="text-neutral-500 font-normal">/ {xpPerLevel.toLocaleString()} XP</span>
                 <span className="text-neutral-400 text-[10px] ml-1.5 font-normal">({xpPercent}%)</span>
               </div>
             </div>
 
-            {/* Glowing XP Progress Bar */}
-            <div className="w-full h-2.5 bg-neutral-900/90 border border-white/10 rounded-full overflow-hidden p-0.5 relative">
+            {/* Set-Themed XP Progress Bar */}
+            <div className="w-full h-2 bg-neutral-950/90 border border-white/10 rounded-none overflow-hidden relative">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-300 shadow-[0_0_10px_rgba(245,158,11,0.6)] transition-[width] duration-500"
-                style={{ width: `${Math.max(3, xpPercent)}%` }}
+                className="h-full transition-[width] duration-500"
+                style={{
+                  width: `${Math.max(3, xpPercent)}%`,
+                  background: `linear-gradient(90deg, rgba(${accentRgb}, 0.65), ${setTheme.accentBright})`,
+                }}
               />
             </div>
           </div>
@@ -444,14 +521,14 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
           <div className="flex items-center gap-1 shrink-0 ml-1">
             <button
               onClick={() => handleScroll("left")}
-              className="p-1.5 rounded bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white transition-colors border border-white/10 hover:border-amber-400/40"
+              className="p-1.5 rounded-none bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white transition-colors border border-white/10"
               title="Scroll Left"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               onClick={() => handleScroll("right")}
-              className="p-1.5 rounded bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white transition-colors border border-white/10 hover:border-amber-400/40"
+              className="p-1.5 rounded-none bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white transition-colors border border-white/10"
               title="Scroll Right"
             >
               <ChevronRight className="w-4 h-4" />
@@ -460,137 +537,240 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
         </div>
 
         {/* Dual-Rail Mastery Track Preview with Horizontal Scroll */}
-        <div className="flex-1 min-h-0 flex flex-col justify-between bg-black/30 border border-white/10 p-1.5">
+        <div className="flex-1 min-h-0 flex flex-col justify-between bg-black/40 border border-white/10 p-1.5">
           {/* Rails Header Label */}
           <div className="shrink-0 flex items-center justify-between text-[9px] font-sans uppercase font-bold tracking-wider text-neutral-400 pb-1 border-b border-white/5">
-            <span className="text-neutral-400">All Levels (1 – {maxTrackLevel}) — Click any level to inspect rewards</span>
-            <span className="text-amber-400/90 flex items-center gap-1">
+            <span className="text-neutral-400">
+              All Levels (1 – {maxTrackLevel}{hasPremiumBonusLevels ? `, ${premiumBonusStart}+ bonus` : ""}) — Click any level to inspect
+            </span>
+            <span
+              className="flex items-center gap-1"
+              style={{ color: setTheme.accentBright }}
+            >
               <Crown className="w-2.5 h-2.5" /> Mastery Reward Track
             </span>
           </div>
 
-          {/* Horizontally Scrollable Track Rail Container */}
+          {/* Horizontally Scrollable Track Rail Container (virtualized) */}
           <div
             ref={railScrollRef}
-            className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden py-1.5 scrollbar-thin scrollbar-thumb-amber-500/30 scrollbar-track-transparent flex gap-2 items-stretch"
-            style={{ scrollBehavior: "smooth" }}
+            className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden py-1.5 scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent"
           >
-            {allLevels.map((lvl) => {
-              const isCurrent = lvl === currentLevel;
-              const isClaimed = claimedLevels.has(lvl);
-              const isPast = lvl < currentLevel;
-              const rewards = getRewardsForLevel(lvl, setCode);
+            <div
+              style={{
+                width: `${railVirtualizer.getTotalSize()}px`,
+                height: "100%",
+                position: "relative",
+              }}
+            >
+              {railVirtualizer.getVirtualItems().map((virtualRow) => {
+                const lvl = allLevels[virtualRow.index];
+                const isCurrent = lvl === currentLevel;
+                const isClaimed = claimedLevels.has(lvl);
+                const isPast = lvl < currentLevel;
+                const isAchieved = isClaimed || (isPast && !isCurrent);
+                const freeTrackEnded = lvl > freeMaxLevel;
+                const rewards = rewardsKnown
+                  ? getRewardsForLevel(lvl, setCode, pass?.rewards)
+                  : { free: [], premium: [] };
 
-              const primaryFree = rewards.free[0];
-              const primaryPrem = rewards.premium[0];
-              const premTheme = primaryPrem ? getRewardTheme(primaryPrem) : null;
-              const freeTheme = primaryFree ? getRewardTheme(primaryFree) : null;
+                const primaryFree = rewards.free[0];
+                const primaryPrem = rewards.premium[0];
+                const hasFreeReward = !freeTrackEnded && rewards.free.length > 0;
+                const hasPremiumReward = rewards.premium.length > 0;
 
-              return (
-                <div
-                  key={lvl}
-                  id={`mastery-level-${lvl}`}
-                  onClick={() => setSelectedModalLevel(lvl)}
-                  role="button"
-                  tabIndex={0}
-                  className={`w-28 sm:w-32 md:w-36 shrink-0 flex flex-col rounded border relative cursor-pointer select-none transition-colors ${
-                    isCurrent
-                      ? "bg-amber-950/30 border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.3)] ring-1 ring-amber-400 hover:border-amber-300"
-                      : isPast || isClaimed
-                      ? "bg-white/[0.02] border-white/10 hover:border-white/30"
-                      : "bg-white/[0.01] border-white/5 opacity-90 hover:border-amber-400/40"
-                  }`}
-                >
-                  {/* Current Level Indicator Header Bar */}
+                const cardStyle: React.CSSProperties = isCurrent
+                  ? {
+                      borderColor: setTheme.accent,
+                      backgroundColor: `rgba(${accentRgb}, 0.13)`,
+                      boxShadow: `0 0 12px rgba(${accentRgb}, 0.28)`,
+                    }
+                  : isAchieved
+                  ? {
+                      borderColor: `rgba(${accentRgb}, 0.36)`,
+                      background: `linear-gradient(180deg, rgba(${accentRgb}, 0.13), rgba(${accentRgb}, 0.03))`,
+                    }
+                  : {
+                      borderColor: "rgba(255, 255, 255, 0.08)",
+                      backgroundColor: "rgba(255, 255, 255, 0.015)",
+                    };
+
+                const headerBarStyle: React.CSSProperties = isCurrent
+                  ? {
+                      backgroundColor: setTheme.accent,
+                      color: "#09090b",
+                      borderColor: setTheme.accentBright,
+                    }
+                  : isAchieved
+                  ? {
+                      backgroundColor: `rgba(${accentRgb}, 0.22)`,
+                      color: setTheme.accentBright,
+                      borderColor: `rgba(${accentRgb}, 0.28)`,
+                    }
+                  : {
+                      backgroundColor: "rgba(255, 255, 255, 0.025)",
+                      color: "#737373",
+                      borderColor: "rgba(255, 255, 255, 0.06)",
+                    };
+
+                return (
+                  <div
+                    key={lvl}
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      width: `${virtualRow.size}px`,
+                      height: "100%",
+                      transform: `translateX(${virtualRow.start}px)`,
+                    }}
+                    className="pr-2"
+                  >
+                    <div
+                      id={`mastery-level-${lvl}`}
+                      onClick={() => setSelectedModalLevel(lvl)}
+                      role="button"
+                      tabIndex={0}
+                      className="h-full w-full flex flex-col rounded-none border relative cursor-pointer select-none transition-colors"
+                      style={cardStyle}
+                    >
+                  {/* Level Header Bar */}
                   <div
                     className={`h-6 px-1 flex items-center justify-center shrink-0 border-b ${
-                      isCurrent
-                        ? "bg-amber-400 text-neutral-950 border-amber-300 font-black shadow-sm"
-                        : "bg-white/[0.02] text-neutral-400 border-white/5 font-bold"
+                      isCurrent ? "font-black" : "font-bold"
                     }`}
+                    style={headerBarStyle}
                   >
-                    <span className="text-[10px] font-mono tracking-tight">
+                    <span className="text-[10px] font-mono tabular-nums tracking-tight">
                       {isCurrent ? `★ Level ${lvl}` : `Level ${lvl}`}
                     </span>
                   </div>
 
                   {/* Free Track Rail (Top Box) */}
                   <div
-                    className={`flex-1 min-h-0 flex flex-col items-center justify-center p-1.5 relative transition-colors ${
-                      freeTheme
-                        ? `bg-gradient-to-b ${freeTheme.bg} ${freeTheme.glow}`
-                        : "bg-white/[0.01]"
-                    }`}
+                    className="flex-1 min-h-0 flex flex-col items-center justify-center p-1.5 relative transition-colors"
+                    style={
+                      hasFreeReward && isCurrent
+                        ? { backgroundColor: `rgba(${accentRgb}, 0.08)` }
+                        : undefined
+                    }
                   >
-                    {isClaimed || (isPast && !isCurrent) ? (
-                      <div className="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-500/60 flex items-center justify-center shadow-[0_0_8px_rgba(245,158,11,0.3)]">
-                        <Check className="w-3.5 h-3.5 text-amber-400 stroke-[3]" />
+                    {!hasFreeReward ? (
+                      <div className="w-full h-full" />
+                    ) : isAchieved ? (
+                      <div className="relative flex items-center justify-center w-full h-full">
+                        <div className="pointer-events-none opacity-85 h-full flex items-center justify-center">
+                          <RewardVisual item={primaryFree} setCode={setCode} size="rail" setTheme={setTheme} />
+                        </div>
+                        <Check
+                          className="absolute w-5 h-5 sm:w-6 sm:h-6 stroke-[3] drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
+                          style={{ color: setTheme.accentBright }}
+                        />
                       </div>
-                    ) : rewards.free.length > 0 ? (
-                      <div className="flex flex-col items-center justify-center gap-1">
-                        <RewardVisual item={rewards.free[0]} setCode={setCode} size="sm" />
-                        <span className="text-[9px] font-sans font-semibold text-neutral-200 text-center truncate max-w-[100px] leading-none">
-                          {rewards.free[0].label}
-                        </span>
-                      </div>
+                    ) : isCurrent ? (
+                      <RewardVisual item={primaryFree} setCode={setCode} size="rail" setTheme={setTheme} />
                     ) : (
-                      <div className="w-2 h-2 rounded-full bg-white/10" />
+                      <div className="pointer-events-none grayscale opacity-55 h-full flex items-center justify-center">
+                        <RewardVisual item={primaryFree} setCode={setCode} size="rail" setTheme={setTheme} />
+                      </div>
                     )}
                   </div>
 
                   {/* Premium Track Rail (Bottom Box) */}
                   <div
-                    className={`flex-1 min-h-0 flex flex-col items-center justify-center p-1.5 border-t relative transition-colors ${
-                      isPremium && premTheme
-                        ? `bg-gradient-to-b ${premTheme.bg} ${premTheme.border} ${premTheme.glow}`
-                        : isPremium
-                        ? "border-amber-500/40 bg-gradient-to-b from-amber-500/10 to-amber-950/20"
-                        : "border-white/5 bg-black/40"
-                    }`}
+                    className="flex-1 min-h-0 flex flex-col items-center justify-center p-1.5 border-t relative transition-colors"
+                    style={
+                      isPremium && isAchieved
+                        ? {
+                            borderColor: `rgba(${accentRgb}, 0.28)`,
+                            backgroundColor: `rgba(${accentRgb}, 0.06)`,
+                          }
+                        : isPremium && isCurrent
+                        ? {
+                            borderColor: `rgba(${accentRgb}, 0.45)`,
+                            backgroundColor: `rgba(${accentRgb}, 0.10)`,
+                          }
+                        : {
+                            borderColor: "rgba(255, 255, 255, 0.06)",
+                            backgroundColor: "rgba(0, 0, 0, 0.32)",
+                          }
+                    }
                   >
-                    {isPremium && (isClaimed || (isPast && !isCurrent)) ? (
-                      <div className="w-6 h-6 rounded-full bg-amber-500/30 border border-amber-400 flex items-center justify-center shadow-[0_0_10px_rgba(245,158,11,0.5)]">
-                        <Check className="w-3.5 h-3.5 text-amber-300 stroke-[3]" />
+                    {!hasPremiumReward ? (
+                      <div className="w-full h-full" />
+                    ) : isPremium && isAchieved ? (
+                      <div className="relative flex items-center justify-center w-full h-full">
+                        <div className="pointer-events-none opacity-85 h-full flex items-center justify-center">
+                          <RewardVisual item={primaryPrem} setCode={setCode} size="rail" setTheme={setTheme} />
+                        </div>
+                        <Check
+                          className="absolute w-5 h-5 sm:w-6 sm:h-6 stroke-[3] drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
+                          style={{ color: setTheme.accentBright }}
+                        />
                       </div>
-                    ) : isPremium && rewards.premium.length > 0 ? (
-                      <div className="flex flex-col items-center justify-center gap-1">
+                    ) : isPremium && isCurrent ? (
+                      <div className="h-full w-full flex items-center justify-center">
                         {rewards.premium.length > 1 ? (
-                          <div className="flex items-center gap-1 justify-center">
+                          <div className="flex items-center gap-1 justify-center h-full">
                             {rewards.premium.slice(0, 3).map((item, idx) => (
-                              <RewardVisual key={idx} item={item} setCode={setCode} size="sm" />
+                              <RewardVisual key={idx} item={item} setCode={setCode} size="rail" setTheme={setTheme} />
                             ))}
                           </div>
                         ) : (
-                          <RewardVisual item={rewards.premium[0]} setCode={setCode} size="sm" />
+                          <RewardVisual item={primaryPrem} setCode={setCode} size="rail" setTheme={setTheme} />
                         )}
-                        <span
-                          className={`text-[9px] font-sans font-bold text-center truncate max-w-[100px] leading-none ${
-                            premTheme ? premTheme.accent : "text-amber-300"
-                          }`}
-                        >
-                          {rewards.premium.length > 1
-                            ? `${rewards.premium.length} Rewards`
-                            : rewards.premium[0].label}
-                        </span>
+                      </div>
+                    ) : isPremium ? (
+                      <div className="pointer-events-none grayscale opacity-55 h-full w-full flex items-center justify-center">
+                        {rewards.premium.length > 1 ? (
+                          <div className="flex items-center gap-1 justify-center h-full">
+                            {rewards.premium.slice(0, 3).map((item, idx) => (
+                              <RewardVisual key={idx} item={item} setCode={setCode} size="rail" setTheme={setTheme} />
+                            ))}
+                          </div>
+                        ) : (
+                          <RewardVisual item={primaryPrem} setCode={setCode} size="rail" setTheme={setTheme} />
+                        )}
                       </div>
                     ) : (
-                      <Lock className="w-3 h-3 text-neutral-600" />
+                      <div className="relative flex items-center justify-center w-full h-full">
+                        <div className="pointer-events-none grayscale opacity-45 h-full flex items-center justify-center">
+                          {rewards.premium.length > 1 ? (
+                            <div className="flex items-center gap-1 justify-center h-full">
+                              {rewards.premium.slice(0, 3).map((item, idx) => (
+                                <RewardVisual key={idx} item={item} setCode={setCode} size="rail" setTheme={setTheme} />
+                              ))}
+                            </div>
+                          ) : (
+                            <RewardVisual item={primaryPrem} setCode={setCode} size="rail" setTheme={setTheme} />
+                          )}
+                        </div>
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <Lock className="w-4 h-4 text-neutral-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)]" />
+                        </div>
+                      </div>
                     )}
+                    </div>
                   </div>
                 </div>
               );
             })}
+            </div>
           </div>
 
           {/* Footer Legend */}
           <div className="shrink-0 flex items-center justify-between text-[9px] font-sans text-neutral-400 pt-1">
-            <span className="truncate">Earn XP through Daily & Weekly wins and Quests. Click any level to inspect rewards & progress.</span>
+            <span className="truncate">
+              {!rewardsKnown
+                ? `${trackMetadataVerified ? "Track length verified" : "Track length estimated"} · Accurate reward details are not bundled for this set yet. Click any level for progress.`
+                : "Earn XP through Daily & Weekly wins and Quests. Click any level to inspect rewards & progress."}
+            </span>
             <div className="flex items-center gap-3 shrink-0">
-              <span className="flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-white/40" /> Free
+              <span className="flex items-center gap-1" style={{ color: setTheme.accentBright }}>
+                <span className="w-1.5 h-1.5" style={{ backgroundColor: setTheme.accent }} /> Achieved
               </span>
-              <span className="flex items-center gap-1 text-amber-400">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> Mastery Pass
+              <span className="flex items-center gap-1 text-neutral-500">
+                <span className="w-1.5 h-1.5 bg-neutral-600" /> Upcoming
               </span>
             </div>
           </div>

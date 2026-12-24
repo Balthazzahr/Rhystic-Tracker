@@ -4,6 +4,7 @@ import { X, Check, Lock, Crown, ChevronRight, Zap, Gift } from "lucide-react";
 import { getRewardsForLevel, getRewardTheme, RewardVisual } from "./MasteryPassWidget";
 import { MasteryPassStatus } from "./masteryCommon";
 import { useModalEscape } from "../../../utils/modalStack";
+import { useSetTheme } from "../../../utils/setThemeEngine";
 
 interface MasteryLevelModalProps {
   level: number | null;
@@ -19,6 +20,9 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
   onSelectLevel,
 }) => {
   useModalEscape(level !== null, onClose, 20);
+  const setCode = pass?.set_code ?? "";
+  const setTheme = useSetTheme(setCode);
+  const accentRgb = setTheme.accentRgb;
 
   if (level === null) return null;
 
@@ -26,16 +30,21 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
   const currentXp = pass?.current_xp ?? 0;
   const xpPerLevel = pass?.xp_per_level ?? 1000;
   const isPremium = pass?.is_premium ?? false;
-  const setCode = pass?.set_code ?? "";
   const claimedLevels = new Set(pass?.claimed_levels ?? []);
-  const maxLevel = Math.max(pass?.max_level ?? 44, 44);
+  const maxLevel = Math.max(pass?.track_max_level ?? currentLevel, currentLevel);
+  const freeMaxLevel = pass?.free_max_level ?? maxLevel;
+  const rewardsKnown = pass?.rewards_known ?? false;
+  const rewards = rewardsKnown
+    ? getRewardsForLevel(level, setCode, pass?.rewards)
+    : { free: [], premium: [] };
+  const nextRewards = level < maxLevel && rewardsKnown
+    ? getRewardsForLevel(level + 1, setCode, pass?.rewards)
+    : null;
+  const freeTrackEnded = level > freeMaxLevel;
 
   const isCurrent = level === currentLevel;
   const isCompleted = level < currentLevel || claimedLevels.has(level);
   const isFuture = level > currentLevel;
-
-  const rewards = getRewardsForLevel(level, setCode);
-  const nextRewards = level < maxLevel ? getRewardsForLevel(level + 1, setCode) : null;
 
   // XP calculations
   let xpRemainingToReach = 0;
@@ -63,47 +72,78 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-neutral-950 border border-amber-500/40 shadow-[0_0_50px_rgba(0,0,0,0.9)] rounded-lg w-full max-w-lg flex flex-col overflow-hidden text-neutral-200"
+        className="bg-neutral-950 border shadow-[0_0_50px_rgba(0,0,0,0.9)] rounded-none w-full max-w-lg flex flex-col overflow-hidden text-neutral-200"
+        style={{ borderColor: `rgba(${accentRgb}, 0.45)` }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Ribbon */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 shrink-0 bg-gradient-to-r from-amber-950/40 via-neutral-900 to-neutral-950">
+        <div
+          className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 shrink-0"
+          style={{
+            background: `linear-gradient(90deg, rgba(${accentRgb}, 0.18), rgba(23,23,23,0.95) 55%, #0a0a0a)`,
+          }}
+        >
           <div className="flex items-center gap-3">
             <div
-              className={`w-10 h-10 rounded-lg flex flex-col items-center justify-center border font-mono font-black shadow-md ${
+              className="w-10 h-10 rounded-none flex flex-col items-center justify-center border font-mono font-black shadow-md"
+              style={
                 isCurrent
-                  ? "bg-amber-500 text-neutral-950 border-amber-300 ring-2 ring-amber-400/50"
+                  ? {
+                      backgroundColor: setTheme.accent,
+                      color: "#09090b",
+                      borderColor: setTheme.accentBright,
+                    }
                   : isCompleted
-                  ? "bg-neutral-800 text-amber-300 border-amber-500/40"
-                  : "bg-neutral-900 text-neutral-400 border-white/10"
-              }`}
+                  ? {
+                      backgroundColor: `rgba(${accentRgb}, 0.18)`,
+                      color: setTheme.accentBright,
+                      borderColor: `rgba(${accentRgb}, 0.45)`,
+                    }
+                  : {
+                      backgroundColor: "#171717",
+                      color: "#a3a3a3",
+                      borderColor: "rgba(255,255,255,0.1)",
+                    }
+              }
             >
               <span className="text-[8px] uppercase tracking-widest leading-none font-bold opacity-80">LVL</span>
-              <span className="text-base leading-tight">{level}</span>
+              <span className="text-base leading-tight tabular-nums">{level}</span>
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-sans font-black tracking-wide uppercase text-white">
-                  Level {level} Rewards
+                  Level {level} {rewardsKnown ? "Rewards" : "Details"}
                 </h2>
                 {isCurrent && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-sans font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/50">
+                  <span
+                    className="px-2 py-0.5 rounded-none text-[10px] font-sans font-bold uppercase border"
+                    style={{
+                      backgroundColor: `rgba(${accentRgb}, 0.2)`,
+                      color: setTheme.accentBright,
+                      borderColor: `rgba(${accentRgb}, 0.5)`,
+                    }}
+                  >
                     Active Level
                   </span>
                 )}
                 {isCompleted && !isCurrent && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-sans font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 flex items-center gap-1">
+                  <span className="px-2 py-0.5 rounded-none text-[10px] font-sans font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 flex items-center gap-1">
                     <Check className="w-3 h-3 stroke-[3]" /> Unlocked
                   </span>
                 )}
                 {isFuture && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-sans font-bold uppercase bg-white/5 text-neutral-400 border border-white/10 flex items-center gap-1">
+                  <span className="px-2 py-0.5 rounded-none text-[10px] font-sans font-bold uppercase bg-white/5 text-neutral-400 border border-white/10 flex items-center gap-1">
                     <Lock className="w-2.5 h-2.5" /> Upcoming
                   </span>
                 )}
               </div>
               <p className="text-[11px] font-sans text-neutral-400">
                 {pass?.pass_name ?? "Set Mastery Pass"} ({setCode.toUpperCase()})
+                {pass && (
+                  <span className="text-neutral-500">
+                    {" "}· {pass.track_metadata_verified ? "verified track length" : "estimated track length"}
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -124,7 +164,7 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
               <span className="text-neutral-400 font-semibold uppercase tracking-wider text-[10px]">
                 XP & Requirement Status
               </span>
-              <span className="font-mono font-bold text-amber-300">
+              <span className="font-mono font-bold tabular-nums" style={{ color: setTheme.accentBright }}>
                 {isCompleted ? (
                   <span className="text-emerald-400 flex items-center gap-1">
                     <Check className="w-3.5 h-3.5 stroke-[3]" /> Already Completed
@@ -141,16 +181,19 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
 
             {/* Visual Mini Progress */}
             {isCurrent && (
-              <div className="w-full h-2 bg-neutral-900 rounded-full overflow-hidden border border-white/10 p-0.5">
+              <div className="w-full h-2 bg-neutral-900 rounded-none overflow-hidden border border-white/10">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-300 shadow-[0_0_8px_rgba(245,158,11,0.5)]"
-                  style={{ width: `${Math.min(100, Math.round((currentXp / xpPerLevel) * 100))}%` }}
+                  className="h-full"
+                  style={{
+                    width: `${Math.min(100, Math.round((currentXp / xpPerLevel) * 100))}%`,
+                    background: `linear-gradient(90deg, rgba(${accentRgb}, 0.65), ${setTheme.accentBright})`,
+                  }}
                 />
               </div>
             )}
 
             <div className="text-[11px] font-sans text-neutral-300 flex items-center gap-2">
-              <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <Zap className="w-3.5 h-3.5 shrink-0" style={{ color: setTheme.accentBright }} />
               <span>
                 {isCompleted
                   ? "Earned by gaining XP in this season."
@@ -168,11 +211,19 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
                 <Gift className="w-3.5 h-3.5 text-neutral-400" /> Free Track Rewards
               </span>
               <span className="text-[10px] font-sans text-neutral-500">
-                {rewards.free.length > 0 ? `${rewards.free.length} item(s)` : "No reward this level"}
+                {!rewardsKnown ? "Unavailable" : rewards.free.length > 0 ? `${rewards.free.length} item(s)` : "No reward this level"}
               </span>
             </div>
 
-            {rewards.free.length > 0 ? (
+            {freeTrackEnded ? (
+              <div className="p-3 rounded-none bg-white/[0.01] border border-dashed border-white/10 text-xs text-neutral-500 text-center font-sans">
+                The free track ends at Level {freeMaxLevel}.
+              </div>
+            ) : !rewardsKnown ? (
+              <div className="p-3 rounded-none bg-white/[0.01] border border-dashed border-white/10 text-xs text-neutral-500 text-center font-sans">
+                Accurate reward details for this set are not bundled yet.
+              </div>
+            ) : rewards.free.length > 0 ? (
               <div className="flex flex-col gap-2">
                 {rewards.free.map((item, idx) => (
                   <div
@@ -180,7 +231,7 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
                     className="p-3 rounded-lg bg-neutral-900/60 border border-white/10 flex items-center gap-3.5 hover:border-white/20 transition-colors"
                   >
                     <div className="shrink-0 flex items-center justify-center">
-                      <RewardVisual item={item} setCode={setCode} size="md" />
+                      <RewardVisual item={item} setCode={setCode} size="md" setTheme={setTheme} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-sans font-bold text-white flex items-center gap-2">
@@ -200,7 +251,7 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
               </div>
             ) : (
               <div className="p-3 rounded-lg bg-white/[0.01] border border-dashed border-white/10 text-xs text-neutral-500 text-center font-sans">
-                Free rewards alternate on even levels and select milestones.
+                No free reward on this level.
               </div>
             )}
           </div>
@@ -208,21 +259,39 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
           {/* Premium Mastery Pass Rewards */}
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                <Crown className="w-3.5 h-3.5 text-amber-400" /> Mastery Pass Track
+              <span
+                className="text-[11px] font-sans font-bold uppercase tracking-wider flex items-center gap-1.5"
+                style={{ color: setTheme.accentBright }}
+              >
+                <Crown className="w-3.5 h-3.5" style={{ color: setTheme.accentBright }} /> Mastery Pass Track
               </span>
               <span
-                className={`text-[10px] font-sans font-semibold uppercase px-2 py-0.5 rounded ${
+                className="text-[10px] font-sans font-semibold uppercase px-2 py-0.5 rounded-none border"
+                style={
                   isPremium
-                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                    : "bg-white/5 text-neutral-500 border border-white/10"
-                }`}
+                    ? {
+                        backgroundColor: `rgba(${accentRgb}, 0.2)`,
+                        color: setTheme.accentBright,
+                        borderColor: `rgba(${accentRgb}, 0.45)`,
+                      }
+                    : {
+                        backgroundColor: "rgba(255,255,255,0.05)",
+                        color: "#737373",
+                        borderColor: "rgba(255,255,255,0.1)",
+                      }
+                }
               >
                 {isPremium ? "Unlocked with Pass" : "Requires Pass"}
               </span>
             </div>
 
-            {rewards.premium.length > 0 ? (
+            {!rewardsKnown ? (
+              <div className="p-3 rounded-none bg-white/[0.01] border border-dashed border-white/10 text-xs text-neutral-500 text-center font-sans">
+                {isFuture
+                  ? "Accurate reward details for this set are not bundled yet."
+                  : "Reward details are unavailable, but progress and unlock state above are current."}
+              </div>
+            ) : rewards.premium.length > 0 ? (
               <div className="flex flex-col gap-2">
                 {rewards.premium.map((item, idx) => {
                   const th = getRewardTheme(item);
@@ -232,7 +301,7 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
                       className={`p-3 rounded-lg bg-gradient-to-r ${th.bg} border ${th.border} flex items-center gap-3.5 shadow-sm transition-all`}
                     >
                       <div className="shrink-0 flex items-center justify-center">
-                        <RewardVisual item={item} setCode={setCode} size="md" />
+                        <RewardVisual item={item} setCode={setCode} size="md" setTheme={setTheme} />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-sans font-bold text-white flex items-center gap-2">
@@ -259,19 +328,20 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
           </div>
 
           {/* Up Next Level Preview */}
-          {nextRewards && (
+          {level < maxLevel && (
             <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs font-sans">
               <div className="flex items-center gap-2 text-neutral-400">
-                <ChevronRight className="w-4 h-4 text-amber-400" />
+                <ChevronRight className="w-4 h-4" style={{ color: setTheme.accentBright }} />
                 <span>Up next at <strong>Level {level + 1}</strong>:</span>
                 <span className="text-neutral-200">
-                  {nextRewards.premium[0]?.label || nextRewards.free[0]?.label || "Mastery Reward"}
+                  {nextRewards?.premium[0]?.label || nextRewards?.free[0]?.label || (rewardsKnown ? "Mastery Reward" : "Progression")}
                 </span>
               </div>
               {onSelectLevel && level < maxLevel && (
                 <button
                   onClick={() => onSelectLevel(level + 1)}
-                  className="px-2.5 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 hover:border-amber-400/50 text-amber-300 font-semibold text-[11px] transition-colors"
+                  className="px-2.5 py-1 rounded-none bg-white/5 hover:bg-white/10 border border-white/10 font-semibold text-[11px] transition-colors"
+                  style={{ color: setTheme.accentBright }}
                 >
                   View Level {level + 1} →
                 </button>

@@ -12,12 +12,17 @@ const MONO_DLL: &str = "mono-2.0-bdwgc.dll";
 const CAP_SYS_PTRACE: u32 = 19;
 
 pub struct Process {
+    pid: u32,
     mem: File,
 }
 
 impl Process {
     pub fn open(pid: u32) -> io::Result<Self> {
-        Ok(Self { mem: File::open(format!("/proc/{pid}/mem"))? })
+        Ok(Self { pid, mem: File::open(format!("/proc/{pid}/mem"))? })
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.pid
     }
 
     pub fn read(&self, addr: u64, buf: &mut [u8]) -> io::Result<()> {

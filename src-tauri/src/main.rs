@@ -1,6 +1,7 @@
 mod tailer;
 mod parser;
 mod match_assembler;
+mod mastery;
 mod db;
 mod theme;
 mod card_db;
@@ -687,6 +688,7 @@ async fn process_tailer_events(
             }
             TailerEvent::Line(line) => {
                 let trimmed = line.trim();
+                crate::memory_sync::note_log_line(&line);
 
                 // Track outgoing GraphGetGraphState request for BattlePass
                 if trimmed.contains("GraphGetGraphState") && trimmed.contains("BattlePass_") {
@@ -953,6 +955,8 @@ fn main() {
             get_collection,
             get_set_metadata,
             refresh_set_metadata,
+            get_cached_set_icon,
+            save_set_icon_svg,
             save_card_image,
             has_card_image,
             get_deck_owned_stats,

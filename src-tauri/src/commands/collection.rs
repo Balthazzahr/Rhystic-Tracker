@@ -1072,6 +1072,100 @@ pub async fn refresh_set_metadata(sets: serde_json::Value) -> Result<serde_json:
     Ok(serde_json::json!({ "updated": count, "at": now }))
 }
 
+fn sanitize_set_code(set_code: &str) -> Result<String, String> {
+    let code = set_code.trim().to_uppercase();
+    if !(2..=10).contains(&code.len()) || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(format!("Invalid set code: {set_code:?}"));
+    }
+    Ok(code)
+}
+
+fn validate_svg_payload(svg: &str) -> Result<String, String> {
+    let trimmed = svg.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 * 1024 {
+        return Err("SVG payload is empty or exceeds 64 KB limit".to_string());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if !lower.contains("<svg") || !lower.contains("</svg>") {
+        return Err("Payload is not a valid SVG document".to_string());
+    }
+    for forbidden in [
+        "<script",
+        "javascript:",
+        "onload=",
+        "onerror=",
+        "onclick=",
+        "<foreignobject",
+    ] {
+        if lower.contains(forbidden) {
+            return Err(format!("SVG payload contained forbidden construct {forbidden}"));
+        }
+    }
+    Ok(trimmed.to_string())
+}
+
+fn set_icon_cache_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let icon_dir = dir.join("seticons");
+    std::fs::create_dir_all(&icon_dir).map_err(|e| e.to_string())?;
+    Ok(icon_dir)
+}
+
+/// Look up a cached set SVG icon on disk, or return the Scryfall `icon_svg_uri`
+/// stored in `sets_metadata` so the frontend can fetch and cache it once.
+#[tauri::command]
+pub async fn get_cached_set_icon(
+    app: tauri::AppHandle,
+    set_code: String,
+) -> Result<serde_json::Value, String> {
+    let code = sanitize_set_code(&set_code)?;
+    let dir = set_icon_cache_dir(&app)?;
+    let path = dir.join(format!("{code}.svg"));
+    if path.is_file() {
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            if let Ok(valid) = validate_svg_payload(&raw) {
+                return Ok(serde_json::json!({
+                    "svg": valid,
+                    "icon_svg_uri": serde_json::Value::Null,
+                }));
+            }
+        }
+    }
+
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    let uri: Option<String> = sqlx::query_scalar(
+        "SELECT icon_svg_uri FROM sets_metadata WHERE UPPER(set_code) = UPPER(?) LIMIT 1",
+    )
+    .bind(&code)
+    .fetch_optional(db.pool())
+    .await
+    .map_err(|e| e.to_string())?
+    .flatten();
+
+    Ok(serde_json::json!({
+        "svg": serde_json::Value::Null,
+        "icon_svg_uri": uri,
+    }))
+}
+
+/// Validate and persist a downloaded set SVG icon to disk so future renders
+/// work offline without re-fetching from Scryfall.
+#[tauri::command]
+pub async fn save_set_icon_svg(
+    app: tauri::AppHandle,
+    set_code: String,
+    svg: String,
+) -> Result<bool, String> {
+    let code = sanitize_set_code(&set_code)?;
+    let clean = validate_svg_payload(&svg)?;
+    let dir = set_icon_cache_dir(&app)?;
+    let path = dir.join(format!("{code}.svg"));
+    let tmp = dir.join(format!("{code}.svg.tmp"));
+    std::fs::write(&tmp, clean.as_bytes()).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 /// Directory where downloaded Scryfall card images are cached locally so they
 /// never need re-fetching (avoids the API rate limit on repeat renders).
 /// Lives under Tauri's appConfigDir (~/.config/com.rhystic.tracker) so the
