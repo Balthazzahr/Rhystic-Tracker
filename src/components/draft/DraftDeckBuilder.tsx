@@ -88,7 +88,16 @@ interface DraftDeckBuilderProps {
   compact?: boolean;
 }
 
+type MaindeckGroupMode = 'mv' | 'type' | 'color' | 'rating';
+
 const ALL_GUILD_PAIRS = ['WU', 'UB', 'BR', 'RG', 'GW', 'WB', 'UR', 'BG', 'RW', 'GU'] as const;
+
+const GROUP_MODES: { id: MaindeckGroupMode; label: string }[] = [
+  { id: 'mv', label: 'Mana Value' },
+  { id: 'type', label: 'Card Type' },
+  { id: 'color', label: 'Colour' },
+  { id: 'rating', label: 'Rating' },
+];
 
 const BASIC_LAND_NAMES: Record<string, string> = {
   W: 'Plains',
@@ -97,6 +106,81 @@ const BASIC_LAND_NAMES: Record<string, string> = {
   R: 'Mountain',
   G: 'Forest',
 };
+
+function primaryCardTypeBucket(cardType: string | null): string {
+  const t = (cardType || '').toLowerCase();
+  if (t.includes('creature')) return 'Creatures';
+  if (t.includes('planeswalker')) return 'Planeswalkers';
+  if (t.includes('instant')) return 'Instants';
+  if (t.includes('sorcery')) return 'Sorceries';
+  if (t.includes('enchantment')) return 'Enchantments';
+  if (t.includes('artifact')) return 'Artifacts';
+  if (t.includes('battle')) return 'Battles';
+  return 'Other Spells';
+}
+
+function cardColorBucket(card: BuilderCardInfo): string {
+  const found = new Set<string>();
+  const numMap: Record<string, string> = { '1': 'W', '2': 'U', '3': 'B', '4': 'R', '5': 'G' };
+  for (const tok of (card.colors || '').split(/[\s,]+/)) {
+    const up = tok.trim().toUpperCase();
+    if (numMap[up]) {
+      found.add(numMap[up]);
+    } else {
+      for (const ch of up) {
+        if (['W', 'U', 'B', 'R', 'G'].includes(ch)) found.add(ch);
+      }
+    }
+  }
+  if (found.size === 0 && card.mana_cost) {
+    for (const m of card.mana_cost.toUpperCase().matchAll(/(?:O|\{|\(|\/)([WUBRG])/g)) {
+      found.add(m[1]);
+    }
+  }
+  if (found.size === 0) return 'Colorless';
+  if (found.size > 1) return 'Multicolor';
+  const c = Array.from(found)[0];
+  switch (c) {
+    case 'W': return 'White';
+    case 'U': return 'Blue';
+    case 'B': return 'Black';
+    case 'R': return 'Red';
+    case 'G': return 'Green';
+    default: return 'Colorless';
+  }
+}
+
+function ratingTierBucket(grade: string | null): string {
+  if (!grade) return 'Low Sample / Unrated';
+  if (grade.startsWith('A')) return 'Bombs (A)';
+  if (grade.startsWith('B')) return 'Strong (B)';
+  if (grade.startsWith('C')) return 'Playables (C)';
+  return 'Filler (D–F)';
+}
+
+interface StackedCardRow {
+  representative: BuiltDeckCard;
+  instanceIds: number[];
+  qty: number;
+}
+
+function stackCards(items: BuiltDeckCard[]): StackedCardRow[] {
+  const map = new Map<number, StackedCardRow>();
+  for (const item of items) {
+    const existing = map.get(item.card.grp_id);
+    if (existing) {
+      existing.instanceIds.push(item.instance_id);
+      existing.qty += 1;
+    } else {
+      map.set(item.card.grp_id, {
+        representative: item,
+        instanceIds: [item.instance_id],
+        qty: 1,
+      });
+    }
+  }
+  return Array.from(map.values());
+}
 
 const cardTypeIconClass = (cardType: string | null): string => {
   const t = (cardType || '').toLowerCase();
@@ -265,6 +349,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
   const [selectedPair, setSelectedPair] = useState<string | null>(null);
   const [allowSplash, setAllowSplash] = useState<boolean>(false);
   const [targetLands, setTargetLands] = useState<number>(17);
+  const [groupMode, setGroupMode] = useState<MaindeckGroupMode>('mv');
   const [showAllPairs, setShowAllPairs] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
@@ -366,21 +451,59 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
     return b;
   }, [mainNonlands]);
 
-  const groupedMainByMv = useMemo(() => {
-    const labels = ['1 MV', '2 MV', '3 MV', '4 MV', '5 MV', '6+ MV'];
-    const buckets: BuiltDeckCard[][] = [[], [], [], [], [], []];
-    for (const entry of mainNonlands) {
-      const mv = entry.card.cmc || 0;
-      const idx = mv <= 1 ? 0 : mv >= 6 ? 5 : mv - 1;
-      buckets[idx].push(entry);
+  const groupedMain = useMemo(() => {
+    const map = new Map<string, BuiltDeckCard[]>();
+    let order: string[] = [];
+
+    if (groupMode === 'mv') {
+      order = ['1 MV', '2 MV', '3 MV', '4 MV', '5 MV', '6+ MV'];
+      for (const entry of mainNonlands) {
+        const mv = entry.card.cmc || 0;
+        const lbl = mv <= 1 ? '1 MV' : mv >= 6 ? '6+ MV' : `${mv} MV`;
+        const arr = map.get(lbl) || [];
+        arr.push(entry);
+        map.set(lbl, arr);
+      }
+    } else if (groupMode === 'type') {
+      order = ['Creatures', 'Instants', 'Sorceries', 'Artifacts', 'Enchantments', 'Planeswalkers', 'Battles', 'Other Spells'];
+      for (const entry of mainNonlands) {
+        const lbl = primaryCardTypeBucket(entry.card.card_type);
+        const arr = map.get(lbl) || [];
+        arr.push(entry);
+        map.set(lbl, arr);
+      }
+    } else if (groupMode === 'color') {
+      order = ['White', 'Blue', 'Black', 'Red', 'Green', 'Multicolor', 'Colorless'];
+      for (const entry of mainNonlands) {
+        const lbl = cardColorBucket(entry.card);
+        const arr = map.get(lbl) || [];
+        arr.push(entry);
+        map.set(lbl, arr);
+      }
+    } else {
+      order = ['Bombs (A)', 'Strong (B)', 'Playables (C)', 'Filler (D–F)', 'Low Sample / Unrated'];
+      for (const entry of mainNonlands) {
+        const lbl = ratingTierBucket(entry.letter_grade);
+        const arr = map.get(lbl) || [];
+        arr.push(entry);
+        map.set(lbl, arr);
+      }
     }
-    for (const arr of buckets) {
-      arr.sort((a, b) => b.deck_score - a.deck_score || a.card.name.localeCompare(b.card.name));
-    }
-    return labels
-      .map((label, idx) => ({ label, items: buckets[idx] }))
-      .filter((g) => g.items.length > 0);
-  }, [mainNonlands]);
+
+    return order
+      .filter((lbl) => (map.get(lbl)?.length || 0) > 0)
+      .map((label) => {
+        const raw = map.get(label)!;
+        raw.sort((a, b) =>
+          groupMode === 'mv' || groupMode === 'rating'
+            ? b.deck_score - a.deck_score || a.card.name.localeCompare(b.card.name)
+            : a.card.cmc - b.card.cmc || b.deck_score - a.deck_score || a.card.name.localeCompare(b.card.name)
+        );
+        return { label, total: raw.length, rows: stackCards(raw) };
+      });
+  }, [mainNonlands, groupMode]);
+
+  const stackedSideboard = useMemo(() => stackCards(sideboardCards), [sideboardCards]);
 
   const liveMtgaExport = useMemo(
     () => buildMtgaExportText(cards, liveBasicLands),
@@ -661,83 +784,120 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
         </div>
       </div>
 
-      {/* 2-Column Interactive Maindeck <-> Sideboard Builder */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-5 items-start">
-        {/* Left: Maindeck */}
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
-            <span className="text-xs font-sans font-bold uppercase tracking-wider text-teal-300">
-              Maindeck ({mainNonlands.length} Spells + {totalLandsLive} Lands)
-            </span>
-            <span className="text-xs font-mono text-neutral-400">Click card to cut →</span>
+      {/* 2-Column Interactive Maindeck <-> Compact Sideboard Rail */}
+      <div
+        className={`grid grid-cols-1 ${
+          compact
+            ? 'lg:grid-cols-[minmax(0,1fr)_280px]'
+            : 'lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]'
+        } gap-5 items-start`}
+      >
+        {/* Left: Maindeck (wide canvas with Mana Value / Card Type / Colour / Rating switcher) */}
+        <div className="min-w-0 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-xs font-sans font-bold uppercase tracking-wider text-teal-300">
+                Maindeck ({mainNonlands.length} Spells + {totalLandsLive} Lands)
+              </span>
+              <div className="inline-flex items-center gap-1">
+                {GROUP_MODES.map((m) => {
+                  const active = groupMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setGroupMode(m.id)}
+                      className={`px-2 py-0.5 rounded-none border text-[11px] font-mono cursor-pointer ${
+                        active
+                          ? 'border-teal-400/70 bg-teal-500/15 text-teal-200 font-semibold'
+                          : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-neutral-200 hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <span className="text-xs font-mono text-neutral-400">Click card to cut 1 →</span>
           </div>
 
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-x-5 gap-y-3 items-start">
-            {groupedMainByMv.map((group) => (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(235px,1fr))] gap-x-5 gap-y-3.5 items-start">
+            {groupedMain.map((group) => (
               <div key={group.label} className="space-y-0.5 min-w-0">
-                <div className="flex items-center justify-between pb-1 border-b border-white/10 text-xs font-mono font-bold text-neutral-300">
+                <div className="flex items-center justify-between pb-1 border-b border-white/10 text-xs font-mono font-bold text-neutral-200">
                   <span>{group.label}</span>
-                  <span className="text-neutral-400 tabular-nums">{group.items.length}</span>
+                  <span className="text-neutral-400 tabular-nums">{group.total}</span>
                 </div>
                 <div className="divide-y divide-white/[0.04]">
-                  {group.items.map((entry) => (
-                    <div
-                      key={entry.instance_id}
-                      onClick={() => toggleCardZone(entry.instance_id)}
-                      onMouseEnter={(e) =>
-                        entry.card.known &&
-                        setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
-                      }
-                      onMouseMove={(e) =>
-                        entry.card.known &&
-                        setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
-                      }
-                      onMouseLeave={() => setHoveredCard(null)}
-                      title={`Click to move to Sideboard · ${entry.role_note}`}
-                      className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 text-[13px] cursor-pointer hover:bg-rose-500/10 transition-colors group"
-                    >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className={`ms ${cardTypeIconClass(entry.card.card_type)} text-[13px] shrink-0`}
-                          style={{ color: rarityColor(entry.card.rarity) }}
-                        />
-                        <span className="truncate font-medium text-neutral-100 font-sans">
-                          {entry.card.name}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {entry.letter_grade && (
+                  {group.rows.map((row) => {
+                    const entry = row.representative;
+                    return (
+                      <div
+                        key={entry.card.grp_id}
+                        onClick={() => toggleCardZone(row.instanceIds[row.instanceIds.length - 1])}
+                        onMouseEnter={(e) =>
+                          entry.card.known &&
+                          setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
+                        }
+                        onMouseMove={(e) =>
+                          entry.card.known &&
+                          setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
+                        }
+                        onMouseLeave={() => setHoveredCard(null)}
+                        title={`Click to cut 1 copy to Sideboard · ${entry.role_note}${
+                          entry.gih_wr !== null ? ` · ${(entry.gih_wr * 100).toFixed(1)}% WR` : ''
+                        }`}
+                        className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 text-[13px] cursor-pointer hover:bg-rose-500/10 transition-colors group"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <span
-                            className={`font-mono text-xs font-bold tabular-nums ${gradeToneClass(
-                              entry.letter_grade
-                            )}`}
-                          >
-                            {entry.letter_grade}
+                            className={`ms ${cardTypeIconClass(entry.card.card_type)} text-[13px] shrink-0`}
+                            style={{ color: rarityColor(entry.card.rarity) }}
+                          />
+                          {row.qty > 1 && (
+                            <span className="font-mono text-xs text-teal-300 shrink-0 tabular-nums">
+                              {row.qty}×
+                            </span>
+                          )}
+                          <span className="truncate font-medium text-neutral-100 font-sans">
+                            {entry.card.name}
                           </span>
-                        )}
-                        {entry.card.mana_cost && (
-                          <RenderManaCost costStr={entry.card.mana_cost} size={13} />
-                        )}
-                        {onShowCard && (
-                          <button
-                            type="button"
-                            onClick={(e) => inspectCard(entry.card, e)}
-                            title="Inspect card & 17Lands stats"
-                            className="p-0.5 text-neutral-500 hover:text-white opacity-60 group-hover:opacity-100 cursor-pointer"
-                          >
-                            <Info className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {entry.letter_grade && (
+                            <span
+                              className={`font-mono text-xs font-bold tabular-nums ${gradeToneClass(
+                                entry.letter_grade
+                              )}`}
+                            >
+                              {entry.letter_grade}
+                            </span>
+                          )}
+                          {entry.card.mana_cost && (
+                            <RenderManaCost costStr={entry.card.mana_cost} size={13} />
+                          )}
+                          {onShowCard && (
+                            <button
+                              type="button"
+                              onClick={(e) => inspectCard(entry.card, e)}
+                              title="Inspect card & 17Lands stats"
+                              className="p-0.5 text-neutral-500 hover:text-white opacity-60 group-hover:opacity-100 cursor-pointer"
+                            >
+                              <Info className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}
 
             {/* Lands bucket (drafted non-basics + auto-allocated basics) */}
             <div className="space-y-0.5 min-w-0">
-              <div className="flex items-center justify-between pb-1 border-b border-white/10 text-xs font-mono font-bold text-neutral-300">
+              <div className="flex items-center justify-between pb-1 border-b border-white/10 text-xs font-mono font-bold text-neutral-200">
                 <span className="flex items-center gap-1.5">
                   <span className="ms ms-land text-sm text-neutral-300" />
                   <span>Lands</span>
@@ -787,84 +947,91 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
           </div>
         </div>
 
-        {/* Right: Sideboard / Cuts */}
-        <div className="min-w-0 border-t lg:border-t-0 lg:border-l border-white/10 pt-3 lg:pt-0 lg:pl-5 space-y-2">
+        {/* Right: Compact Sideboard / Cuts Rail */}
+        <div className="min-w-0 border-t lg:border-t-0 lg:border-l border-white/10 pt-3 lg:pt-0 lg:pl-4 space-y-1.5">
           <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
             <span className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-300">
-              Sideboard / Cuts ({sideboardCards.length})
+              Sideboard ({sideboardCards.length})
             </span>
-            <span className="text-xs font-mono text-neutral-400">← Click card to add</span>
+            <span className="text-[11px] font-mono text-neutral-400">← Click to add</span>
           </div>
 
-          {sideboardCards.length === 0 ? (
+          {stackedSideboard.length === 0 ? (
             <div className="py-6 text-center text-xs font-sans text-neutral-500">
               All drafted cards are currently in your Maindeck.
             </div>
           ) : (
             <div className="divide-y divide-white/[0.05] max-h-[420px] overflow-y-auto">
-              {sideboardCards.map((entry) => (
-                <div
-                  key={entry.instance_id}
-                  onClick={() => toggleCardZone(entry.instance_id)}
-                  onMouseEnter={(e) =>
-                    entry.card.known &&
-                    setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
-                  }
-                  onMouseMove={(e) =>
-                    entry.card.known &&
-                    setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
-                  }
-                  onMouseLeave={() => setHoveredCard(null)}
-                  title={`Click to add to Maindeck · ${entry.role_note}`}
-                  className="flex items-center justify-between gap-2 py-1.5 px-1.5 text-[13px] cursor-pointer hover:bg-teal-500/10 transition-colors group"
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      className={`ms ${cardTypeIconClass(entry.card.card_type)} text-[13px] shrink-0 opacity-75`}
-                      style={{ color: rarityColor(entry.card.rarity) }}
-                    />
-                    <span className="truncate font-medium text-neutral-300 group-hover:text-white font-sans">
-                      {entry.card.name}
-                    </span>
-                    <span className="shrink-0 font-mono text-[10px] text-neutral-500 hidden sm:inline">
-                      {entry.role_note}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {entry.letter_grade && (
+              {stackedSideboard.map((row) => {
+                const entry = row.representative;
+                return (
+                  <div
+                    key={entry.card.grp_id}
+                    onClick={() => toggleCardZone(row.instanceIds[0])}
+                    onMouseEnter={(e) =>
+                      entry.card.known &&
+                      setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
+                    }
+                    onMouseMove={(e) =>
+                      entry.card.known &&
+                      setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
+                    }
+                    onMouseLeave={() => setHoveredCard(null)}
+                    title={`Click to add 1 copy to Maindeck · ${entry.role_note}${
+                      entry.gih_wr !== null ? ` · ${(entry.gih_wr * 100).toFixed(1)}% WR` : ''
+                    }`}
+                    className="flex items-center justify-between gap-1.5 py-1.5 px-1 text-[13px] cursor-pointer hover:bg-teal-500/10 transition-colors group"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className={`font-mono text-xs font-bold tabular-nums ${gradeToneClass(
-                          entry.letter_grade
-                        )}`}
-                      >
-                        {entry.letter_grade}
+                        className={`ms ${cardTypeIconClass(entry.card.card_type)} text-[12px] shrink-0 opacity-75`}
+                        style={{ color: rarityColor(entry.card.rarity) }}
+                      />
+                      {row.qty > 1 && (
+                        <span className="font-mono text-xs text-neutral-400 shrink-0 tabular-nums">
+                          {row.qty}×
+                        </span>
+                      )}
+                      <span className="truncate font-medium text-neutral-300 group-hover:text-white font-sans">
+                        {entry.card.name}
                       </span>
-                    )}
-                    {entry.gih_wr !== null && (
-                      <span
-                        className={`font-mono text-xs tabular-nums ${winRateToneClass(
-                          entry.gih_wr
-                        )}`}
-                      >
-                        {(entry.gih_wr * 100).toFixed(1)}%
-                      </span>
-                    )}
-                    {entry.card.mana_cost && (
-                      <RenderManaCost costStr={entry.card.mana_cost} size={13} />
-                    )}
-                    {onShowCard && (
-                      <button
-                        type="button"
-                        onClick={(e) => inspectCard(entry.card, e)}
-                        title="Inspect card & 17Lands stats"
-                        className="p-0.5 text-neutral-500 hover:text-white opacity-60 group-hover:opacity-100 cursor-pointer"
-                      >
-                        <Info className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {entry.letter_grade && (
+                        <span
+                          className={`font-mono text-xs font-bold tabular-nums ${gradeToneClass(
+                            entry.letter_grade
+                          )}`}
+                        >
+                          {entry.letter_grade}
+                        </span>
+                      )}
+                      {entry.gih_wr !== null && (
+                        <span
+                          className={`font-mono text-[11px] tabular-nums ${winRateToneClass(
+                            entry.gih_wr
+                          )}`}
+                        >
+                          {(entry.gih_wr * 100).toFixed(1)}%
+                        </span>
+                      )}
+                      {entry.card.mana_cost && (
+                        <RenderManaCost costStr={entry.card.mana_cost} size={12} />
+                      )}
+                      {onShowCard && (
+                        <button
+                          type="button"
+                          onClick={(e) => inspectCard(entry.card, e)}
+                          title="Inspect card & 17Lands stats"
+                          className="p-0.5 text-neutral-500 hover:text-white opacity-60 group-hover:opacity-100 cursor-pointer"
+                        >
+                          <Info className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
