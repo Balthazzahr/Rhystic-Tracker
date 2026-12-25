@@ -1892,12 +1892,28 @@ pub fn evaluate_pack_pure(
         .max_by(|a, b| a.overall_score.partial_cmp(&b.overall_score).unwrap_or(std::cmp::Ordering::Equal))
         .cloned();
 
-    // Flag a strong off-colour card worth switching for (Pack 1 or Pack 2, beats best on-colour by >= 0.65σ).
+    // Flag a strong off-colour card worth switching for (Pack 1 or Pack 2):
+    // MUST actually be a genuine bomb on its own (overall_score >= 0.75, i.e. B+/A-tier,
+    // and if low-sample ATA-ranked, taken early at ATA <= 2.5) AND beat best on-colour by >= 0.65σ.
+    // Prevents mediocre late-pick C/Low-Sample commons from firing just because the pack's on-colour card is a D/F.
     let mut pivot_flag: Option<PickHighlight> = None;
     if let (Some(pair), Some(best_ov), Some(best_on)) =
         (target_pair.as_deref(), best_overall_card.as_ref(), best_on_color_card.as_ref())
     {
-        if !best_ov.is_on_color && pack_number <= 2 && (best_ov.overall_score - best_on.overall_score) >= 0.65 {
+        let is_genuine_bomb = best_ov.overall_score >= 0.75
+            && match best_ov.rank_method.as_str() {
+                "unrated" => false,
+                "ata" => best_ov.ata.is_some_and(|a| a <= 2.5),
+                _ => best_ov
+                    .letter_grade
+                    .as_deref()
+                    .is_some_and(|g| g.starts_with('A') || g == "B+"),
+            };
+        if !best_ov.is_on_color
+            && pack_number <= 2
+            && is_genuine_bomb
+            && (best_ov.overall_score - best_on.overall_score) >= 0.65
+        {
             if let Some(entry) = scored.iter_mut().find(|c| c.grp_id == best_ov.grp_id) {
                 entry.is_pivot_candidate = true;
             }
@@ -2436,6 +2452,43 @@ mod tests {
             best_deck.reason.contains("synergizes with Landfall / Lands"),
             "expected synergy reason, got: {}",
             best_deck.reason
+        );
+    }
+
+    #[test]
+    fn late_pick_mediocre_off_color_common_never_triggers_worth_switching_for() {
+        // Regression test: P1P12 with an off-colour ATA 6.7 Low-Sample common vs a D+ on-colour card
+        // must NEVER flag "Worth Switching For" as a bomb.
+        let pool: Vec<DraftCardInfo> = (100..110)
+            .map(|i| mk_card(i, &format!("UB Card {i}"), if i % 2 == 0 { "U" } else { "B" }))
+            .collect();
+        let pack = vec![
+            mk_card(301, "Captain's Tutelage", "R"),
+            mk_card(302, "Fugitive Listener", "B"),
+        ];
+        let mut all = HashMap::new();
+        all.insert(
+            301,
+            mk_rating(301, "Captain's Tutelage", None, 323, Some(6.7), None, ata_to_rank_score(6.7), "ata"),
+        );
+        all.insert(
+            302,
+            mk_rating(302, "Fugitive Listener", Some(0.515), 1800, Some(6.9), Some("D+"), -0.95, "all_decks_gih_wr"),
+        );
+        let ds = DraftRatingsDatasetSummary {
+            expansion: "TRK".into(),
+            format: "PremierDraftCombined".into(),
+            dataset_date: "2026-12-25".into(),
+            fetched_at: "2026-12-25T00:00:00Z".into(),
+            card_count: 2,
+            is_test_fixture: false,
+            fallback_label: None,
+        };
+        let eval = evaluate_pack_pure(&pack, &pool, 1, "ALL", &all, &HashMap::new(), &HashMap::new(), Some(ds), None);
+        assert!(
+            eval.pivot_flag.is_none(),
+            "late common should not trigger pivot_flag: {:?}",
+            eval.pivot_flag
         );
     }
 }
