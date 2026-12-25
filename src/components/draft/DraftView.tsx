@@ -143,9 +143,50 @@ const formatTimestamp = (iso: string | null) => {
 
 const shortCardType = (cardType: string | null) => {
   if (!cardType) return '';
-  // Trim subtype after em-dash/hyphen for compact single-line pack rows while keeping core type.
   const main = cardType.split(/[—–-]/)[0]?.trim() || cardType;
   return main.replace(/^Legendary\s+/i, 'Leg. ');
+};
+
+const cardTypeIconClass = (cardType: string | null): string => {
+  const t = (cardType || '').toLowerCase();
+  if (t.includes('creature')) return 'ms-creature';
+  if (t.includes('planeswalker')) return 'ms-planeswalker';
+  if (t.includes('instant')) return 'ms-instant';
+  if (t.includes('sorcery')) return 'ms-sorcery';
+  if (t.includes('enchantment')) return 'ms-enchantment';
+  if (t.includes('artifact')) return 'ms-artifact';
+  if (t.includes('battle')) return 'ms-battle';
+  if (t.includes('land')) return 'ms-land';
+  return 'ms-multiple';
+};
+
+// Authentic DESIGN_SYSTEM.md §5 rarity tier colors (MTGA rarity: 2=Common, 3=Uncommon, 4=Rare, 5=Mythic)
+const rarityColor = (rarity: number): string => {
+  switch (rarity) {
+    case 5:
+      return '#F97316'; // Mythic Orange
+    case 4:
+      return '#FBBF24'; // Rare Gold
+    case 3:
+      return '#38BDF8'; // Uncommon Sky
+    default:
+      return '#94A3B8'; // Common Slate
+  }
+};
+
+const rarityLabel = (rarity: number): string => {
+  switch (rarity) {
+    case 5:
+      return 'Mythic';
+    case 4:
+      return 'Rare';
+    case 3:
+      return 'Uncommon';
+    case 2:
+      return 'Common';
+    default:
+      return '';
+  }
 };
 
 const classifyColorGroup = (card: DraftCardInfo): ColorGroupKey => {
@@ -670,11 +711,11 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
               )}
             </div>
 
-            {/* Responsive split: stacked in narrow tiled windows; comfortable fixed-range Current Pack + expansive multi-column Picked Pool on wide/ultrawide */}
-            <div className="grid grid-cols-1 xl:grid-cols-[minmax(480px,620px)_minmax(0,1fr)] gap-4 items-start">
-              {/* Current Pack (compact single-line rows, fixed-width metric columns) */}
+            {/* Responsive split: stacked in narrow tiled windows; balanced ~48/52 split on wide/ultrawide so neither side looks cramped or empty */}
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(540px,48%)_minmax(0,1fr)] gap-5 items-start">
+              {/* Current Pack (aligned columns, card type icon on far left, rarity tint) */}
               <div className="min-w-0">
-                <div className="flex items-center justify-between pb-1 border-b border-white/10">
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
                   <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
                     Current Pack
                   </span>
@@ -683,17 +724,24 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                   </span>
                 </div>
 
-                {/* Compact column header */}
-                <div className="flex items-center gap-2 px-2 py-1 border-b border-white/5 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
-                  <div className="flex-1 min-w-0 text-left">Card · Cost · Type</div>
-                  <div className="w-[82px] shrink-0 text-center">Grade / WR</div>
-                  <div className="w-[46px] shrink-0 text-center hidden sm:block">ALSA</div>
-                  <div className="w-[46px] shrink-0 text-center hidden sm:block">IWD</div>
+                {/* Aligned column header */}
+                <div className="flex items-center gap-2.5 px-2 py-1.5 border-b border-white/10 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
+                  <div className="w-5 shrink-0 text-center" title="Card Type & Rarity">
+                    Type
+                  </div>
+                  <div className="flex-1 min-w-[140px] text-left">Card</div>
+                  <div className="w-[74px] shrink-0 text-right">Cost</div>
+                  <div className="w-[104px] 2xl:w-[136px] shrink-0 text-left hidden sm:block">
+                    Card Type
+                  </div>
+                  <div className="w-[78px] shrink-0 text-center">Grade / WR</div>
+                  <div className="w-[46px] shrink-0 text-center hidden md:block">ALSA</div>
+                  <div className="w-[46px] shrink-0 text-center hidden md:block">IWD</div>
                   <div className="w-[62px] shrink-0 text-center">Owned</div>
                 </div>
 
                 {pack.length === 0 ? (
-                  <div className="py-6 px-4 text-center border-b border-white/5">
+                  <div className="py-8 px-4 text-center border-b border-white/5">
                     {draftState?.phase === 'drafting' ? (
                       <p className="text-xs font-sans text-amber-300">
                         Waiting for pack notification (Premier P1P1 has no Draft.Notify in Player.log). Click{' '}
@@ -718,6 +766,8 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                     {pack.map((card, idx) => {
                       const isSelected = pendingPicks.includes(card.grp_id);
                       const compactType = shortCardType(card.card_type);
+                      const rColor = card.known ? rarityColor(card.rarity) : '#FB7185';
+                      const rName = card.known ? rarityLabel(card.rarity) : 'Unknown';
                       return (
                         <div
                           key={`${card.grp_id}-${idx}`}
@@ -725,7 +775,7 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                           onMouseEnter={(e) => showCardPreview(card, e)}
                           onMouseMove={(e) => moveCardPreview(card, e)}
                           onMouseLeave={() => setHoveredCard(null)}
-                          className={`flex items-center gap-2 px-2 py-1 text-xs transition-colors ${
+                          className={`flex items-center gap-2.5 px-2 py-1 text-xs transition-colors ${
                             canClickPack ? 'cursor-pointer hover:bg-white/[0.06]' : ''
                           } ${
                             isSelected
@@ -735,8 +785,23 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                               : ''
                           }`}
                         >
-                          {/* Name + Mana Pips + Type kept close together */}
-                          <div className="flex-1 min-w-0 flex items-center gap-2 overflow-hidden">
+                          {/* Card type icon on far left, tinted by rarity */}
+                          <div
+                            className="w-5 shrink-0 flex items-center justify-center"
+                            title={`${rName}${compactType ? ` · ${compactType}` : ''}`}
+                          >
+                            {card.known ? (
+                              <span
+                                className={`ms ${cardTypeIconClass(card.card_type)} text-[13px] leading-none`}
+                                style={{ color: rColor }}
+                              />
+                            ) : (
+                              <span className="font-mono text-[11px] text-rose-400">?</span>
+                            )}
+                          </div>
+
+                          {/* Card name */}
+                          <div className="flex-1 min-w-[140px] flex items-center gap-1.5 overflow-hidden">
                             <span
                               className={`truncate font-medium ${
                                 card.known ? 'text-neutral-100 font-sans' : 'text-rose-300 font-mono'
@@ -744,16 +809,6 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                             >
                               {card.name}
                             </span>
-                            {card.known && card.mana_cost && (
-                              <span className="shrink-0 inline-flex items-center">
-                                <RenderManaCost costStr={card.mana_cost} size={13} />
-                              </span>
-                            )}
-                            {compactType && (
-                              <span className="text-[11px] text-neutral-500 truncate hidden sm:inline">
-                                · {compactType}
-                              </span>
-                            )}
                             {!card.known && (
                               <span className="shrink-0 border border-rose-400/40 bg-rose-500/15 px-1 py-0 text-[9px] font-mono uppercase text-rose-300">
                                 Unknown grpId
@@ -761,13 +816,30 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                             )}
                           </div>
 
-                          <div className="w-[82px] shrink-0 text-center font-mono text-[11px] text-neutral-500 tabular-nums">
+                          {/* Aligned Mana Cost column */}
+                          <div className="w-[74px] shrink-0 flex items-center justify-end">
+                            {card.known && card.mana_cost ? (
+                              <RenderManaCost costStr={card.mana_cost} size={13} />
+                            ) : (
+                              <span className="text-neutral-600 font-mono text-[11px]">—</span>
+                            )}
+                          </div>
+
+                          {/* Aligned Card Type column */}
+                          <div
+                            className="w-[104px] 2xl:w-[136px] shrink-0 text-[11px] text-neutral-400 truncate hidden sm:block"
+                            title={card.card_type || undefined}
+                          >
+                            {compactType || '—'}
+                          </div>
+
+                          <div className="w-[78px] shrink-0 text-center font-mono text-[11px] text-neutral-500 tabular-nums">
                             —
                           </div>
-                          <div className="w-[46px] shrink-0 text-center font-mono text-[11px] text-neutral-500 tabular-nums hidden sm:block">
+                          <div className="w-[46px] shrink-0 text-center font-mono text-[11px] text-neutral-500 tabular-nums hidden md:block">
                             —
                           </div>
-                          <div className="w-[46px] shrink-0 text-center font-mono text-[11px] text-neutral-500 tabular-nums hidden sm:block">
+                          <div className="w-[46px] shrink-0 text-center font-mono text-[11px] text-neutral-500 tabular-nums hidden md:block">
                             —
                           </div>
                           <div className="w-[62px] shrink-0 text-center">
@@ -784,9 +856,9 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                 )}
               </div>
 
-              {/* Picked Pool — grouped by colour, sorted by mana value, no cut-off rows */}
-              <div className="min-w-0 flex flex-col border-t xl:border-t-0 xl:border-l border-white/10 pt-3 xl:pt-0 xl:pl-4">
-                <div className="flex items-center justify-between pb-1 border-b border-white/10">
+              {/* Picked Pool — grouped by colour in balanced auto-fit columns, sorted by mana value */}
+              <div className="min-w-0 flex flex-col border-t xl:border-t-0 xl:border-l border-white/10 pt-3 xl:pt-0 xl:pl-5">
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
                   <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
                     Picked Pool
                   </span>
@@ -796,14 +868,11 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                 </div>
 
                 {/* Mini composition counts (targets arrive in Stage C) */}
-                <div className="py-2 border-b border-white/10 space-y-1.5">
-                  <div className="flex items-center justify-between">
+                <div className="py-2 border-b border-white/10 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-4 text-[11px] font-mono tabular-nums text-neutral-300 flex-wrap">
                     <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400">
-                      Suggested Deck Composition
+                      Deck Composition
                     </span>
-                    <NotBuiltBadge stage="Stage C" />
-                  </div>
-                  <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-neutral-300 flex-wrap">
                     <span className="flex items-center gap-1">
                       <span className="ms ms-creature text-xs text-neutral-300" />
                       Creatures: {creatureCount} / —
@@ -817,22 +886,23 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                       Lands: {landCount} / —
                     </span>
                   </div>
+                  <NotBuiltBadge stage="Stage C" />
                 </div>
 
                 {groupedPool.length === 0 ? (
-                  <div className="py-6 text-center">
+                  <div className="py-8 text-center">
                     <p className="text-xs font-sans text-neutral-400">No cards picked yet.</p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-4 gap-y-3 pt-2 items-start">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-x-5 gap-y-3.5 pt-2.5 items-start">
                     {groupedPool.map((group) => (
-                      <div key={group.key} className="space-y-0.5">
-                        <div className="flex items-center justify-between pb-0.5 border-b border-white/10">
-                          <span className="flex items-center gap-1.5 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                      <div key={group.key} className="space-y-0.5 min-w-0">
+                        <div className="flex items-center justify-between pb-1 border-b border-white/10">
+                          <span className="flex items-center gap-1.5 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-200">
                             {renderGroupIcon(group.key)}
                             <span>{group.label}</span>
                           </span>
-                          <span className="text-[10px] font-mono tabular-nums text-neutral-500">
+                          <span className="text-[10px] font-mono tabular-nums text-neutral-400">
                             {group.total}
                           </span>
                         </div>
@@ -843,9 +913,15 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                               onMouseEnter={(e) => showCardPreview(card, e)}
                               onMouseMove={(e) => moveCardPreview(card, e)}
                               onMouseLeave={() => setHoveredCard(null)}
-                              className="flex items-center justify-between gap-2 py-0.5 px-1 text-xs hover:bg-white/[0.04] transition-colors"
+                              className="flex items-center justify-between gap-2 py-1 px-1 text-xs hover:bg-white/[0.04] transition-colors"
                             >
                               <div className="flex items-center gap-1.5 min-w-0">
+                                {card.known && (
+                                  <span
+                                    className={`ms ${cardTypeIconClass(card.card_type)} text-[11px] shrink-0 opacity-75`}
+                                    style={{ color: rarityColor(card.rarity) }}
+                                  />
+                                )}
                                 {qty > 1 && (
                                   <span className="font-mono text-[10px] text-teal-300 shrink-0 tabular-nums">
                                     {qty}×
