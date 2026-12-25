@@ -947,7 +947,7 @@ fn main() {
                     let _ = window.hide();
                 }
             } else if let tauri::WindowEvent::Focused(true) = event {
-                if window.label() == "live-deck-tracker" {
+                if window.label() == "live-deck-tracker" || window.label() == "live-draft-overlay" {
                     let _ = window.set_always_on_top(true);
                 }
             }
@@ -966,6 +966,9 @@ fn main() {
             save_draft_ratings_dataset,
             get_card_draft_ratings,
             draft_seed_test_ratings,
+            open_draft_overlay_window,
+            save_draft_overlay_bounds,
+            close_draft_overlay_window,
             get_memory_stats,
             get_active_theme,
             get_matches_count,

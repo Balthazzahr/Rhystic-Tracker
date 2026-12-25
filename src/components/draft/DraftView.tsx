@@ -703,12 +703,11 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
           <button
             type="button"
-            disabled
-            title="Open separate Draft HUD overlay window — Not built yet (Stage D)"
-            className="flex items-center gap-2 px-3 py-1.5 rounded-none border border-white/15 bg-white/[0.03] text-neutral-500 text-xs font-sans font-semibold uppercase tracking-wider cursor-not-allowed"
+            onClick={() => invoke('open_draft_overlay_window').catch((err) => setErrorMsg(String(err)))}
+            title="Open separate always-on-top Live Draft Overlay window"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-none border border-sky-500/45 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer"
           >
             <span>Open Live Overlay</span>
-            <span className="font-mono text-[9px] text-amber-300/80">[Not built yet]</span>
           </button>
         </div>
       </div>

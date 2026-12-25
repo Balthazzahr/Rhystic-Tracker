@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "overlay",
   "description": "Window capabilities for floating deck tracker and HUD overlay windows",
-  "windows": ["live-deck-tracker"],
+  "windows": ["live-deck-tracker", "live-draft-overlay"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

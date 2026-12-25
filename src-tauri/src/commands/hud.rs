@@ -846,7 +846,7 @@ fn overlay_monitor_areas(app: &tauri::AppHandle) -> Vec<OverlayMonitorArea> {
 
 /// Restores saved overlay geometry, clamping it to a currently available monitor
 /// (or centering on the primary monitor when no saved position exists).
-fn resolve_overlay_bounds(
+pub(crate) fn resolve_overlay_bounds(
     app: &tauri::AppHandle,
     saved_pos: Option<(f64, f64)>,
     saved_size: Option<(f64, f64)>,
@@ -906,7 +906,7 @@ fn resolve_overlay_bounds(
 /// Tiling window managers such as Hyprland tile normal windows by default; X11
 /// Utility/Dialog hints are treated as floating on those compositors.
 #[cfg(target_os = "linux")]
-fn configure_linux_overlay_window(window: &tauri::WebviewWindow) {
+pub(crate) fn configure_linux_overlay_window(window: &tauri::WebviewWindow) {
     use gtk::prelude::*;
     if let Ok(gtk_window) = window.gtk_window() {
         gtk_window.set_type_hint(gtk::gdk::WindowTypeHint::Utility);
@@ -917,7 +917,7 @@ fn configure_linux_overlay_window(window: &tauri::WebviewWindow) {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn configure_linux_overlay_window(_window: &tauri::WebviewWindow) {}
+pub(crate) fn configure_linux_overlay_window(_window: &tauri::WebviewWindow) {}
 
 #[tauri::command]
 pub async fn open_deck_tracker_window(app: tauri::AppHandle) -> Result<(), String> {

@@ -183,3 +183,71 @@ pub async fn draft_seed_test_ratings(
     let _ = app.emit("draft-state-updated", ());
     Ok(summary)
 }
+
+#[tauri::command]
+pub async fn open_draft_overlay_window(app: AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(existing) = app.get_webview_window("live-draft-overlay") {
+        let _ = existing.show();
+        let _ = existing.unminimize();
+        let _ = existing.set_always_on_top(true);
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+
+    let settings = crate::settings::load_settings();
+    let (x, y, width, height) = crate::commands::hud::resolve_overlay_bounds(
+        &app,
+        settings.draft_overlay_position,
+        settings.draft_overlay_size,
+        440.0,
+        660.0,
+        320.0,
+        380.0,
+    );
+
+    let window = tauri::WebviewWindowBuilder::new(
+        &app,
+        "live-draft-overlay",
+        tauri::WebviewUrl::App("index.html#/overlay/draft".into()),
+    )
+    .title("Rhystic Tracker — Live Draft Overlay")
+    .inner_size(width, height)
+    .min_inner_size(320.0, 380.0)
+    .resizable(true)
+    .always_on_top(true)
+    .decorations(false)
+    .visible(false)
+    .skip_taskbar(true)
+    .devtools(true)
+    .position(x, y)
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    crate::commands::hud::configure_linux_overlay_window(&window);
+    window.show().map_err(|e| e.to_string())?;
+    let _ = window.set_always_on_top(true);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn save_draft_overlay_bounds(
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    let mut settings = crate::settings::load_settings();
+    settings.draft_overlay_position = Some((x, y));
+    settings.draft_overlay_size = Some((width.max(1.0), height.max(1.0)));
+    crate::settings::save_settings(&settings)
+}
+
+#[tauri::command]
+pub async fn close_draft_overlay_window(app: AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(existing) = app.get_webview_window("live-draft-overlay") {
+        let _ = existing.close();
+    }
+    Ok(())
+}
