@@ -189,7 +189,7 @@ const NotBuiltBadge: React.FC<{ stage?: string }> = ({ stage }) => (
 const renderOwnedDiamonds = (count: number) => {
   const clamped = Math.max(0, Math.min(4, count));
   return (
-    <span className="font-mono text-[11px] tracking-tight whitespace-nowrap" title={`${clamped} of 4 owned`}>
+    <span className="font-mono text-xs tracking-tight whitespace-nowrap" title={`${clamped} of 4 owned`}>
       {[0, 1, 2, 3].map((i) => (
         <span key={i} className={i < clamped ? 'text-sky-400' : 'text-neutral-700'}>
           {i < clamped ? '◆' : '◇'}
@@ -286,15 +286,15 @@ const classifyColorGroup = (card: DraftCardInfo): ColorGroupKey => {
 
 const renderGroupIcon = (key: ColorGroupKey) => {
   if (key === 'W' || key === 'U' || key === 'B' || key === 'R' || key === 'G' || key === 'C') {
-    return <ManaPip symbol={key} size={13} />;
+    return <ManaPip symbol={key} size={14} />;
   }
   if (key === 'M') {
-    return <span className="ms ms-multicolor text-xs text-amber-300" />;
+    return <span className="ms ms-multicolor text-sm text-amber-300" />;
   }
   if (key === 'L') {
-    return <span className="ms ms-land text-xs text-neutral-300" />;
+    return <span className="ms ms-land text-sm text-neutral-300" />;
   }
-  return <span className="font-mono text-[11px] text-rose-300">?</span>;
+  return <span className="font-mono text-xs text-rose-300">?</span>;
 };
 
 // Progressive grade colour scale: A (emerald) -> B (teal) -> C (neutral) -> D (amber) -> F (coral-red)
@@ -737,30 +737,30 @@ export const DraftView: React.FC<DraftViewProps> = ({
       <div className="flex-1 min-h-0 overflow-y-auto pr-1">
         <div className="w-full space-y-3 pb-4">
           {/* 1. Data Source Status Strip (shows only the active source; "Idle" when idle) */}
-          <section className="bg-neutral-950/85 border border-white/10 rounded-none px-4 py-2">
-            <div className="flex items-center justify-between gap-4 flex-wrap text-xs">
+          <section className="bg-neutral-950/85 border border-white/10 rounded-none px-4 py-2.5">
+            <div className="flex items-center justify-between gap-4 flex-wrap text-[13px]">
               <div className="flex items-center gap-4 flex-wrap">
-                <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                <span className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-200">
                   Data Source
                 </span>
                 {isIdle ? (
-                  <span className="font-mono text-neutral-200">Idle</span>
+                  <span className="font-mono text-xs text-neutral-200">Idle</span>
                 ) : activeSource === 'Memory' ? (
-                  <span className="font-mono text-amber-300">
+                  <span className="font-mono text-xs text-amber-300">
                     Memory {draftState?.memory_verified ? '' : '(Unverified)'}
                   </span>
                 ) : (
-                  <span className="font-mono text-teal-300">Log</span>
+                  <span className="font-mono text-xs text-teal-300">Log</span>
                 )}
                 <span className="text-white/15">|</span>
-                <span className="font-mono tabular-nums text-neutral-400">
+                <span className="font-mono text-xs tabular-nums text-neutral-400">
                   Last Updated:{' '}
                   <span className="text-neutral-200">
                     {formatTimestamp(draftState?.last_updated || null)}
                   </span>
                 </span>
                 <span className="text-white/15">|</span>
-                <span className="font-sans text-neutral-400">
+                <span className="font-sans text-xs text-neutral-400">
                   Fallback:{' '}
                   <span
                     className={
@@ -775,10 +775,10 @@ export const DraftView: React.FC<DraftViewProps> = ({
               </div>
               <div className="flex items-center gap-3">
                 {ratingsMessage && (
-                  <span className="font-mono text-[11px] text-teal-300">{ratingsMessage}</span>
+                  <span className="font-mono text-xs text-teal-300">{ratingsMessage}</span>
                 )}
                 {errorMsg && (
-                  <span className="font-mono text-[11px] text-rose-400">{errorMsg}</span>
+                  <span className="font-mono text-xs text-rose-400">{errorMsg}</span>
                 )}
               </div>
             </div>
@@ -786,30 +786,30 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
           {/* 2. Compact Test Controls — STRICTLY Test Environment Only, above Current Draft */}
           {isTestEnv && (
-            <section className="bg-neutral-950/90 border border-purple-500/35 rounded-none px-4 py-2 space-y-2">
+            <section className="bg-neutral-950/90 border border-purple-500/35 rounded-none px-4 py-2.5 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-purple-200">
+                  <span className="text-xs font-sans font-bold uppercase tracking-wider text-purple-200">
                     Test Controls
                   </span>
-                  <span className="rounded-none border border-purple-400/40 bg-purple-500/15 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-purple-200">
+                  <span className="rounded-none border border-purple-400/40 bg-purple-500/15 px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-purple-200">
                     Test Env Only
                   </span>
                   {simStatus?.running && (
-                    <span className="rounded-none border border-teal-500/40 bg-teal-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-teal-300">
+                    <span className="rounded-none border border-teal-500/40 bg-teal-500/10 px-1.5 py-0.5 font-mono text-[11px] uppercase text-teal-300">
                       {simStatus.auto_playing ? 'Auto Running' : 'Step Mode'}
                     </span>
                   )}
                 </div>
-                <span className="text-[11px] font-mono text-neutral-400">
+                <span className="text-xs font-mono text-neutral-400">
                   Fake Player.log → Real Tailer &amp; Parser · Never touches real Player.log or rhystic.db
                 </span>
               </div>
 
               {/* Row 1: Scenarios + Playback buttons */}
-              <div className="flex items-center justify-between gap-3 flex-wrap pt-1 border-t border-white/10">
-                <div className="flex items-center gap-1 flex-wrap">
-                  <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-500 mr-1">
+              <div className="flex items-center justify-between gap-3 flex-wrap pt-1.5 border-t border-white/10">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400 mr-1">
                     Scenario:
                   </span>
                   {TEST_SCENARIOS.map((sc) => {
@@ -820,7 +820,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         type="button"
                         onClick={() => setSelectedScenario(sc.id)}
                         title={sc.summary}
-                        className={`px-2 py-0.5 rounded-none border text-[11px] font-mono transition-colors cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-none border text-xs font-mono transition-colors cursor-pointer ${
                           active
                             ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
                             : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200'
@@ -832,12 +832,12 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   })}
                 </div>
 
-                <div className="flex items-center gap-1 flex-wrap">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={handleStart}
-                    className="px-2.5 py-0.5 rounded-none border border-teal-500/50 bg-teal-500/15 hover:bg-teal-500/25 text-teal-200 text-[11px] font-mono uppercase cursor-pointer disabled:opacity-40"
+                    className="px-2.5 py-1 rounded-none border border-teal-500/50 bg-teal-500/15 hover:bg-teal-500/25 text-teal-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-40"
                   >
                     Start
                   </button>
@@ -845,7 +845,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     type="button"
                     disabled={busy || !simStatus?.running || simStatus.auto_playing}
                     onClick={() => handlePick([])}
-                    className="px-2 py-0.5 rounded-none border border-white/25 bg-white/[0.06] hover:bg-white/[0.12] text-neutral-200 text-[11px] font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 rounded-none border border-white/25 bg-white/[0.06] hover:bg-white/[0.12] text-neutral-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     Next Pick
                   </button>
@@ -853,7 +853,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     type="button"
                     disabled={busy || !simStatus?.running || simStatus.auto_playing}
                     onClick={() => handleSetAuto(true)}
-                    className="px-2 py-0.5 rounded-none border border-white/25 bg-white/[0.06] hover:bg-white/[0.12] text-neutral-200 text-[11px] font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 rounded-none border border-white/25 bg-white/[0.06] hover:bg-white/[0.12] text-neutral-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     Auto
                   </button>
@@ -861,7 +861,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     type="button"
                     disabled={busy || !simStatus?.auto_playing}
                     onClick={() => handleSetAuto(false)}
-                    className="px-2 py-0.5 rounded-none border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-[11px] font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-2.5 py-1 rounded-none border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     Pause
                   </button>
@@ -869,7 +869,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={handleReset}
-                    className="px-2 py-0.5 rounded-none border border-white/20 bg-white/[0.03] hover:bg-white/[0.08] text-neutral-300 text-[11px] font-mono uppercase cursor-pointer disabled:opacity-40"
+                    className="px-2.5 py-1 rounded-none border border-white/20 bg-white/[0.03] hover:bg-white/[0.08] text-neutral-300 text-xs font-mono uppercase cursor-pointer disabled:opacity-40"
                   >
                     Reset
                   </button>
@@ -878,7 +878,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     disabled={refreshingRatings}
                     onClick={handleSeedTestRatings}
                     title="Load synthetic test ratings into rhystic_dev.db to test Stage C scoring offline"
-                    className="ml-1 px-2 py-0.5 rounded-none border border-purple-400/40 bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 text-[11px] font-mono uppercase cursor-pointer disabled:opacity-40"
+                    className="ml-1 px-2.5 py-1 rounded-none border border-purple-400/40 bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-40"
                   >
                     Load Test Ratings
                   </button>
@@ -886,9 +886,9 @@ export const DraftView: React.FC<DraftViewProps> = ({
               </div>
 
               {/* Row 2: Memory Test Mode + Pack Source & Line Format Provenance */}
-              <div className="flex items-center justify-between gap-3 flex-wrap pt-1.5 border-t border-white/5 text-[11px]">
+              <div className="flex items-center justify-between gap-3 flex-wrap pt-1.5 border-t border-white/5 text-xs">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-500 mr-0.5">
+                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400 mr-0.5">
                     Fake Memory:
                   </span>
                   {MEMORY_MODES.map((m) => {
@@ -899,7 +899,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         type="button"
                         onClick={() => handleMemoryModeChange(m.id)}
                         title={m.detail}
-                        className={`px-2 py-0.5 rounded-none border font-mono transition-colors cursor-pointer ${
+                        className={`px-2.5 py-0.5 rounded-none border text-xs font-mono transition-colors cursor-pointer ${
                           active
                             ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
                             : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200'
@@ -921,10 +921,10 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       {simStatus?.pack_source || 'None'}
                     </span>
                   </span>
-                  <span className="border border-teal-500/40 bg-teal-500/10 px-1.5 py-0.5 text-[10px] text-teal-300 tabular-nums">
+                  <span className="border border-teal-500/40 bg-teal-500/10 px-1.5 py-0.5 text-[11px] text-teal-300 tabular-nums">
                     fixture-verified: {simStatus?.fixture_verified_count ?? 0}
                   </span>
-                  <span className="border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300 tabular-nums">
+                  <span className="border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-300 tabular-nums">
                     provisional: {simStatus?.provisional_count ?? 0}
                   </span>
                 </div>
@@ -936,24 +936,24 @@ export const DraftView: React.FC<DraftViewProps> = ({
           <section className="bg-neutral-950/85 border border-white/10 rounded-none px-4 py-3 space-y-3">
             <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/10 flex-wrap">
               <div className="flex items-center gap-4 flex-wrap">
-                <h2 className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                <h2 className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-200">
                   Current Draft
                 </h2>
-                <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-neutral-400">
+                <div className="flex items-center gap-3 text-[13px] font-mono tabular-nums text-neutral-400">
                   <span>
-                    Set: <strong className="text-neutral-200">{draftState?.set_code || '—'}</strong>
+                    Set: <strong className="text-white">{draftState?.set_code || '—'}</strong>
                   </span>
                   <span className="text-white/15">|</span>
                   <span>
                     Format:{' '}
-                    <strong className="text-neutral-200">
+                    <strong className="text-white">
                       {draftState && draftState.phase !== 'idle' ? draftState.format : '—'}
                     </strong>
                   </span>
                   <span className="text-white/15">|</span>
                   <span>
                     Pack / Pick:{' '}
-                    <strong className="text-neutral-200">
+                    <strong className="text-white">
                       {draftState && draftState.phase === 'drafting'
                         ? `P${draftState.pack_number}P${draftState.pick_number}${
                             picksPerStep > 1 ? ` (Pick ${picksPerStep})` : ''
@@ -969,7 +969,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
               {/* Clear colour-pair ratings filter */}
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span
-                  className="text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400 mr-0.5 cursor-help underline decoration-dotted decoration-white/25"
+                  className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300 mr-0.5 cursor-help underline decoration-dotted decoration-white/25"
                   title="Choose which archetype's win-rate data to use when rating this pack and calculating deck targets."
                 >
                   Rate Pack For:
@@ -981,7 +981,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     setColorFilter('ALL');
                   }}
                   title="Rate cards using All Decks win rates across every archetype"
-                  className={`px-2 py-0.5 rounded-none border text-[11px] font-mono cursor-pointer ${
+                  className={`px-2.5 py-0.5 rounded-none border text-xs font-mono cursor-pointer ${
                     effectiveColorFilter === 'ALL'
                       ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
                       : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-neutral-200'
@@ -1001,16 +1001,16 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         setColorFilter(ep.pair);
                       }}
                       title={`Detected from your pool (${ep.pool_matches} cards). Click to rate this pack specifically for ${ep.pair} decks.`}
-                      className={`px-2 py-0.5 rounded-none border text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer ${
+                      className={`px-2.5 py-0.5 rounded-none border text-xs font-mono inline-flex items-center gap-1 cursor-pointer ${
                         active
                           ? 'border-teal-400/60 bg-teal-500/15 text-teal-200 font-semibold'
                           : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
                       }`}
                     >
-                      <ManaPip symbol={ep.pair[0]} size={11} />
-                      <ManaPip symbol={ep.pair[1]} size={11} />
+                      <ManaPip symbol={ep.pair[0]} size={13} />
+                      <ManaPip symbol={ep.pair[1]} size={13} />
                       <span>{ep.pair}</span>
-                      {isPinned && <Pin className="w-2.5 h-2.5 text-amber-300" />}
+                      {isPinned && <Pin className="w-3 h-3 text-amber-300" />}
                     </button>
                   );
                 })}
@@ -1020,9 +1020,9 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       type="button"
                       onClick={() => setPinnedPair(null)}
                       title={`Locked to ${pinnedPair} ratings — click to unlock`}
-                      className="px-2 py-0.5 rounded-none border border-amber-400/50 bg-amber-500/15 text-amber-200 text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-0.5 rounded-none border border-amber-400/50 bg-amber-500/15 text-amber-200 text-xs font-mono inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <Pin className="w-2.5 h-2.5" />
+                      <Pin className="w-3 h-3" />
                       <span>{pinnedPair} ×</span>
                     </button>
                   )}
@@ -1030,7 +1030,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   type="button"
                   onClick={() => setShowAllPairsPicker((v) => !v)}
                   title="Manually pick any colour pair to rate this pack for (useful when pivoting colours)"
-                  className="px-2 py-0.5 rounded-none border border-white/15 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-300 text-[10px] font-mono uppercase cursor-pointer"
+                  className="px-2.5 py-0.5 rounded-none border border-white/15 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-300 text-[11px] font-mono uppercase cursor-pointer"
                 >
                   {showAllPairsPicker ? 'Close Pairs' : 'Choose Pair ▾'}
                 </button>
@@ -1038,8 +1038,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
             </div>
 
             {showAllPairsPicker && (
-              <div className="flex items-center gap-1.5 flex-wrap pb-1.5 border-b border-white/10">
-                <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400 mr-1">
+              <div className="flex items-center gap-1.5 flex-wrap pb-2 border-b border-white/10">
+                <span className="text-[11px] font-sans uppercase tracking-wider text-neutral-400 mr-1">
                   Rate &amp; target for colour pair:
                 </span>
                 {GUILD_PAIRS.map((pair) => {
@@ -1052,14 +1052,14 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         setPinnedPair(isPinned ? null : pair);
                         setShowAllPairsPicker(false);
                       }}
-                      className={`px-1.5 py-0.5 rounded-none border text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-none border text-xs font-mono inline-flex items-center gap-1 cursor-pointer ${
                         isPinned
                           ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
                           : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
                       }`}
                     >
-                      <ManaPip symbol={pair[0]} size={11} />
-                      <ManaPip symbol={pair[1]} size={11} />
+                      <ManaPip symbol={pair[0]} size={13} />
+                      <ManaPip symbol={pair[1]} size={13} />
                       <span>{pair}</span>
                     </button>
                   );
@@ -1067,13 +1067,13 @@ export const DraftView: React.FC<DraftViewProps> = ({
               </div>
             )}
 
-            {/* Stage C Pick Highlights: Best Overall + Best For Your Colours + Pivot Flag */}
+            {/* Stage C Pick Highlights: Best Overall + Best For Your Deck + Pivot Flag */}
             {pack.length > 0 && evaluation && (
               evaluation.has_data ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
                   {evaluation.best_overall && (
-                    <div className="px-3 py-2 bg-white/[0.03] border border-teal-500/35 rounded-none">
-                      <div className="flex items-center justify-between gap-2 text-[10px] font-sans font-semibold uppercase tracking-wider text-teal-300">
+                    <div className="px-3.5 py-2.5 bg-white/[0.03] border border-teal-500/35 rounded-none">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-teal-300">
                         <span>Best Overall</span>
                         <span className="font-mono">
                           {evaluation.best_overall.letter_grade || 'Low Sample'}
@@ -1082,18 +1082,18 @@ export const DraftView: React.FC<DraftViewProps> = ({
                             : ''}
                         </span>
                       </div>
-                      <div className="text-xs font-sans font-semibold text-white truncate mt-0.5">
+                      <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
                         {evaluation.best_overall.card_name}
                       </div>
-                      <div className="text-[11px] font-sans text-neutral-400 mt-0.5">
+                      <div className="text-xs font-sans text-neutral-300 mt-0.5">
                         {evaluation.best_overall.reason}
                       </div>
                     </div>
                   )}
 
                   {evaluation.best_for_colors && (
-                    <div className="px-3 py-2 bg-white/[0.03] border border-sky-500/35 rounded-none">
-                      <div className="flex items-center justify-between gap-2 text-[10px] font-sans font-semibold uppercase tracking-wider text-sky-300">
+                    <div className="px-3.5 py-2.5 bg-white/[0.03] border border-sky-500/35 rounded-none">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-sky-300">
                         <span>Best For Your Deck</span>
                         <span className="font-mono">
                           {evaluation.best_for_colors.letter_grade || 'Low Sample'}
@@ -1102,27 +1102,27 @@ export const DraftView: React.FC<DraftViewProps> = ({
                             : ''}
                         </span>
                       </div>
-                      <div className="text-xs font-sans font-semibold text-white truncate mt-0.5">
+                      <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
                         {evaluation.best_for_colors.card_name}
                       </div>
-                      <div className="text-[11px] font-sans text-neutral-400 mt-0.5">
+                      <div className="text-xs font-sans text-neutral-300 mt-0.5">
                         {evaluation.best_for_colors.reason}
                       </div>
                     </div>
                   )}
 
                   {evaluation.pivot_flag && (
-                    <div className="px-3 py-2 bg-amber-500/[0.08] border border-amber-400/45 rounded-none">
-                      <div className="flex items-center justify-between gap-2 text-[10px] font-sans font-semibold uppercase tracking-wider text-amber-300">
+                    <div className="px-3.5 py-2.5 bg-amber-500/[0.08] border border-amber-400/45 rounded-none">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-amber-300">
                         <span>Worth Switching For</span>
                         <span className="font-mono">
                           {evaluation.pivot_flag.letter_grade || 'Bomb'}
                         </span>
                       </div>
-                      <div className="text-xs font-sans font-semibold text-white truncate mt-0.5">
+                      <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
                         {evaluation.pivot_flag.card_name}
                       </div>
-                      <div className="text-[11px] font-sans text-amber-200/80 mt-0.5">
+                      <div className="text-xs font-sans text-amber-200/85 mt-0.5">
                         {evaluation.pivot_flag.reason}
                       </div>
                     </div>
@@ -1142,16 +1142,16 @@ export const DraftView: React.FC<DraftViewProps> = ({
             )}
 
             {/* Responsive split: stacked cleanly up to 2xl (1536px); balanced 50/50 split on wide/ultrawide with zero horizontal scroll */}
-            <div className="grid grid-cols-1 2xl:grid-cols-[minmax(580px,50%)_minmax(0,1fr)] gap-5 items-start">
+            <div className="grid grid-cols-1 2xl:grid-cols-[minmax(620px,50%)_minmax(0,1fr)] gap-5 items-start">
               {/* Current Pack (compact aligned columns — never scrolls horizontally) */}
               <div className="min-w-0">
                 <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                    <span className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-200">
                       Current Pack
                     </span>
                     {canClickPick && pack.length > 0 && (
-                      <span className="text-[11px] font-mono text-teal-300">
+                      <span className="text-xs font-mono text-teal-300">
                         ·{' '}
                         {picksPerStep > 1
                           ? `Click ${Math.min(picksPerStep, pack.length)} cards (${pendingPicks.length}/${Math.min(picksPerStep, pack.length)})`
@@ -1159,45 +1159,45 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] font-mono tabular-nums text-neutral-400">
+                  <span className="text-xs font-mono tabular-nums text-neutral-400">
                     {pack.length} {pack.length === 1 ? 'card' : 'cards'}
                   </span>
                 </div>
 
-                {/* Compact aligned column header with plain-language hover tooltips */}
-                <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-white/10 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
+                {/* Aligned column header matching Match History sizing with plain-language hover tooltips */}
+                <div className="flex items-center gap-1.5 px-2 py-2 border-b border-white/10 text-xs font-sans font-bold text-neutral-200">
                   <div className="w-5 shrink-0 text-center" aria-label="Card Type" />
                   <div className="w-6 shrink-0 text-center" title="Card Rarity (M = Mythic, R = Rare, U = Uncommon, C = Common)">
                     Rar
                   </div>
-                  <div className="flex-1 min-w-[110px] text-left">Card</div>
-                  <div className="w-[62px] shrink-0 text-right">Cost</div>
-                  <div className="w-[88px] shrink-0 text-left hidden lg:block">Type</div>
+                  <div className="flex-1 min-w-[120px] text-left">Card</div>
+                  <div className="w-[70px] shrink-0 text-right">Cost</div>
+                  <div className="w-[96px] shrink-0 text-left hidden lg:block">Type</div>
                   <div
-                    className="w-[40px] shrink-0 text-center cursor-help underline decoration-dotted decoration-white/25"
+                    className="w-[44px] shrink-0 text-center cursor-help underline decoration-dotted decoration-white/25"
                     title="Letter Grade computed from 17Lands Games-in-Hand Win Rate relative to the set average (A+ best to F worst)."
                   >
                     Grade
                   </div>
                   <div
-                    className="w-[52px] shrink-0 text-center cursor-help underline decoration-dotted decoration-white/25"
+                    className="w-[56px] shrink-0 text-center cursor-help underline decoration-dotted decoration-white/25"
                     title="Win Rate (GIH WR): Win rate when this card is in your opening hand or drawn during the game. Green > 50%, Red < 50%."
                   >
                     WR
                   </div>
                   <div
-                    className="w-[40px] shrink-0 text-center hidden md:block cursor-help underline decoration-dotted decoration-white/25"
+                    className="w-[44px] shrink-0 text-center hidden md:block cursor-help underline decoration-dotted decoration-white/25"
                     title="ALSA (Average Last Seen At): The average pick number when this card is last seen in a pack. Higher = likely to wheel; lower = taken early."
                   >
                     ALSA
                   </div>
                   <div
-                    className="w-[44px] shrink-0 text-center hidden md:block cursor-help underline decoration-dotted decoration-white/25"
+                    className="w-[48px] shrink-0 text-center hidden md:block cursor-help underline decoration-dotted decoration-white/25"
                     title="IWD (Improvement When Drawn): Win-rate change in percentage points when you draw this card vs. when it stays in your library."
                   >
                     IWD
                   </div>
-                  <div className="w-[52px] shrink-0 text-center">Owned</div>
+                  <div className="w-[56px] shrink-0 text-center">Owned</div>
                 </div>
 
                 {pack.length === 0 ? (
@@ -1299,7 +1299,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           onMouseMove={(e) => moveCardPreview(card, e)}
                           onMouseLeave={() => setHoveredCard(null)}
                           style={highlightStyle}
-                          className={`flex items-center gap-1.5 px-2 py-1 text-xs transition-colors cursor-pointer hover:bg-white/[0.07] ${highlightOutline}`}
+                          className={`flex items-center gap-1.5 px-2 py-1.5 text-[13px] transition-colors cursor-pointer hover:bg-white/[0.07] ${highlightOutline}`}
                         >
                           <div
                             className="w-5 shrink-0 flex items-center justify-center"
@@ -1307,18 +1307,18 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           >
                             {card.known ? (
                               <span
-                                className={`ms ${cardTypeIconClass(card.card_type)} text-[13px] leading-none`}
+                                className={`ms ${cardTypeIconClass(card.card_type)} text-[14px] leading-none`}
                                 style={{ color: rColor }}
                               />
                             ) : (
-                              <span className="font-mono text-[11px] text-rose-400">?</span>
+                              <span className="font-mono text-xs text-rose-400">?</span>
                             )}
                           </div>
 
                           <div className="w-6 shrink-0 flex items-center justify-center">
                             <span
                               title={rFull}
-                              className="inline-flex items-center justify-center w-5 h-4 rounded-none border font-mono text-[10px] font-bold leading-none"
+                              className="inline-flex items-center justify-center w-5 h-[18px] rounded-none border font-mono text-[11px] font-bold leading-none"
                               style={{
                                 backgroundColor: `${rColor}22`,
                                 borderColor: `${rColor}66`,
@@ -1329,46 +1329,46 @@ export const DraftView: React.FC<DraftViewProps> = ({
                             </span>
                           </div>
 
-                          <div className="flex-1 min-w-[110px] flex items-center gap-1.5 overflow-hidden">
+                          <div className="flex-1 min-w-[120px] flex items-center gap-1.5 overflow-hidden">
                             <span
-                              className={`truncate font-medium ${
+                              className={`truncate font-semibold ${
                                 card.known ? 'text-neutral-100 font-sans' : 'text-rose-300 font-mono'
                               }`}
                             >
                               {card.name}
                             </span>
                             {isBestOverall && (
-                              <span className="shrink-0 border border-teal-400/60 bg-teal-500/20 px-1 py-0 text-[9px] font-mono font-bold uppercase text-teal-200">
+                              <span className="shrink-0 border border-teal-400/60 bg-teal-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-teal-200">
                                 Top
                               </span>
                             )}
                             {isBestColors && (
-                              <span className="shrink-0 border border-sky-400/60 bg-sky-500/20 px-1 py-0 text-[9px] font-mono font-bold uppercase text-sky-200">
+                              <span className="shrink-0 border border-sky-400/60 bg-sky-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-sky-200">
                                 Deck
                               </span>
                             )}
                             {isPivot && (
-                              <span className="shrink-0 border border-amber-400/60 bg-amber-500/20 px-1 py-0 text-[9px] font-mono font-bold uppercase text-amber-200">
+                              <span className="shrink-0 border border-amber-400/60 bg-amber-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-amber-200">
                                 Switch?
                               </span>
                             )}
                             {!card.known && (
-                              <span className="shrink-0 border border-rose-400/40 bg-rose-500/15 px-1 py-0 text-[9px] font-mono uppercase text-rose-300">
+                              <span className="shrink-0 border border-rose-400/40 bg-rose-500/15 px-1 py-0 text-[10px] font-mono uppercase text-rose-300">
                                 Unknown
                               </span>
                             )}
                           </div>
 
-                          <div className="w-[62px] shrink-0 flex items-center justify-end">
+                          <div className="w-[70px] shrink-0 flex items-center justify-end">
                             {card.known && card.mana_cost ? (
-                              <RenderManaCost costStr={card.mana_cost} size={12} />
+                              <RenderManaCost costStr={card.mana_cost} size={14} />
                             ) : (
-                              <span className="text-neutral-600 font-mono text-[11px]">—</span>
+                              <span className="text-neutral-600 font-mono text-xs">—</span>
                             )}
                           </div>
 
                           <div
-                            className="w-[88px] shrink-0 text-[11px] text-neutral-400 truncate hidden lg:block"
+                            className="w-[96px] shrink-0 text-xs text-neutral-400 truncate hidden lg:block"
                             title={card.card_type || undefined}
                           >
                             {compactType || '—'}
@@ -1376,7 +1376,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
                           {/* Separate Grade column with progressive colour scale */}
                           <div
-                            className="w-[40px] shrink-0 text-center font-mono text-[11px] font-bold tabular-nums"
+                            className="w-[44px] shrink-0 text-center font-mono text-xs font-bold tabular-nums"
                             title={score?.reason || undefined}
                           >
                             {score ? (
@@ -1385,7 +1385,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                   {score.letter_grade}
                                   {score.low_sample && (
                                     <span
-                                      className="text-[9px] text-amber-300 ml-0.5"
+                                      className="text-[10px] text-amber-300 ml-0.5"
                                       title="Pair low sample — fell back to All Decks GIH WR"
                                     >
                                       *
@@ -1394,7 +1394,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                 </span>
                               ) : (
                                 <span
-                                  className="text-amber-300 text-[10px] font-normal"
+                                  className="text-amber-300 text-[11px] font-normal"
                                   title={`Low sample (${score.gih_games} games) — ranked by ATA`}
                                 >
                                   Low
@@ -1407,7 +1407,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
                           {/* Separate Win Rate column: >50% green, <50% red */}
                           <div
-                            className="w-[52px] shrink-0 text-center font-mono text-[11px] tabular-nums"
+                            className="w-[56px] shrink-0 text-center font-mono text-xs tabular-nums"
                             title={
                               score?.gih_wr !== null && score?.gih_wr !== undefined
                                 ? `${(score.gih_wr * 100).toFixed(1)}% GIH Win Rate (${score.gih_games} games)`
@@ -1422,7 +1422,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                   {(score.gih_wr * 100).toFixed(1)}%
                                 </span>
                               ) : (
-                                <span className="text-amber-300/80 text-[10px]">
+                                <span className="text-amber-300/80 text-[11px]">
                                   {score.gih_games}g
                                 </span>
                               )
@@ -1432,7 +1432,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           </div>
 
                           {/* ALSA */}
-                          <div className="w-[40px] shrink-0 text-center font-mono text-[11px] tabular-nums hidden md:block">
+                          <div className="w-[44px] shrink-0 text-center font-mono text-xs tabular-nums hidden md:block">
                             {score?.alsa !== null && score?.alsa !== undefined ? (
                               <span className={score.alsa >= 6.5 ? 'text-amber-300' : 'text-neutral-300'}>
                                 {score.alsa.toFixed(1)}
@@ -1443,7 +1443,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           </div>
 
                           {/* IWD */}
-                          <div className="w-[44px] shrink-0 text-center font-mono text-[11px] tabular-nums hidden md:block">
+                          <div className="w-[48px] shrink-0 text-center font-mono text-xs tabular-nums hidden md:block">
                             {score?.iwd !== null && score?.iwd !== undefined ? (
                               <span
                                 className={
@@ -1462,7 +1462,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                             )}
                           </div>
 
-                          <div className="w-[52px] shrink-0 text-center">
+                          <div className="w-[56px] shrink-0 text-center">
                             {card.known ? (
                               renderOwnedDiamonds(card.owned_count)
                             ) : (
@@ -1476,7 +1476,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                 )}
 
                 {evaluation?.has_data && (
-                  <div className="pt-2 text-[10px] font-mono text-neutral-500">
+                  <div className="pt-2 text-[11px] font-mono text-neutral-500">
                     {evaluation.attribution}
                   </div>
                 )}
@@ -1485,37 +1485,37 @@ export const DraftView: React.FC<DraftViewProps> = ({
               {/* Picked Pool — grouped by colour in balanced auto-fit columns, sorted by mana value */}
               <div className="min-w-0 flex flex-col border-t 2xl:border-t-0 2xl:border-l border-white/10 pt-3 2xl:pt-0 2xl:pl-5">
                 <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
-                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                  <span className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-200">
                     Picked Pool
                   </span>
-                  <span className="text-[11px] font-mono tabular-nums text-neutral-400">
+                  <span className="text-xs font-mono tabular-nums text-neutral-400">
                     {pool.length} {pool.length === 1 ? 'card' : 'cards'}
                   </span>
                 </div>
 
                 {/* Winning-deck composition targets + 6-bucket mana curve */}
-                <div className="py-2 border-b border-white/10 space-y-2">
+                <div className="py-2.5 border-b border-white/10 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-3.5 text-[11px] font-mono tabular-nums text-neutral-300 flex-wrap">
-                      <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400">
+                    <div className="flex items-center gap-4 text-xs font-mono tabular-nums text-neutral-200 flex-wrap">
+                      <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
                         Deck Target ({deckTarget?.color_filter || '—'})
                       </span>
                       <span className="flex items-center gap-1">
-                        <span className="ms ms-creature text-xs text-neutral-300" />
+                        <span className="ms ms-creature text-sm text-neutral-300" />
                         {creatureCount} /{' '}
                         {deckTarget
                           ? `${deckTarget.target_creatures_min}–${deckTarget.target_creatures_max}`
                           : '—'}
                       </span>
                       <span className="flex items-center gap-1">
-                        <span className="ms ms-instant text-xs text-neutral-300" />
+                        <span className="ms ms-instant text-sm text-neutral-300" />
                         {spellCount} /{' '}
                         {deckTarget
                           ? `${deckTarget.target_spells_min}–${deckTarget.target_spells_max}`
                           : '—'}
                       </span>
                       <span className="flex items-center gap-1">
-                        <span className="ms ms-land text-xs text-neutral-300" />
+                        <span className="ms ms-land text-sm text-neutral-300" />
                         {landCount} / {deckTarget ? deckTarget.target_lands : '—'}
                       </span>
                     </div>
@@ -1524,10 +1524,10 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
                   {/* Vertical Mana Curve histogram: generic mana pips ABOVE, counts in hover tooltip */}
                   <div className="pt-1 space-y-1">
-                    <div className="flex items-center justify-between text-[10px] font-sans uppercase tracking-wider text-neutral-500">
+                    <div className="flex items-center justify-between text-[11px] font-sans uppercase tracking-wider text-neutral-400">
                       <span>Mana Curve (Non-Land Spells)</span>
                       {deckTarget && (
-                        <span className="font-mono normal-case text-neutral-500">
+                        <span className="font-mono normal-case text-neutral-400">
                           Dashed line = winning {deckTarget.color_filter} target
                         </span>
                       )}
@@ -1555,7 +1555,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                   : `${label} Mana: ${cur} card(s) in pool`
                               }
                             >
-                              <ManaPip symbol={label} size={16} />
+                              <ManaPip symbol={label} size={18} />
                               <div className="relative w-full h-14 bg-white/[0.03] border border-white/10 flex items-end cursor-help">
                                 {cur > 0 && (
                                   <div
@@ -1580,18 +1580,18 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
                 {groupedPool.length === 0 ? (
                   <div className="py-8 text-center">
-                    <p className="text-xs font-sans text-neutral-400">No cards picked yet.</p>
+                    <p className="text-[13px] font-sans text-neutral-400">No cards picked yet.</p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-x-5 gap-y-3.5 pt-2.5 items-start">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-x-5 gap-y-4 pt-3 items-start">
                     {groupedPool.map((group) => (
                       <div key={group.key} className="space-y-0.5 min-w-0">
-                        <div className="flex items-center justify-between pb-1 border-b border-white/10">
-                          <span className="flex items-center gap-1.5 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-200">
+                        <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
+                          <span className="flex items-center gap-1.5 text-xs font-sans font-bold uppercase tracking-wider text-neutral-100">
                             {renderGroupIcon(group.key)}
                             <span>{group.label}</span>
                           </span>
-                          <span className="text-[10px] font-mono tabular-nums text-neutral-400">
+                          <span className="text-xs font-mono tabular-nums text-neutral-400">
                             {group.total}
                           </span>
                         </div>
@@ -1603,24 +1603,24 @@ export const DraftView: React.FC<DraftViewProps> = ({
                               onMouseEnter={(e) => showCardPreview(card, e)}
                               onMouseMove={(e) => moveCardPreview(card, e)}
                               onMouseLeave={() => setHoveredCard(null)}
-                              className="flex items-center justify-between gap-2 py-1 px-1 text-xs cursor-pointer hover:bg-white/[0.05] transition-colors"
+                              className="flex items-center justify-between gap-2 py-1.5 px-1 text-[13px] cursor-pointer hover:bg-white/[0.05] transition-colors"
                             >
                               <div className="flex items-center gap-1.5 min-w-0">
                                 {card.known && (
                                   <span
-                                    className={`ms ${cardTypeIconClass(card.card_type)} text-[11px] shrink-0 opacity-75`}
+                                    className={`ms ${cardTypeIconClass(card.card_type)} text-[13px] shrink-0 opacity-80`}
                                     style={{ color: rarityColor(card.rarity) }}
                                   />
                                 )}
                                 {qty > 1 && (
-                                  <span className="font-mono text-[10px] text-teal-300 shrink-0 tabular-nums">
+                                  <span className="font-mono text-xs text-teal-300 shrink-0 tabular-nums">
                                     {qty}×
                                   </span>
                                 )}
                                 <span
-                                  className={`truncate ${
+                                  className={`truncate font-medium ${
                                     card.known
-                                      ? 'text-neutral-200 font-sans'
+                                      ? 'text-neutral-100 font-sans'
                                       : 'text-rose-300 font-mono'
                                   }`}
                                 >
@@ -1629,9 +1629,9 @@ export const DraftView: React.FC<DraftViewProps> = ({
                               </div>
                               <span className="shrink-0 inline-flex items-center">
                                 {card.known && card.mana_cost ? (
-                                  <RenderManaCost costStr={card.mana_cost} size={12} />
+                                  <RenderManaCost costStr={card.mana_cost} size={14} />
                                 ) : (
-                                  <span className="font-mono text-[10px] text-neutral-600">—</span>
+                                  <span className="font-mono text-xs text-neutral-600">—</span>
                                 )}
                               </span>
                             </div>
@@ -1649,19 +1649,19 @@ export const DraftView: React.FC<DraftViewProps> = ({
           <section className="bg-neutral-950/85 border border-white/10 rounded-none px-4 py-3 space-y-2">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
               <div className="flex items-center gap-2">
-                <h2 className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                <h2 className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-200">
                   Past Drafts &amp; Pick-by-Pick Replay
                 </h2>
-                <span className="font-mono text-[10px] tabular-nums text-neutral-500">
+                <span className="font-mono text-xs tabular-nums text-neutral-400">
                   ({draftHistory.length} saved)
                 </span>
               </div>
-              <span className="text-[10px] font-mono text-neutral-500">
+              <span className="text-xs font-mono text-neutral-500">
                 Snapshots recorded automatically on each pick
               </span>
             </div>
 
-            <div className="grid grid-cols-12 px-2 py-1 border-b border-white/5 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
+            <div className="grid grid-cols-12 px-2 py-2 border-b border-white/10 text-xs font-sans font-bold text-neutral-200">
               <div className="col-span-3 text-left">Date</div>
               <div className="col-span-1 text-center">Set</div>
               <div className="col-span-2 text-center">Format</div>
@@ -1672,12 +1672,12 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
             {draftHistory.length === 0 ? (
               <div className="py-5 px-4 text-center">
-                <p className="text-xs font-sans text-neutral-400">
+                <p className="text-[13px] font-sans text-neutral-400">
                   No drafts recorded yet. Start a live draft (or run a test draft above) to record pick-by-pick snapshots for replay.
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-white/5 max-h-[280px] overflow-y-auto">
+              <div className="divide-y divide-white/5 max-h-[300px] overflow-y-auto">
                 {draftHistory.map((item) => {
                   const deltaPct =
                     item.avg_wr_delta !== null ? item.avg_wr_delta * 100 : null;
@@ -1692,9 +1692,9 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   return (
                     <div
                       key={item.draft_id}
-                      className="grid grid-cols-12 items-center gap-2 px-2 py-1.5 text-xs hover:bg-white/[0.03] transition-colors"
+                      className="grid grid-cols-12 items-center gap-2 px-2 py-2 text-[13px] hover:bg-white/[0.04] transition-colors"
                     >
-                      <div className="col-span-3 flex items-center gap-1.5 min-w-0 font-mono text-[11px] tabular-nums text-neutral-200">
+                      <div className="col-span-3 flex items-center gap-2 min-w-0 font-mono text-xs tabular-nums text-neutral-200">
                         <span className="truncate">
                           {(() => {
                             try {
@@ -1710,33 +1710,33 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           })()}
                         </span>
                         {item.is_simulated && (
-                          <span className="shrink-0 border border-purple-400/40 bg-purple-500/15 px-1 py-0 text-[9px] uppercase text-purple-200">
+                          <span className="shrink-0 border border-purple-400/40 bg-purple-500/15 px-1.5 py-0 text-[10px] uppercase text-purple-200">
                             Sim
                           </span>
                         )}
                         {!item.completed_at && (
-                          <span className="shrink-0 border border-amber-400/35 bg-amber-500/10 px-1 py-0 text-[9px] uppercase text-amber-300">
+                          <span className="shrink-0 border border-amber-400/35 bg-amber-500/10 px-1.5 py-0 text-[10px] uppercase text-amber-300">
                             Live
                           </span>
                         )}
                       </div>
 
-                      <div className="col-span-1 flex items-center justify-center gap-1 font-mono text-[11px] text-neutral-200">
+                      <div className="col-span-1 flex items-center justify-center gap-1.5 font-mono text-xs font-semibold text-neutral-100">
                         <span
-                          className={`ss ss-${item.set_code.toLowerCase()} text-sm text-neutral-300`}
+                          className={`ss ss-${item.set_code.toLowerCase()} text-base text-neutral-300`}
                         />
                         <span>{item.set_code}</span>
                       </div>
 
-                      <div className="col-span-2 text-center font-sans text-[11px] text-neutral-200 truncate">
+                      <div className="col-span-2 text-center font-sans text-[13px] font-medium text-neutral-100 truncate">
                         {item.format}
                       </div>
 
-                      <div className="col-span-1 text-center font-mono text-[11px] text-teal-300">
+                      <div className="col-span-1 text-center font-mono text-xs text-teal-300">
                         {item.source}
                       </div>
 
-                      <div className="col-span-3 text-center font-mono text-[11px] tabular-nums text-neutral-300 flex items-center justify-center gap-2 flex-wrap">
+                      <div className="col-span-3 text-center font-mono text-xs tabular-nums text-neutral-200 flex items-center justify-center gap-2 flex-wrap">
                         <span>
                           {item.pick_count}p / {item.pool_count}c
                         </span>
@@ -1767,7 +1767,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setReplayDraftId(item.draft_id)}
-                          className="px-2.5 py-0.5 rounded-none border border-teal-500/45 bg-teal-500/10 hover:bg-teal-500/20 text-teal-200 text-[10px] font-sans font-semibold uppercase tracking-wider cursor-pointer"
+                          className="px-3 py-1 rounded-none border border-teal-500/45 bg-teal-500/10 hover:bg-teal-500/20 text-teal-200 text-[11px] font-sans font-semibold uppercase tracking-wider cursor-pointer"
                         >
                           Replay
                         </button>
@@ -1777,7 +1777,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           onMouseLeave={() => {
                             if (confirmDeleteId === item.draft_id) setConfirmDeleteId(null);
                           }}
-                          className={`px-2 py-0.5 rounded-none border text-[10px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-none border text-[11px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
                             confirmDeleteId === item.draft_id
                               ? 'border-rose-400 bg-rose-500/25 text-rose-100'
                               : 'border-white/15 bg-white/[0.03] hover:bg-rose-500/15 hover:border-rose-400/40 text-neutral-400 hover:text-rose-200'
@@ -1803,25 +1803,25 @@ export const DraftView: React.FC<DraftViewProps> = ({
               >
                 <div className="flex items-center gap-2">
                   {traceExpanded ? (
-                    <ChevronDown className="w-3.5 h-3.5 text-purple-300" />
+                    <ChevronDown className="w-4 h-4 text-purple-300" />
                   ) : (
-                    <ChevronRight className="w-3.5 h-3.5 text-purple-300" />
+                    <ChevronRight className="w-4 h-4 text-purple-300" />
                   )}
-                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-purple-200">
+                  <span className="text-xs font-sans font-bold uppercase tracking-wider text-purple-200">
                     Event Trace
                   </span>
-                  <span className="text-[11px] font-mono tabular-nums text-neutral-400">
+                  <span className="text-xs font-mono tabular-nums text-neutral-400">
                     ({trace.length} events · {errorCount} errors · {ignoredCount} ignored)
                   </span>
                 </div>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
                   {traceExpanded ? 'Collapse' : 'Expand'}
                 </span>
               </button>
 
               {traceExpanded && (
                 <div className="px-4 pb-3 border-t border-white/10 space-y-1">
-                  <div className="grid grid-cols-12 px-2 py-1.5 border-b border-white/10 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-500">
+                  <div className="grid grid-cols-12 px-2 py-2 border-b border-white/10 text-xs font-sans font-bold text-neutral-300">
                     <div className="col-span-1">Time</div>
                     <div className="col-span-4">Raw Line Written</div>
                     <div className="col-span-3">Parser Output</div>
@@ -1833,7 +1833,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       No trace events yet — click Start above to stream fake Player.log lines through the real tailer &amp; parser.
                     </div>
                   ) : (
-                    <div className="divide-y divide-white/5 max-h-[320px] overflow-y-auto font-mono text-[11px]">
+                    <div className="divide-y divide-white/5 max-h-[320px] overflow-y-auto font-mono text-xs">
                       {[...trace].reverse().map((entry) => (
                         <div
                           key={entry.id}

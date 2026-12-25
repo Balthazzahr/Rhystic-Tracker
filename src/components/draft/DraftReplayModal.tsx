@@ -174,15 +174,15 @@ const classifyColorGroup = (card: ReplayCardInfo): ColorGroupKey => {
 
 const renderGroupIcon = (key: ColorGroupKey) => {
   if (key === 'W' || key === 'U' || key === 'B' || key === 'R' || key === 'G' || key === 'C') {
-    return <ManaPip symbol={key} size={13} />;
+    return <ManaPip symbol={key} size={14} />;
   }
   if (key === 'M') {
-    return <span className="ms ms-multicolor text-xs text-amber-300" />;
+    return <span className="ms ms-multicolor text-sm text-amber-300" />;
   }
   if (key === 'L') {
-    return <span className="ms ms-land text-xs text-neutral-300" />;
+    return <span className="ms ms-land text-sm text-neutral-300" />;
   }
-  return <span className="font-mono text-[11px] text-rose-300">?</span>;
+  return <span className="font-mono text-xs text-rose-300">?</span>;
 };
 
 const gradeToneClass = (grade: string | null): string => {
@@ -416,25 +416,25 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
             )}
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm font-sans font-semibold uppercase tracking-wider text-white">
+                <h2 className="text-[15px] font-sans font-bold uppercase tracking-wider text-white">
                   Draft Replay
                   {detail
                     ? ` · ${detail.session.set_code} ${detail.session.format}`
                     : ''}
                 </h2>
                 {detail?.session.is_simulated && (
-                  <span className="border border-purple-400/40 bg-purple-500/15 px-1.5 py-0.5 font-mono text-[9px] uppercase text-purple-200">
+                  <span className="border border-purple-400/40 bg-purple-500/15 px-1.5 py-0.5 font-mono text-[10px] uppercase text-purple-200">
                     Simulated
                   </span>
                 )}
                 {detail && !detail.session.completed_at && (
-                  <span className="border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] uppercase text-amber-300">
+                  <span className="border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-amber-300">
                     In Progress
                   </span>
                 )}
               </div>
               {detail && (
-                <div className="text-[11px] font-mono text-neutral-400 flex items-center gap-2.5 flex-wrap mt-0.5">
+                <div className="text-xs font-mono text-neutral-400 flex items-center gap-2.5 flex-wrap mt-0.5">
                   <span>{formatDateTime(detail.session.started_at)}</span>
                   <span className="text-white/15">|</span>
                   <span>Source: {detail.session.source}</span>
@@ -508,7 +508,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                           const firstIdx = picks.findIndex((p) => p.pack_number === pn);
                           if (firstIdx >= 0) setPickIdx(firstIdx);
                         }}
-                        className={`px-2.5 py-1 rounded-none border text-[11px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
+                        className={`px-3 py-1 rounded-none border text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer ${
                           active
                             ? 'border-teal-400/70 bg-teal-500/15 text-white'
                             : 'border-white/15 bg-white/[0.03] text-neutral-400 hover:text-white hover:bg-white/[0.06]'
@@ -522,7 +522,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
 
                 {/* Prev / Next + Keyboard Hint */}
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono text-neutral-500 hidden sm:inline">
+                  <span className="text-[11px] font-mono text-neutral-500 hidden sm:inline">
                     Use ← / → keys
                   </span>
                   <button
@@ -534,9 +534,9 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                     <ChevronLeft className="w-3.5 h-3.5" />
                     <span>Prev</span>
                   </button>
-                  <span className="font-mono text-xs tabular-nums text-white px-2">
+                  <span className="font-mono text-[13px] font-semibold tabular-nums text-white px-2">
                     P{activePick.pack_number}P{activePick.pick_number}
-                    <span className="text-neutral-500 ml-1.5">
+                    <span className="text-neutral-500 font-normal ml-1.5">
                       ({pickIdx + 1}/{picks.length})
                     </span>
                   </span>
@@ -579,13 +579,13 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                           ? ` · WR Δ ${formatDeltaPct(pick.wr_delta)}`
                           : ''
                       }`}
-                      className={`px-2 py-0.5 rounded-none border font-mono text-[10px] tabular-nums cursor-pointer ${tone}`}
+                      className={`px-2.5 py-0.5 rounded-none border font-mono text-[11px] tabular-nums cursor-pointer ${tone}`}
                     >
                       P{pick.pick_number}
                     </button>
                   );
                 })}
-                <div className="ml-auto flex items-center gap-3 text-[10px] font-mono text-neutral-500">
+                <div className="ml-auto flex items-center gap-3 text-[11px] font-mono text-neutral-400">
                   <span className="flex items-center gap-1">
                     <span className="inline-block w-2 h-2 bg-teal-400/70" />
                     Top
@@ -603,10 +603,10 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
             </div>
 
             {/* Active Pick Comparison Strip */}
-            <div className="px-4 py-2 border-b border-white/10 grid grid-cols-1 md:grid-cols-3 gap-2.5 shrink-0 bg-black/25">
+            <div className="px-4 py-2.5 border-b border-white/10 grid grid-cols-1 md:grid-cols-3 gap-2.5 shrink-0 bg-black/25">
               {/* Your Pick */}
-              <div className="border border-purple-400/45 bg-purple-500/10 px-3 py-1.5 rounded-none">
-                <div className="flex items-center justify-between text-[10px] font-sans font-semibold uppercase tracking-wider text-purple-200">
+              <div className="border border-purple-400/45 bg-purple-500/10 px-3 py-2 rounded-none">
+                <div className="flex items-center justify-between text-[11px] font-sans font-bold uppercase tracking-wider text-purple-200">
                   <span>
                     {activePick.picked_cards.length > 1 ? 'Your Picks (Pick Two)' : 'Your Pick'}
                   </span>
@@ -620,12 +620,12 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="text-xs font-sans font-semibold text-white truncate mt-0.5">
+                <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
                   {activePick.picked_cards.length > 0
                     ? activePick.picked_cards.map((c) => c.name).join(' + ')
                     : pickedInPack.map((c) => c.card.name).join(' + ') || '—'}
                 </div>
-                <div className="text-[10px] font-mono text-neutral-400 mt-0.5">
+                <div className="text-xs font-mono text-neutral-300 mt-0.5">
                   {activePick.matched_top && activePick.matched_deck
                     ? 'Matched both Best Overall & Best For Your Deck'
                     : activePick.matched_top
@@ -639,8 +639,8 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
               </div>
 
               {/* 17Lands Best Overall */}
-              <div className="border border-teal-500/40 bg-teal-500/[0.08] px-3 py-1.5 rounded-none">
-                <div className="flex items-center justify-between text-[10px] font-sans font-semibold uppercase tracking-wider text-teal-300">
+              <div className="border border-teal-500/40 bg-teal-500/[0.08] px-3 py-2 rounded-none">
+                <div className="flex items-center justify-between text-[11px] font-sans font-bold uppercase tracking-wider text-teal-300">
                   <span>17Lands Best Overall</span>
                   {activePick.top_gih_wr !== null && (
                     <span className="font-mono tabular-nums text-teal-200">
@@ -649,10 +649,10 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="text-xs font-sans font-semibold text-white truncate mt-0.5">
+                <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
                   {topCardInPack ? topCardInPack.card.name : '—'}
                 </div>
-                <div className="text-[10px] font-mono mt-0.5">
+                <div className="text-xs font-mono mt-0.5">
                   {activePick.wr_delta !== null ? (
                     <span className={deltaToneClass(activePick.wr_delta)}>
                       Value Delta: {formatDeltaPct(activePick.wr_delta)}
@@ -664,8 +664,8 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
               </div>
 
               {/* Best For Your Deck */}
-              <div className="border border-sky-500/40 bg-sky-500/[0.08] px-3 py-1.5 rounded-none">
-                <div className="flex items-center justify-between text-[10px] font-sans font-semibold uppercase tracking-wider text-sky-300">
+              <div className="border border-sky-500/40 bg-sky-500/[0.08] px-3 py-2 rounded-none">
+                <div className="flex items-center justify-between text-[11px] font-sans font-bold uppercase tracking-wider text-sky-300">
                   <span>Best For Your Deck</span>
                   {deckCardInPack?.gih_wr !== null && deckCardInPack?.gih_wr !== undefined && (
                     <span className="font-mono tabular-nums text-sky-200">
@@ -674,24 +674,24 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="text-xs font-sans font-semibold text-white truncate mt-0.5">
+                <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
                   {deckCardInPack ? deckCardInPack.card.name : '—'}
                 </div>
-                <div className="text-[10px] font-mono text-neutral-400 mt-0.5">
+                <div className="text-xs font-mono text-neutral-300 mt-0.5">
                   Filter at pick time: {activePick.active_color_filter}
                 </div>
               </div>
             </div>
 
             {/* Two-column Replay Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 grid grid-cols-1 lg:grid-cols-[minmax(0,580px)_minmax(0,1fr)] gap-5">
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 grid grid-cols-1 lg:grid-cols-[minmax(0,620px)_minmax(0,1fr)] gap-5">
               {/* Left: Offered Pack */}
               <div className="min-w-0 flex flex-col">
                 <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
-                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                  <span className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-200">
                     Offered Pack · P{activePick.pack_number}P{activePick.pick_number}
                   </span>
-                  <span className="text-[11px] font-mono tabular-nums text-neutral-400">
+                  <span className="text-xs font-mono tabular-nums text-neutral-400">
                     {sortedPackCards.length}{' '}
                     {sortedPackCards.length === 1 ? 'card' : 'cards'}
                   </span>
@@ -728,15 +728,15 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                   </div>
                 ) : (
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 px-1.5 py-1.5 border-b border-white/10 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
-                      <div className="w-[16px] shrink-0" />
-                      <div className="w-[20px] shrink-0 text-center">Rar</div>
+                    <div className="flex items-center gap-2 px-1.5 py-2 border-b border-white/10 text-xs font-sans font-bold text-neutral-200">
+                      <div className="w-[18px] shrink-0" />
+                      <div className="w-[22px] shrink-0 text-center">Rar</div>
                       <div className="flex-1 min-w-0">Card</div>
-                      <div className="w-[74px] shrink-0 text-right">Cost</div>
-                      <div className="w-[42px] shrink-0 text-center">Grade</div>
-                      <div className="w-[48px] shrink-0 text-center">WR</div>
-                      <div className="w-[40px] shrink-0 text-center hidden sm:block">ALSA</div>
-                      <div className="w-[44px] shrink-0 text-center hidden sm:block">IWD</div>
+                      <div className="w-[78px] shrink-0 text-right">Cost</div>
+                      <div className="w-[46px] shrink-0 text-center">Grade</div>
+                      <div className="w-[54px] shrink-0 text-center">WR</div>
+                      <div className="w-[44px] shrink-0 text-center hidden sm:block">ALSA</div>
+                      <div className="w-[48px] shrink-0 text-center hidden sm:block">IWD</div>
                     </div>
 
                     <div className="divide-y divide-white/5">
@@ -778,23 +778,23 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                             onMouseEnter={(e) => showPreview(card, e)}
                             onMouseMove={(e) => showPreview(card, e)}
                             onMouseLeave={() => setHoveredCard(null)}
-                            className={`flex items-center gap-2 px-1.5 py-1 text-xs transition-colors cursor-pointer ${rowClass}`}
+                            className={`flex items-center gap-2 px-1.5 py-1.5 text-[13px] transition-colors cursor-pointer ${rowClass}`}
                           >
-                            <div className="w-[16px] shrink-0 flex items-center justify-center">
+                            <div className="w-[18px] shrink-0 flex items-center justify-center">
                               {card.known ? (
                                 <span
-                                  className={`ms ${cardTypeIconClass(card.card_type)} text-[13px]`}
+                                  className={`ms ${cardTypeIconClass(card.card_type)} text-[14px]`}
                                   style={{ color: rarityColor(card.rarity) }}
                                   title={shortCardType(card.card_type)}
                                 />
                               ) : (
-                                <span className="font-mono text-[10px] text-rose-400">?</span>
+                                <span className="font-mono text-xs text-rose-400">?</span>
                               )}
                             </div>
 
-                            <div className="w-[20px] shrink-0 flex items-center justify-center">
+                            <div className="w-[22px] shrink-0 flex items-center justify-center">
                               <span
-                                className="inline-block w-[16px] text-center py-0 font-mono text-[9px] font-bold border"
+                                className="inline-block w-[18px] text-center py-0 font-mono text-[10px] font-bold border"
                                 style={{
                                   color: rarityColor(card.rarity),
                                   borderColor: `${rarityColor(card.rarity)}55`,
@@ -807,7 +807,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
 
                             <div className="flex-1 min-w-0 flex items-center gap-1.5">
                               <span
-                                className={`truncate font-medium ${
+                                className={`truncate font-semibold ${
                                   card.known
                                     ? 'text-neutral-100 font-sans'
                                     : 'text-rose-300 font-mono'
@@ -818,7 +818,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                               </span>
                               {entry.is_picked && (
                                 <span
-                                  className={`shrink-0 px-1 py-0 text-[9px] font-mono uppercase border ${
+                                  className={`shrink-0 px-1 py-0 text-[10px] font-mono uppercase border ${
                                     matchedRec
                                       ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200'
                                       : 'border-purple-400/70 bg-purple-500/20 text-purple-200'
@@ -828,44 +828,44 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                                 </span>
                               )}
                               {entry.is_top_rated && (
-                                <span className="shrink-0 px-1 py-0 text-[9px] font-mono uppercase border border-teal-400/60 bg-teal-500/15 text-teal-200">
+                                <span className="shrink-0 px-1 py-0 text-[10px] font-mono uppercase border border-teal-400/60 bg-teal-500/15 text-teal-200">
                                   Top
                                 </span>
                               )}
                               {entry.is_best_deck && (
-                                <span className="shrink-0 px-1 py-0 text-[9px] font-mono uppercase border border-sky-400/60 bg-sky-500/15 text-sky-200">
+                                <span className="shrink-0 px-1 py-0 text-[10px] font-mono uppercase border border-sky-400/60 bg-sky-500/15 text-sky-200">
                                   Deck
                                 </span>
                               )}
                             </div>
 
-                            <div className="w-[74px] shrink-0 flex items-center justify-end">
+                            <div className="w-[78px] shrink-0 flex items-center justify-end">
                               {card.known && card.mana_cost ? (
-                                <RenderManaCost costStr={card.mana_cost} size={13} />
+                                <RenderManaCost costStr={card.mana_cost} size={14} />
                               ) : (
-                                <span className="font-mono text-[10px] text-neutral-600">—</span>
+                                <span className="font-mono text-xs text-neutral-600">—</span>
                               )}
                             </div>
 
-                            <div className="w-[42px] shrink-0 text-center font-mono text-[11px] font-semibold tabular-nums">
+                            <div className="w-[46px] shrink-0 text-center font-mono text-xs font-bold tabular-nums">
                               {entry.letter_grade ? (
                                 <span className={gradeToneClass(entry.letter_grade)}>
                                   {entry.letter_grade}
                                 </span>
                               ) : entry.gih_games > 0 ? (
-                                <span className="text-amber-300 text-[10px]">Low</span>
+                                <span className="text-amber-300 text-[11px]">Low</span>
                               ) : (
                                 <span className="text-neutral-600">—</span>
                               )}
                             </div>
 
-                            <div className="w-[48px] shrink-0 text-center font-mono text-[11px] tabular-nums">
+                            <div className="w-[54px] shrink-0 text-center font-mono text-xs tabular-nums">
                               {entry.gih_wr !== null ? (
                                 <span className={winRateToneClass(entry.gih_wr)}>
                                   {(entry.gih_wr * 100).toFixed(1)}%
                                 </span>
                               ) : entry.gih_games > 0 ? (
-                                <span className="text-amber-300/80 text-[10px]">
+                                <span className="text-amber-300/80 text-[11px]">
                                   {entry.gih_games}g
                                 </span>
                               ) : (
@@ -873,7 +873,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                               )}
                             </div>
 
-                            <div className="w-[40px] shrink-0 text-center font-mono text-[11px] tabular-nums hidden sm:block">
+                            <div className="w-[44px] shrink-0 text-center font-mono text-xs tabular-nums hidden sm:block">
                               {entry.alsa !== null ? (
                                 <span
                                   className={
@@ -887,7 +887,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                               )}
                             </div>
 
-                            <div className="w-[44px] shrink-0 text-center font-mono text-[11px] tabular-nums hidden sm:block">
+                            <div className="w-[48px] shrink-0 text-center font-mono text-xs tabular-nums hidden sm:block">
                               {entry.iwd !== null ? (
                                 <span
                                   className={
@@ -916,11 +916,11 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
               {/* Right: Pool Up To This Pick / Final Pool */}
               <div className="min-w-0 flex flex-col border-t lg:border-t-0 lg:border-l border-white/10 pt-3 lg:pt-0 lg:pl-5">
                 <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setPoolView('before')}
-                      className={`px-2 py-0.5 rounded-none border text-[10px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
+                      className={`px-2.5 py-0.5 rounded-none border text-[11px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
                         poolView === 'before'
                           ? 'border-teal-400/60 bg-teal-500/15 text-white'
                           : 'border-white/15 bg-white/[0.03] text-neutral-400 hover:text-white'
@@ -931,7 +931,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setPoolView('final')}
-                      className={`px-2 py-0.5 rounded-none border text-[10px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
+                      className={`px-2.5 py-0.5 rounded-none border text-[11px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
                         poolView === 'final'
                           ? 'border-teal-400/60 bg-teal-500/15 text-white'
                           : 'border-white/15 bg-white/[0.03] text-neutral-400 hover:text-white'
@@ -940,24 +940,24 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                       Final Pool
                     </button>
                   </div>
-                  <span className="text-[11px] font-mono tabular-nums text-neutral-400">
+                  <span className="text-xs font-mono tabular-nums text-neutral-400">
                     {displayPool.length} {displayPool.length === 1 ? 'card' : 'cards'}
                   </span>
                 </div>
 
                 {/* Compact Mana Curve + Counts */}
-                <div className="py-2 border-b border-white/10 space-y-2">
-                  <div className="flex items-center gap-4 text-[11px] font-mono tabular-nums text-neutral-300">
+                <div className="py-2.5 border-b border-white/10 space-y-2">
+                  <div className="flex items-center gap-4 text-xs font-mono tabular-nums text-neutral-200">
                     <span className="flex items-center gap-1">
-                      <span className="ms ms-creature text-xs text-neutral-300" />
+                      <span className="ms ms-creature text-sm text-neutral-300" />
                       {creatureCount} Creatures
                     </span>
                     <span className="flex items-center gap-1">
-                      <span className="ms ms-instant text-xs text-neutral-300" />
+                      <span className="ms ms-instant text-sm text-neutral-300" />
                       {spellCount} Spells
                     </span>
                     <span className="flex items-center gap-1">
-                      <span className="ms ms-land text-xs text-neutral-300" />
+                      <span className="ms ms-land text-sm text-neutral-300" />
                       {landCount} Lands
                     </span>
                   </div>
@@ -974,7 +974,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                             className="flex flex-col items-center gap-1"
                             title={`${label} Mana: ${cur} non-land card(s)`}
                           >
-                            <ManaPip symbol={label} size={15} />
+                            <ManaPip symbol={label} size={17} />
                             <div className="w-full h-11 bg-white/[0.03] border border-white/10 flex items-end cursor-help">
                               {cur > 0 && (
                                 <div
@@ -992,21 +992,21 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
 
                 {/* Grouped Pool Cards */}
                 {groupedPool.length === 0 ? (
-                  <div className="py-8 text-center text-xs font-sans text-neutral-400">
+                  <div className="py-8 text-center text-[13px] font-sans text-neutral-400">
                     {poolView === 'before'
                       ? 'No cards in pool before this pick (opening pick).'
                       : 'No cards recorded in final pool.'}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-x-4 gap-y-3 pt-2.5 items-start">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-x-4 gap-y-3.5 pt-3 items-start">
                     {groupedPool.map((group) => (
                       <div key={group.key} className="space-y-0.5 min-w-0">
-                        <div className="flex items-center justify-between pb-1 border-b border-white/10">
-                          <span className="flex items-center gap-1.5 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-200">
+                        <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
+                          <span className="flex items-center gap-1.5 text-xs font-sans font-bold uppercase tracking-wider text-neutral-100">
                             {renderGroupIcon(group.key)}
                             <span>{group.label}</span>
                           </span>
-                          <span className="text-[10px] font-mono tabular-nums text-neutral-400">
+                          <span className="text-xs font-mono tabular-nums text-neutral-400">
                             {group.total}
                           </span>
                         </div>
@@ -1018,29 +1018,29 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                               onMouseEnter={(e) => showPreview(card, e)}
                               onMouseMove={(e) => showPreview(card, e)}
                               onMouseLeave={() => setHoveredCard(null)}
-                              className="flex items-center justify-between gap-2 py-1 px-1 text-xs cursor-pointer hover:bg-white/[0.05]"
+                              className="flex items-center justify-between gap-2 py-1.5 px-1 text-[13px] cursor-pointer hover:bg-white/[0.05]"
                             >
                               <div className="flex items-center gap-1.5 min-w-0">
                                 {card.known && (
                                   <span
-                                    className={`ms ${cardTypeIconClass(card.card_type)} text-[11px] shrink-0 opacity-75`}
+                                    className={`ms ${cardTypeIconClass(card.card_type)} text-[13px] shrink-0 opacity-80`}
                                     style={{ color: rarityColor(card.rarity) }}
                                   />
                                 )}
                                 {qty > 1 && (
-                                  <span className="font-mono text-[10px] text-teal-300 shrink-0 tabular-nums">
+                                  <span className="font-mono text-xs text-teal-300 shrink-0 tabular-nums">
                                     {qty}×
                                   </span>
                                 )}
-                                <span className="truncate text-neutral-200 font-sans">
+                                <span className="truncate font-medium text-neutral-100 font-sans">
                                   {card.name}
                                 </span>
                               </div>
                               <span className="shrink-0 inline-flex items-center">
                                 {card.known && card.mana_cost ? (
-                                  <RenderManaCost costStr={card.mana_cost} size={12} />
+                                  <RenderManaCost costStr={card.mana_cost} size={14} />
                                 ) : (
-                                  <span className="font-mono text-[10px] text-neutral-600">—</span>
+                                  <span className="font-mono text-xs text-neutral-600">—</span>
                                 )}
                               </span>
                             </div>
