@@ -6,8 +6,8 @@
 //! Never writes to the real `Player.log` or production `rhystic.db`.
 
 use super::{
-    load_cards_metadata, DraftCardInfo, DraftEngine, DraftPhase, DraftStateView, DraftTraceEntry,
-    MemoryDraftCandidate, MemoryTestMode,
+    history, load_cards_metadata, DraftCardInfo, DraftEngine, DraftPersistAction, DraftPhase,
+    DraftStateView, DraftTraceEntry, MemoryDraftCandidate, MemoryTestMode,
 };
 use crate::db::DatabaseManager;
 use crate::tailer::{FileTailer, TailerEvent};
@@ -130,15 +130,18 @@ impl DraftRuntime {
 
     /// Feed a line from the real `Player.log` tailer (ignored while a Test Env
     /// simulation is running so the two streams never mix).
-    pub async fn ingest_real_log_line(&self, line: &str) -> bool {
+    pub async fn ingest_real_log_line(&self, line: &str, db: &DatabaseManager) -> bool {
         if self.sim_active.load(Ordering::Relaxed) {
             return false;
         }
         if !super::log_provider::is_draft_related_line(line) {
             return false;
         }
-        let mut eng = self.engine.lock().await;
-        eng.ingest_log_line(line, false);
+        let action = {
+            let mut eng = self.engine.lock().await;
+            eng.ingest_log_line(line, false, false)
+        };
+        apply_persist_action(db, action).await;
         true
     }
 
@@ -241,7 +244,8 @@ impl DraftRuntime {
         File::create(&fake_log_path)
             .map_err(|e| format!("failed to create fake log {}: {e}", fake_log_path.display()))?;
 
-        let draft_id = format!("00000000-0000-0000-0000-0000000000{:02}", (scenario as u8) + 1);
+        let ts_ms = chrono::Utc::now().timestamp_millis();
+        let draft_id = format!("sim-{}-{ts_ms}", scenario.as_str());
         let event_name = match scenario {
             SimScenario::Quick
             | SimScenario::MidDraftLaunch
@@ -337,10 +341,11 @@ impl DraftRuntime {
                 }
                 match ev {
                     TailerEvent::Line(line) => {
-                        {
+                        let action = {
                             let mut eng = engine_ref.lock().await;
-                            eng.ingest_log_line(&line, true);
-                        }
+                            eng.ingest_log_line(&line, true, true)
+                        };
+                        apply_persist_action(&db_ref, action).await;
                         reconcile_fake_memory(&engine_ref, &sim_ref, &mem_mode_ref, &db_ref).await;
                         (emit_for_task)();
                     }
@@ -472,6 +477,25 @@ impl DraftRuntime {
 
     async fn apply_fake_memory_reconcile(&self, db: &DatabaseManager) {
         reconcile_fake_memory(&self.engine, &self.sim, &self.memory_mode, db).await;
+    }
+}
+
+async fn apply_persist_action(db: &DatabaseManager, action: Option<DraftPersistAction>) {
+    match action {
+        Some(DraftPersistAction::PickRecorded(input)) => {
+            if let Err(e) = history::record_draft_pick(db, &input).await {
+                eprintln!("[DRAFT] Failed to persist draft pick: {e}");
+            }
+        }
+        Some(DraftPersistAction::DraftCompleted {
+            draft_id,
+            picked_pool,
+        }) => {
+            if let Err(e) = history::mark_draft_completed(db, &draft_id, &picked_pool).await {
+                eprintln!("[DRAFT] Failed to mark draft completed: {e}");
+            }
+        }
+        None => {}
     }
 }
 

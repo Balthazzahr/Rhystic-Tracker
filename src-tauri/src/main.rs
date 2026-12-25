@@ -700,7 +700,7 @@ async fn process_tailer_events(
             TailerEvent::Line(line) => {
                 let trimmed = line.trim();
                 crate::memory_sync::note_log_line(&line);
-                if draft_rt.ingest_real_log_line(&line).await {
+                if draft_rt.ingest_real_log_line(&line, &db_manager).await {
                     let _ = app_handle.emit("draft-state-updated", ());
                 }
 
@@ -969,6 +969,9 @@ fn main() {
             open_draft_overlay_window,
             save_draft_overlay_bounds,
             close_draft_overlay_window,
+            get_draft_history,
+            get_draft_replay,
+            delete_draft_session,
             get_memory_stats,
             get_active_theme,
             get_matches_count,

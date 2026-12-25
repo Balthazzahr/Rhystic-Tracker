@@ -2,6 +2,7 @@
 //! Draft Simulator.
 
 use crate::db::DatabaseManager;
+use crate::draft::history::{self, DraftReplayDetail, DraftSessionSummary};
 use crate::draft::ratings::{
     self, CardInspectorDraftRating, DraftRatingsDatasetSummary, PackEvaluationView,
 };
@@ -249,5 +250,25 @@ pub async fn close_draft_overlay_window(app: AppHandle) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window("live-draft-overlay") {
         let _ = existing.close();
     }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_draft_history(limit: Option<i64>) -> Result<Vec<DraftSessionSummary>, String> {
+    let db = init_db().await?;
+    history::list_draft_history(&db, limit.unwrap_or(50)).await
+}
+
+#[tauri::command]
+pub async fn get_draft_replay(draft_id: String) -> Result<DraftReplayDetail, String> {
+    let db = init_db().await?;
+    history::get_draft_replay(&db, &draft_id).await
+}
+
+#[tauri::command]
+pub async fn delete_draft_session(app: AppHandle, draft_id: String) -> Result<(), String> {
+    let db = init_db().await?;
+    history::delete_draft_session(&db, &draft_id).await?;
+    let _ = app.emit("draft-state-updated", ());
     Ok(())
 }

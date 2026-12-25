@@ -385,6 +385,39 @@ CREATE TABLE IF NOT EXISTS draft_deck_targets (
     curve_json TEXT NOT NULL DEFAULT '[2,5,5,4,3,2]',
     PRIMARY KEY (expansion, format, color_filter)
 );
+
+-- Draft History & Pick-by-Pick Replay (supports 1-pick and Pick Two drafts).
+CREATE TABLE IF NOT EXISTS draft_sessions (
+    draft_id TEXT PRIMARY KEY,
+    event_name TEXT NOT NULL,
+    set_code TEXT NOT NULL,
+    format TEXT NOT NULL,
+    picks_per_step INTEGER NOT NULL DEFAULT 1,
+    source TEXT NOT NULL DEFAULT 'Log',
+    is_simulated INTEGER NOT NULL DEFAULT 0,
+    started_at TEXT NOT NULL,
+    completed_at TEXT,
+    picked_pool_json TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS idx_draft_sessions_started ON draft_sessions(started_at DESC);
+CREATE TABLE IF NOT EXISTS draft_picks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    draft_id TEXT NOT NULL REFERENCES draft_sessions(draft_id) ON DELETE CASCADE,
+    pack_number INTEGER NOT NULL,
+    pick_number INTEGER NOT NULL,
+    picks_expected INTEGER NOT NULL DEFAULT 1,
+    pack_grp_ids_json TEXT NOT NULL,
+    picked_grp_ids_json TEXT NOT NULL,
+    top_rated_grp_id INTEGER,
+    top_gih_wr REAL,
+    best_deck_grp_id INTEGER,
+    picked_gih_wr REAL,
+    active_color_filter TEXT NOT NULL DEFAULT 'ALL',
+    source TEXT NOT NULL DEFAULT 'Log',
+    timestamp TEXT NOT NULL,
+    UNIQUE(draft_id, pack_number, pick_number)
+);
+CREATE INDEX IF NOT EXISTS idx_draft_picks_draft ON draft_picks(draft_id, pack_number, pick_number);
 "#;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]

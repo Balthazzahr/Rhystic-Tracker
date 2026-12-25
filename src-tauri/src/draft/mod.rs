@@ -1,6 +1,7 @@
 //! Unified Draft state machine, source reconciliation (Memory primary on Linux
 //! once verified, Log fallback), and Test Environment simulator/event trace.
 
+pub mod history;
 pub mod log_provider;
 pub mod ratings;
 pub mod simulator;
@@ -86,6 +87,17 @@ pub struct MemoryDraftCandidate {
     pub picks_per_step: u8,
     pub current_pack: Vec<u32>,
     pub picked_pool: Vec<u32>,
+}
+
+/// Side-effect emitted by `DraftEngine::ingest_log_line` when a pick or draft
+/// completion should be persisted to SQLite (`draft_sessions` / `draft_picks`).
+#[derive(Clone, Debug)]
+pub enum DraftPersistAction {
+    PickRecorded(history::PickSnapshotInput),
+    DraftCompleted {
+        draft_id: String,
+        picked_pool: Vec<u32>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -215,7 +227,13 @@ impl DraftEngine {
     }
 
     /// Apply a raw `Player.log` line (real or simulated) and record the trace.
-    pub fn ingest_log_line(&mut self, raw_line: &str, record_non_draft_ignored: bool) {
+    /// Returns an optional persistence action when a pick or draft completion occurred.
+    pub fn ingest_log_line(
+        &mut self,
+        raw_line: &str,
+        record_non_draft_ignored: bool,
+        is_simulated: bool,
+    ) -> Option<DraftPersistAction> {
         let outcome = log_provider::parse_draft_log_line(raw_line);
         match outcome {
             DraftLogParseOutcome::Ignored { reason, verification } => {
@@ -223,6 +241,7 @@ impl DraftEngine {
                     let tag = verification.map(|v| v.as_str()).unwrap_or("live");
                     self.push_trace(raw_line, tag, format!("Ignored: {reason}"), "ignored", None);
                 }
+                None
             }
             DraftLogParseOutcome::Error { reason, verification } => {
                 let tag = verification.map(|v| v.as_str()).unwrap_or("live");
@@ -233,14 +252,18 @@ impl DraftEngine {
                     "error",
                     Some(reason),
                 );
+                None
             }
-            DraftLogParseOutcome::Parsed(ev) => {
-                self.apply_log_event(raw_line, ev);
-            }
+            DraftLogParseOutcome::Parsed(ev) => self.apply_log_event(raw_line, ev, is_simulated),
         }
     }
 
-    fn apply_log_event(&mut self, raw_line: &str, ev: DraftLogEvent) {
+    fn apply_log_event(
+        &mut self,
+        raw_line: &str,
+        ev: DraftLogEvent,
+        is_simulated: bool,
+    ) -> Option<DraftPersistAction> {
         let now = Self::now_iso();
         match ev {
             DraftLogEvent::EventJoined {
@@ -251,6 +274,7 @@ impl DraftEngine {
             } => {
                 // Start a fresh draft session on EventJoin.
                 self.phase = DraftPhase::Drafting;
+                self.draft_id = None;
                 self.event_name = Some(event_name.clone());
                 if set_code.is_some() {
                     self.set_code = set_code;
@@ -279,6 +303,7 @@ impl DraftEngine {
                     "ok",
                     None,
                 );
+                None
             }
             DraftLogEvent::PackPresented {
                 draft_id,
@@ -301,7 +326,7 @@ impl DraftEngine {
                         "ignored",
                         None,
                     );
-                    return;
+                    return None;
                 }
                 self.last_pack_key = Some(key);
                 self.phase = DraftPhase::Drafting;
@@ -355,6 +380,7 @@ impl DraftEngine {
                     "ok",
                     None,
                 );
+                None
             }
             DraftLogEvent::PickSubmitted {
                 draft_id,
@@ -372,11 +398,18 @@ impl DraftEngine {
                         "ignored",
                         None,
                     );
-                    return;
+                    return None;
                 }
                 self.last_pick_key = Some(key);
                 if draft_id.is_some() {
                     self.draft_id = draft_id;
+                }
+                if self.draft_id.is_none() {
+                    let set_tag = self.set_code.as_deref().unwrap_or("UNK").to_ascii_uppercase();
+                    self.draft_id = Some(format!(
+                        "draft-{set_tag}-{}",
+                        chrono::Utc::now().timestamp_millis()
+                    ));
                 }
                 if self.phase == DraftPhase::Idle {
                     self.phase = DraftPhase::Drafting;
@@ -387,12 +420,22 @@ impl DraftEngine {
                 if let Some(pk) = pick_number {
                     self.pick_number = pk;
                 }
+                // Snapshot pack & pool BEFORE mutating so replay has the exact offered pack.
+                let pack_before = self.current_pack.clone();
+                let pool_before = self.picked_pool.clone();
+                let source_before = if self.active_source == "Idle" {
+                    "Log".to_string()
+                } else {
+                    self.active_source.clone()
+                };
+
                 for id in &picked_grp_ids {
                     self.picked_pool.push(*id);
                     if let Some(pos) = self.current_pack.iter().position(|x| x == id) {
                         self.current_pack.remove(pos);
                     }
                 }
+                let pool_after = self.picked_pool.clone();
                 self.log_pack = None;
                 self.active_source = "Log".to_string();
                 self.last_updated = Some(now);
@@ -403,6 +446,28 @@ impl DraftEngine {
                     "ok",
                     None,
                 );
+
+                Some(DraftPersistAction::PickRecorded(history::PickSnapshotInput {
+                    draft_id: self.draft_id.clone().unwrap_or_default(),
+                    event_name: self
+                        .event_name
+                        .clone()
+                        .unwrap_or_else(|| self.format.as_str().to_string()),
+                    set_code: self
+                        .set_code
+                        .clone()
+                        .unwrap_or_else(|| "UNK".to_string()),
+                    format: self.format.as_str().to_string(),
+                    picks_per_step: self.picks_per_step.max(picked_grp_ids.len().max(1) as u8),
+                    source: source_before,
+                    is_simulated,
+                    pack_number: self.pack_number.max(1),
+                    pick_number: self.pick_number.max(1),
+                    pack_grp_ids: pack_before,
+                    picked_grp_ids,
+                    pool_before_pick: pool_before,
+                    pool_after_pick: pool_after,
+                }))
             }
             DraftLogEvent::DraftCompleted {
                 draft_id,
@@ -433,6 +498,10 @@ impl DraftEngine {
                     "ok",
                     None,
                 );
+                self.draft_id.clone().map(|id| DraftPersistAction::DraftCompleted {
+                    draft_id: id,
+                    picked_pool: self.picked_pool.clone(),
+                })
             }
         }
     }
@@ -721,6 +790,7 @@ mod tests {
         eng.ingest_log_line(
             r#"[UnityCrossThreadLogger]<== BotDraftDraftPick {"DraftId":"d1","EventName":"QuickDraft_TRK","DraftStatus":"PickNext","PackNumber":0,"PickNumber":0,"DraftPack":[101,102,103],"PickedCards":[]}"#,
             false,
+            false,
         );
         let cards = sample_cards(&[101, 102, 103, 104], "TRK");
 
@@ -779,6 +849,7 @@ mod tests {
         eng.ingest_log_line(
             r#"[UnityCrossThreadLogger]<== BotDraftDraftPick {"DraftId":"d1","EventName":"QuickDraft_TRK","DraftStatus":"PickNext","PackNumber":0,"PickNumber":0,"DraftPack":[101,9999999],"PickedCards":[]}"#,
             false,
+            false,
         );
         let cards = sample_cards(&[101], "TRK");
         eng.reconcile_memory(
@@ -801,10 +872,53 @@ mod tests {
     fn duplicate_pack_lines_are_ignored_idempotently() {
         let mut eng = DraftEngine::new();
         let line = r#"[UnityCrossThreadLogger]Draft.Notify {"draftId":"d1","SelfPack":1,"SelfPick":2,"PackCards":"101,102"}"#;
-        eng.ingest_log_line(line, false);
-        eng.ingest_log_line(line, false);
+        eng.ingest_log_line(line, false, false);
+        eng.ingest_log_line(line, false, false);
         assert_eq!(eng.trace.len(), 2);
         assert_eq!(eng.trace[0].status, "ok");
         assert_eq!(eng.trace[1].status, "ignored");
+    }
+
+    #[test]
+    fn pick_and_completion_emit_persist_actions_with_full_offered_pack() {
+        let mut eng = DraftEngine::new();
+        let a1 = eng.ingest_log_line(
+            r#"[UnityCrossThreadLogger]<== BotDraftDraftPick {"DraftId":"d-replay","EventName":"QuickDraft_TRK","DraftStatus":"PickNext","PackNumber":0,"PickNumber":0,"DraftPack":[101,102,103],"PickedCards":[]}"#,
+            false,
+            true,
+        );
+        assert!(a1.is_none());
+
+        let a2 = eng.ingest_log_line(
+            r#"[UnityCrossThreadLogger]==> BotDraft_DraftPick {"DraftId":"d-replay","PackNumber":0,"PickNumber":0,"CardId":102}"#,
+            false,
+            true,
+        );
+        match a2 {
+            Some(DraftPersistAction::PickRecorded(snap)) => {
+                assert_eq!(snap.draft_id, "d-replay");
+                assert_eq!(snap.pack_number, 1);
+                assert_eq!(snap.pick_number, 1);
+                assert_eq!(snap.pack_grp_ids, vec![101, 102, 103]);
+                assert_eq!(snap.picked_grp_ids, vec![102]);
+                assert!(snap.pool_before_pick.is_empty());
+                assert_eq!(snap.pool_after_pick, vec![102]);
+                assert!(snap.is_simulated);
+            }
+            other => panic!("expected PickRecorded, got {other:?}"),
+        }
+
+        let a3 = eng.ingest_log_line(
+            r#"[UnityCrossThreadLogger]<== BotDraftDraftPick {"DraftId":"d-replay","EventName":"QuickDraft_TRK","DraftStatus":"DraftComplete","PackNumber":2,"PickNumber":0,"DraftPack":[],"PickedCards":[102]}"#,
+            false,
+            true,
+        );
+        match a3 {
+            Some(DraftPersistAction::DraftCompleted { draft_id, picked_pool }) => {
+                assert_eq!(draft_id, "d-replay");
+                assert_eq!(picked_pool, vec![102]);
+            }
+            other => panic!("expected DraftCompleted, got {other:?}"),
+        }
     }
 }

@@ -10,6 +10,7 @@ import {
   refreshDraftRatingsFromDatasetsBranch,
   DraftRatingsDatasetSummary,
 } from '../../utils/draftDatasets';
+import { DraftReplayModal, DraftSessionSummary } from './DraftReplayModal';
 
 interface DraftViewProps {
   palette?: {
@@ -336,6 +337,9 @@ export const DraftView: React.FC<DraftViewProps> = ({
   const [ratingsMessage, setRatingsMessage] = useState<string | null>(null);
 
   const [pendingPicks, setPendingPicks] = useState<number[]>([]);
+  const [draftHistory, setDraftHistory] = useState<DraftSessionSummary[]>([]);
+  const [replayDraftId, setReplayDraftId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hoveredCard, setHoveredCard] = useState<{
@@ -360,14 +364,16 @@ export const DraftView: React.FC<DraftViewProps> = ({
         const state = await invoke<DraftStateView>('get_draft_state');
         setDraftState(state);
       }
-      const [evalRes, dsList] = await Promise.all([
+      const [evalRes, dsList, historyList] = await Promise.all([
         invoke<PackEvaluationView>('get_draft_pack_evaluation', {
           colorFilter: effectiveColorFilter,
         }),
         invoke<DraftRatingsDatasetSummary[]>('get_draft_datasets_status'),
+        invoke<DraftSessionSummary[]>('get_draft_history', { limit: 50 }),
       ]);
       setEvaluation(evalRes);
       setCachedDatasets(dsList || []);
+      setDraftHistory(historyList || []);
     } catch (err) {
       setErrorMsg(String(err));
     }
@@ -551,6 +557,21 @@ export const DraftView: React.FC<DraftViewProps> = ({
       setErrorMsg(String(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleDeleteHistory = async (draftId: string) => {
+    if (confirmDeleteId !== draftId) {
+      setConfirmDeleteId(draftId);
+      return;
+    }
+    setConfirmDeleteId(null);
+    try {
+      await invoke('delete_draft_session', { draftId });
+      if (replayDraftId === draftId) setReplayDraftId(null);
+      await refresh();
+    } catch (err) {
+      setErrorMsg(String(err));
     }
   };
 
@@ -1627,27 +1648,149 @@ export const DraftView: React.FC<DraftViewProps> = ({
           {/* 4. Past Drafts & Pick-by-Pick Replay */}
           <section className="bg-neutral-950/85 border border-white/10 rounded-none px-4 py-3 space-y-2">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
-              <h2 className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
-                Past Drafts &amp; Pick-by-Pick Replay
-              </h2>
-              <NotBuiltBadge stage="Stage E" />
+              <div className="flex items-center gap-2">
+                <h2 className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                  Past Drafts &amp; Pick-by-Pick Replay
+                </h2>
+                <span className="font-mono text-[10px] tabular-nums text-neutral-500">
+                  ({draftHistory.length} saved)
+                </span>
+              </div>
+              <span className="text-[10px] font-mono text-neutral-500">
+                Snapshots recorded automatically on each pick
+              </span>
             </div>
 
             <div className="grid grid-cols-12 px-2 py-1 border-b border-white/5 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
               <div className="col-span-3 text-left">Date</div>
-              <div className="col-span-2 text-center">Set</div>
+              <div className="col-span-1 text-center">Set</div>
               <div className="col-span-2 text-center">Format</div>
-              <div className="col-span-2 text-center">Source</div>
-              <div className="col-span-1 text-center">Picks</div>
-              <div className="col-span-2 text-center">Replay</div>
+              <div className="col-span-1 text-center">Source</div>
+              <div className="col-span-3 text-center">Picks &amp; 17Lands Match</div>
+              <div className="col-span-2 text-right">Actions</div>
             </div>
 
-            <div className="py-5 px-4 text-center">
-              <p className="text-xs font-sans text-neutral-400">
-                Completed drafts and pick-by-pick replay (your pick vs. top-rated 17Lands card) are{' '}
-                <span className="font-mono text-amber-300">Not built yet</span> (Stage E).
-              </p>
-            </div>
+            {draftHistory.length === 0 ? (
+              <div className="py-5 px-4 text-center">
+                <p className="text-xs font-sans text-neutral-400">
+                  No drafts recorded yet. Start a live draft (or run a test draft above) to record pick-by-pick snapshots for replay.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-white/5 max-h-[280px] overflow-y-auto">
+                {draftHistory.map((item) => {
+                  const deltaPct =
+                    item.avg_wr_delta !== null ? item.avg_wr_delta * 100 : null;
+                  const deltaColor =
+                    deltaPct === null
+                      ? 'text-neutral-500'
+                      : deltaPct >= -0.2
+                      ? 'text-emerald-400'
+                      : deltaPct >= -2.0
+                      ? 'text-amber-300'
+                      : 'text-rose-400';
+                  return (
+                    <div
+                      key={item.draft_id}
+                      className="grid grid-cols-12 items-center gap-2 px-2 py-1.5 text-xs hover:bg-white/[0.03] transition-colors"
+                    >
+                      <div className="col-span-3 flex items-center gap-1.5 min-w-0 font-mono text-[11px] tabular-nums text-neutral-200">
+                        <span className="truncate">
+                          {(() => {
+                            try {
+                              return new Date(item.started_at).toLocaleString(undefined, {
+                                month: 'short',
+                                day: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              });
+                            } catch {
+                              return item.started_at;
+                            }
+                          })()}
+                        </span>
+                        {item.is_simulated && (
+                          <span className="shrink-0 border border-purple-400/40 bg-purple-500/15 px-1 py-0 text-[9px] uppercase text-purple-200">
+                            Sim
+                          </span>
+                        )}
+                        {!item.completed_at && (
+                          <span className="shrink-0 border border-amber-400/35 bg-amber-500/10 px-1 py-0 text-[9px] uppercase text-amber-300">
+                            Live
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="col-span-1 flex items-center justify-center gap-1 font-mono text-[11px] text-neutral-200">
+                        <span
+                          className={`ss ss-${item.set_code.toLowerCase()} text-sm text-neutral-300`}
+                        />
+                        <span>{item.set_code}</span>
+                      </div>
+
+                      <div className="col-span-2 text-center font-sans text-[11px] text-neutral-200 truncate">
+                        {item.format}
+                      </div>
+
+                      <div className="col-span-1 text-center font-mono text-[11px] text-teal-300">
+                        {item.source}
+                      </div>
+
+                      <div className="col-span-3 text-center font-mono text-[11px] tabular-nums text-neutral-300 flex items-center justify-center gap-2 flex-wrap">
+                        <span>
+                          {item.pick_count}p / {item.pool_count}c
+                        </span>
+                        {item.rated_picks > 0 && (
+                          <>
+                            <span className="text-white/15">·</span>
+                            <span
+                              className="text-teal-300"
+                              title="Picks matching 17Lands Best Overall"
+                            >
+                              Top {item.matched_top_count}/{item.rated_picks}
+                            </span>
+                            {deltaPct !== null && (
+                              <span
+                                className={deltaColor}
+                                title="Average GIH WR difference vs #1 rated card"
+                              >
+                                {Math.abs(deltaPct) < 0.05
+                                  ? '0.0%'
+                                  : `${deltaPct > 0 ? '+' : ''}${deltaPct.toFixed(1)}%`}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      <div className="col-span-2 flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setReplayDraftId(item.draft_id)}
+                          className="px-2.5 py-0.5 rounded-none border border-teal-500/45 bg-teal-500/10 hover:bg-teal-500/20 text-teal-200 text-[10px] font-sans font-semibold uppercase tracking-wider cursor-pointer"
+                        >
+                          Replay
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHistory(item.draft_id)}
+                          onMouseLeave={() => {
+                            if (confirmDeleteId === item.draft_id) setConfirmDeleteId(null);
+                          }}
+                          className={`px-2 py-0.5 rounded-none border text-[10px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
+                            confirmDeleteId === item.draft_id
+                              ? 'border-rose-400 bg-rose-500/25 text-rose-100'
+                              : 'border-white/15 bg-white/[0.03] hover:bg-rose-500/15 hover:border-rose-400/40 text-neutral-400 hover:text-rose-200'
+                          }`}
+                        >
+                          {confirmDeleteId === item.draft_id ? 'Confirm?' : 'Delete'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {/* 5. Collapsible Event Trace — STRICTLY Test Environment Only, at bottom of page */}
@@ -1747,6 +1890,13 @@ export const DraftView: React.FC<DraftViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Pick-by-Pick Draft Replay Modal */}
+      <DraftReplayModal
+        draftId={replayDraftId}
+        onClose={() => setReplayDraftId(null)}
+        onShowCard={onShowCard}
+      />
 
       {/* Floating Card Art Hover Preview (portal so never clipped) */}
       {hoveredCard &&
