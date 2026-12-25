@@ -2,6 +2,7 @@
 //! once verified, Log fallback), and Test Environment simulator/event trace.
 
 pub mod log_provider;
+pub mod ratings;
 pub mod simulator;
 
 use crate::db::DatabaseManager;

@@ -2,10 +2,14 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
 import { ManaPip } from '../ManaPip';
 import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
+import {
+  refreshDraftRatingsFromDatasetsBranch,
+  DraftRatingsDatasetSummary,
+} from '../../utils/draftDatasets';
 
 interface DraftViewProps {
   palette?: {
@@ -16,6 +20,7 @@ interface DraftViewProps {
     surface?: string;
   } | null;
   isTestEnv?: boolean;
+  onShowCard?: (card: any) => void;
 }
 
 type TestScenarioId =
@@ -84,7 +89,68 @@ interface DraftSimStatus {
   state: DraftStateView;
 }
 
+interface ScoredPackCard {
+  grp_id: number;
+  letter_grade: string | null;
+  gih_wr: number | null;
+  gih_games: number;
+  alsa: number | null;
+  ata: number | null;
+  iwd: number | null;
+  low_sample: boolean;
+  rank_method: string;
+  overall_score: number;
+  color_score: number;
+  is_on_color: boolean;
+  is_pivot_candidate: boolean;
+  reason: string;
+}
+
+interface PickHighlight {
+  grp_id: number;
+  card_name: string;
+  letter_grade: string | null;
+  gih_wr: number | null;
+  reason: string;
+}
+
+interface EmergingColorPair {
+  pair: string;
+  score: number;
+  pool_matches: number;
+  archetype_win_rate: number | null;
+}
+
+interface DeckCompositionTargetView {
+  color_filter: string;
+  games: number;
+  archetype_win_rate: number | null;
+  target_creatures_min: number;
+  target_creatures_max: number;
+  target_spells_min: number;
+  target_spells_max: number;
+  target_lands: number;
+  curve: number[];
+}
+
+interface PackEvaluationView {
+  has_data: boolean;
+  no_data_reason: string | null;
+  dataset: DraftRatingsDatasetSummary | null;
+  attribution: string;
+  active_color_filter: string;
+  commitment_weight: number;
+  emerging_pairs: EmergingColorPair[];
+  deck_target: DeckCompositionTargetView | null;
+  best_overall: PickHighlight | null;
+  best_for_colors: PickHighlight | null;
+  pivot_flag: PickHighlight | null;
+  cards: ScoredPackCard[];
+}
+
 type ColorGroupKey = 'W' | 'U' | 'B' | 'R' | 'G' | 'M' | 'C' | 'L' | 'X';
+
+const GUILD_PAIRS = ['WU', 'UB', 'BR', 'RG', 'GW', 'WB', 'UR', 'BG', 'RW', 'GU'] as const;
 
 const COLOR_GROUP_META: { key: ColorGroupKey; label: string }[] = [
   { key: 'W', label: 'White' },
@@ -160,17 +226,16 @@ const cardTypeIconClass = (cardType: string | null): string => {
   return 'ms-multiple';
 };
 
-// Authentic DESIGN_SYSTEM.md §5 rarity tier colors (MTGA rarity: 2=Common, 3=Uncommon, 4=Rare, 5=Mythic)
 const rarityColor = (rarity: number): string => {
   switch (rarity) {
     case 5:
-      return '#F97316'; // Mythic Orange
+      return '#F97316';
     case 4:
-      return '#FBBF24'; // Rare Gold
+      return '#FBBF24';
     case 3:
-      return '#38BDF8'; // Uncommon Sky
+      return '#38BDF8';
     default:
-      return '#94A3B8'; // Common Slate
+      return '#94A3B8';
   }
 };
 
@@ -189,17 +254,14 @@ const rarityShort = (rarity: number): string => {
   }
 };
 
-// Sort priority for Current Pack (before Stage C ratings sort):
-// Mythic (0) -> Rare incl. Rare Lands (1) -> Uncommon non-land (2) -> Common non-land (3)
-// -> Non-rare Lands (4) -> Unknown grpIds (5)
 const packRaritySortBucket = (card: DraftCardInfo): number => {
   if (!card.known) return 5;
   const isLand = (card.card_type || '').toLowerCase().includes('land');
-  if (card.rarity >= 5) return 0; // Mythic (incl. Mythic land)
-  if (card.rarity === 4) return 1; // Rare (incl. Rare land)
-  if (isLand) return 4;            // Common / Uncommon / Basic lands at the bottom
-  if (card.rarity === 3) return 2; // Uncommon
-  return 3;                        // Common
+  if (card.rarity >= 5) return 0;
+  if (card.rarity === 4) return 1;
+  if (isLand) return 4;
+  if (card.rarity === 3) return 2;
+  return 3;
 };
 
 const classifyColorGroup = (card: DraftCardInfo): ColorGroupKey => {
@@ -234,7 +296,18 @@ const renderGroupIcon = (key: ColorGroupKey) => {
   return <span className="font-mono text-[11px] text-rose-300">?</span>;
 };
 
-export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false }) => {
+const gradeToneClass = (grade: string | null): string => {
+  if (!grade) return 'text-amber-300';
+  if (grade.startsWith('A') || grade === 'B+' || grade === 'B') return 'text-teal-300';
+  if (grade.startsWith('D') || grade === 'F') return 'text-rose-400';
+  return 'text-neutral-200';
+};
+
+export const DraftView: React.FC<DraftViewProps> = ({
+  palette,
+  isTestEnv = false,
+  onShowCard,
+}) => {
   const accentColor = palette?.accent || '#4A7FA3';
   const [selectedScenario, setSelectedScenario] = useState<TestScenarioId>('quick');
   const [selectedMemoryMode, setSelectedMemoryMode] = useState<MemoryTestMode>('unavailable');
@@ -242,6 +315,14 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
 
   const [draftState, setDraftState] = useState<DraftStateView | null>(null);
   const [simStatus, setSimStatus] = useState<DraftSimStatus | null>(null);
+  const [evaluation, setEvaluation] = useState<PackEvaluationView | null>(null);
+  const [cachedDatasets, setCachedDatasets] = useState<DraftRatingsDatasetSummary[]>([]);
+  const [colorFilter, setColorFilter] = useState<string>('ALL');
+  const [pinnedPair, setPinnedPair] = useState<string | null>(null);
+  const [showAllPairsPicker, setShowAllPairsPicker] = useState<boolean>(false);
+  const [refreshingRatings, setRefreshingRatings] = useState<boolean>(false);
+  const [ratingsMessage, setRatingsMessage] = useState<string | null>(null);
+
   const [pendingPicks, setPendingPicks] = useState<number[]>([]);
   const [busy, setBusy] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -250,6 +331,8 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
     x: number;
     y: number;
   } | null>(null);
+
+  const effectiveColorFilter = pinnedPair || colorFilter;
 
   const refresh = useCallback(async () => {
     try {
@@ -265,10 +348,18 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
         const state = await invoke<DraftStateView>('get_draft_state');
         setDraftState(state);
       }
+      const [evalRes, dsList] = await Promise.all([
+        invoke<PackEvaluationView>('get_draft_pack_evaluation', {
+          colorFilter: effectiveColorFilter,
+        }),
+        invoke<DraftRatingsDatasetSummary[]>('get_draft_datasets_status'),
+      ]);
+      setEvaluation(evalRes);
+      setCachedDatasets(dsList || []);
     } catch (err) {
       setErrorMsg(String(err));
     }
-  }, [isTestEnv]);
+  }, [isTestEnv, effectiveColorFilter]);
 
   useEffect(() => {
     refresh();
@@ -285,10 +376,46 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
     setHoveredCard(null);
   }, [draftState?.pack_number, draftState?.pick_number, draftState?.phase]);
 
+  const handleRefreshRatings = async () => {
+    setRefreshingRatings(true);
+    setRatingsMessage(null);
+    setErrorMsg(null);
+    try {
+      const res = await refreshDraftRatingsFromDatasetsBranch(draftState?.set_code);
+      setRatingsMessage(res.message);
+      await refresh();
+    } catch (err) {
+      setRatingsMessage(String(err));
+    } finally {
+      setRefreshingRatings(false);
+    }
+  };
+
+  const handleSeedTestRatings = async () => {
+    setRefreshingRatings(true);
+    setRatingsMessage(null);
+    setErrorMsg(null);
+    try {
+      const summary = await invoke<DraftRatingsDatasetSummary>('draft_seed_test_ratings', {
+        expansion: draftState?.set_code || 'TRK',
+      });
+      setRatingsMessage(
+        `Loaded synthetic test fixture for ${summary.expansion} (${summary.card_count} cards — not real 17Lands data).`
+      );
+      await refresh();
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setRefreshingRatings(false);
+    }
+  };
+
   const handleStart = async () => {
     setBusy(true);
     setErrorMsg(null);
     setPendingPicks([]);
+    setPinnedPair(null);
+    setColorFilter('ALL');
     try {
       const status = await invoke<DraftSimStatus>('draft_sim_start', {
         scenario: selectedScenario,
@@ -296,6 +423,7 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
       });
       setSimStatus(status);
       setDraftState(status.state);
+      await refresh();
     } catch (err) {
       setErrorMsg(String(err));
     } finally {
@@ -311,6 +439,7 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
       setSimStatus(status);
       setDraftState(status.state);
       setPendingPicks([]);
+      await refresh();
     } catch (err) {
       setErrorMsg(String(err));
     } finally {
@@ -318,25 +447,48 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
     }
   };
 
-  const handleCardClick = (grpId: number) => {
-    if (!isTestEnv || !simStatus?.running || simStatus.auto_playing || busy) return;
-    const needed = Math.min(
-      draftState?.picks_per_step || 1,
-      draftState?.current_pack.length || 1
-    );
-    if (needed <= 1) {
-      handlePick([grpId]);
+  const handlePackCardClick = (card: DraftCardInfo) => {
+    // In Test Environment step mode, clicking a pack card picks it.
+    if (isTestEnv && simStatus?.running && !simStatus.auto_playing && !busy) {
+      const needed = Math.min(
+        draftState?.picks_per_step || 1,
+        draftState?.current_pack.length || 1
+      );
+      if (needed <= 1) {
+        handlePick([card.grp_id]);
+        return;
+      }
+      if (pendingPicks.includes(card.grp_id)) {
+        setPendingPicks(pendingPicks.filter((id) => id !== card.grp_id));
+        return;
+      }
+      const next = [...pendingPicks, card.grp_id];
+      if (next.length >= needed) {
+        handlePick(next);
+      } else {
+        setPendingPicks(next);
+      }
       return;
     }
-    if (pendingPicks.includes(grpId)) {
-      setPendingPicks(pendingPicks.filter((id) => id !== grpId));
-      return;
+    // In a real live draft (or paused/idle), clicking a known card opens Card Inspector.
+    if (card.known && onShowCard) {
+      onShowCard({
+        name: card.name,
+        grp_id: card.grp_id,
+        set_code: card.set_code,
+        owned_count: card.owned_count,
+      });
     }
-    const next = [...pendingPicks, grpId];
-    if (next.length >= needed) {
-      handlePick(next);
-    } else {
-      setPendingPicks(next);
+  };
+
+  const handlePoolCardClick = (card: DraftCardInfo) => {
+    if (card.known && onShowCard) {
+      onShowCard({
+        name: card.name,
+        grp_id: card.grp_id,
+        set_code: card.set_code,
+        owned_count: card.owned_count,
+      });
     }
   };
 
@@ -376,10 +528,13 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
     setErrorMsg(null);
     setPendingPicks([]);
     setHoveredCard(null);
+    setPinnedPair(null);
+    setColorFilter('ALL');
     try {
       const status = await invoke<DraftSimStatus>('draft_sim_reset');
       setSimStatus(status);
       setDraftState(status.state);
+      await refresh();
     } catch (err) {
       setErrorMsg(String(err));
     } finally {
@@ -391,16 +546,28 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
   const isIdle = activeSource === 'Idle';
   const pool = draftState?.picked_pool || [];
   const rawPack = draftState?.current_pack || [];
-  const pack = useMemo(() => {
-    return [...rawPack].sort(
-      (a, b) =>
-        packRaritySortBucket(a) - packRaritySortBucket(b) ||
-        b.rarity - a.rarity ||
-        a.cmc - b.cmc ||
-        a.name.localeCompare(b.name)
-    );
-  }, [rawPack]);
   const picksPerStep = draftState?.picks_per_step || 1;
+
+  const scoreByGrp = useMemo(() => {
+    const m = new Map<number, ScoredPackCard>();
+    for (const c of evaluation?.cards || []) {
+      m.set(c.grp_id, c);
+    }
+    return m;
+  }, [evaluation?.cards]);
+
+  // Sort pack: by rarity (Mythic -> Rare incl. Rare Lands -> Uncommon -> Common -> non-rare Lands -> Unknown),
+  // with higher overall rating breaking ties inside each rarity tier (or ratings-first if user prefers later).
+  const pack = useMemo(() => {
+    return [...rawPack].sort((a, b) => {
+      const bucketDiff = packRaritySortBucket(a) - packRaritySortBucket(b);
+      if (bucketDiff !== 0) return bucketDiff;
+      const sa = scoreByGrp.get(a.grp_id)?.overall_score ?? -99;
+      const sb = scoreByGrp.get(b.grp_id)?.overall_score ?? -99;
+      if (Math.abs(sb - sa) > 0.001) return sb - sa;
+      return a.cmc - b.cmc || a.name.localeCompare(b.name);
+    });
+  }, [rawPack, scoreByGrp]);
 
   const creatureCount = pool.filter((c) =>
     (c.card_type || '').toLowerCase().includes('creature')
@@ -410,8 +577,18 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
   ).length;
   const spellCount = Math.max(0, pool.length - creatureCount - landCount);
 
-  // Group picked pool by colour, sorted by mana value (cmc) ascending then name,
-  // collapsing duplicate copies cleanly with an xN count.
+  // Non-land mana curve buckets: [1, 2, 3, 4, 5, 6+]
+  const poolCurve = useMemo(() => {
+    const buckets = [0, 0, 0, 0, 0, 0];
+    for (const c of pool) {
+      if ((c.card_type || '').toLowerCase().includes('land')) continue;
+      const mv = c.cmc || 0;
+      const idx = mv <= 1 ? 0 : mv >= 6 ? 5 : mv - 1;
+      buckets[idx] += 1;
+    }
+    return buckets;
+  }, [pool]);
+
   const groupedPool = useMemo(() => {
     const buckets = new Map<ColorGroupKey, Map<number, { card: DraftCardInfo; qty: number }>>();
     for (const card of pool) {
@@ -443,7 +620,10 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
 
   const activeMemoryModeMeta =
     MEMORY_MODES.find((m) => m.id === selectedMemoryMode) || MEMORY_MODES[2];
-  const canClickPack = Boolean(isTestEnv && simStatus?.running && !simStatus.auto_playing && !busy);
+  const canClickPick = Boolean(isTestEnv && simStatus?.running && !simStatus.auto_playing && !busy);
+
+  const activeDataset = evaluation?.dataset || cachedDatasets[0] || null;
+  const deckTarget = evaluation?.deck_target || null;
 
   const showCardPreview = (card: DraftCardInfo, e: React.MouseEvent) => {
     if (!card.known) {
@@ -477,20 +657,36 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
             <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
               Ratings Dataset
             </span>
-            <span className="text-xs font-mono tabular-nums text-neutral-300">
-              None loaded · Updated: —
-            </span>
-            <NotBuiltBadge stage="Stage C" />
+            {activeDataset ? (
+              <span className="text-xs font-mono tabular-nums text-neutral-200 flex items-center gap-1.5">
+                <span>
+                  {activeDataset.expansion} · {activeDataset.format} · {activeDataset.dataset_date}
+                </span>
+                {activeDataset.is_test_fixture && (
+                  <span className="border border-purple-400/40 bg-purple-500/15 px-1 py-0 text-[9px] uppercase text-purple-200">
+                    Test Fixture
+                  </span>
+                )}
+                {activeDataset.fallback_label && !activeDataset.is_test_fixture && (
+                  <span className="border border-amber-400/35 bg-amber-500/10 px-1 py-0 text-[9px] uppercase text-amber-300">
+                    {activeDataset.fallback_label}
+                  </span>
+                )}
+              </span>
+            ) : (
+              <span className="text-xs font-mono text-neutral-400">
+                No data loaded
+              </span>
+            )}
           </div>
 
           <button
             type="button"
-            disabled
-            title="Refresh 17Lands CC BY 4.0 ratings dataset — Not built yet (Stage C)"
-            className="flex items-center gap-2 px-3 py-1.5 rounded-none border border-white/15 bg-white/[0.03] text-neutral-500 text-xs font-sans font-semibold uppercase tracking-wider cursor-not-allowed"
+            disabled={refreshingRatings}
+            onClick={handleRefreshRatings}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-none border border-teal-500/40 bg-teal-500/10 hover:bg-teal-500/20 text-teal-200 text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-40"
           >
-            <span>Refresh Ratings</span>
-            <span className="font-mono text-[9px] text-amber-300/80">[Not built yet]</span>
+            <span>{refreshingRatings ? 'Refreshing…' : 'Refresh Ratings'}</span>
           </button>
 
           <button
@@ -545,9 +741,14 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                   </span>
                 </span>
               </div>
-              {errorMsg && (
-                <span className="font-mono text-[11px] text-rose-400">{errorMsg}</span>
-              )}
+              <div className="flex items-center gap-3">
+                {ratingsMessage && (
+                  <span className="font-mono text-[11px] text-teal-300">{ratingsMessage}</span>
+                )}
+                {errorMsg && (
+                  <span className="font-mono text-[11px] text-rose-400">{errorMsg}</span>
+                )}
+              </div>
             </div>
           </section>
 
@@ -640,6 +841,15 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                   >
                     Reset
                   </button>
+                  <button
+                    type="button"
+                    disabled={refreshingRatings}
+                    onClick={handleSeedTestRatings}
+                    title="Load synthetic test ratings into rhystic_dev.db to test Stage C scoring offline"
+                    className="ml-1 px-2 py-0.5 rounded-none border border-purple-400/40 bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 text-[11px] font-mono uppercase cursor-pointer disabled:opacity-40"
+                  >
+                    Load Test Ratings
+                  </button>
                 </div>
               </div>
 
@@ -724,23 +934,192 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                 </div>
               </div>
 
-              {canClickPack && pack.length > 0 && (
-                <span className="text-[11px] font-mono text-teal-300">
-                  {picksPerStep > 1
-                    ? `Click ${Math.min(picksPerStep, pack.length)} cards to pick (${pendingPicks.length}/${Math.min(picksPerStep, pack.length)} selected)`
-                    : 'Click a card to pick it'}
-                </span>
-              )}
+              {/* Square colour-pair filter chips */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPinnedPair(null);
+                    setColorFilter('ALL');
+                  }}
+                  className={`px-2 py-0.5 rounded-none border text-[11px] font-mono cursor-pointer ${
+                    effectiveColorFilter === 'ALL'
+                      ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
+                      : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-neutral-200'
+                  }`}
+                >
+                  All Decks
+                </button>
+                {(evaluation?.emerging_pairs || []).map((ep) => {
+                  const active = effectiveColorFilter === ep.pair;
+                  const isPinned = pinnedPair === ep.pair;
+                  return (
+                    <button
+                      key={ep.pair}
+                      type="button"
+                      onClick={() => {
+                        setPinnedPair(null);
+                        setColorFilter(ep.pair);
+                      }}
+                      title={`Emerging colour pair (${ep.pool_matches} pool cards)`}
+                      className={`px-2 py-0.5 rounded-none border text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer ${
+                        active
+                          ? 'border-teal-400/60 bg-teal-500/15 text-teal-200 font-semibold'
+                          : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      <ManaPip symbol={ep.pair[0]} size={11} />
+                      <ManaPip symbol={ep.pair[1]} size={11} />
+                      <span>{ep.pair}</span>
+                      {isPinned && <Pin className="w-2.5 h-2.5 text-amber-300" />}
+                    </button>
+                  );
+                })}
+                {pinnedPair &&
+                  !(evaluation?.emerging_pairs || []).some((e) => e.pair === pinnedPair) && (
+                    <button
+                      type="button"
+                      onClick={() => setPinnedPair(null)}
+                      title="Click to unpin colour pair"
+                      className="px-2 py-0.5 rounded-none border border-amber-400/50 bg-amber-500/15 text-amber-200 text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Pin className="w-2.5 h-2.5" />
+                      <span>{pinnedPair}</span>
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => setShowAllPairsPicker((v) => !v)}
+                  title="Pin a specific colour pair for pivots"
+                  className="px-2 py-0.5 rounded-none border border-white/15 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-400 text-[10px] font-mono uppercase cursor-pointer"
+                >
+                  {showAllPairsPicker ? 'Hide Pairs' : 'Pin Pair'}
+                </button>
+              </div>
             </div>
+
+            {showAllPairsPicker && (
+              <div className="flex items-center gap-1 flex-wrap pb-1 border-b border-white/10">
+                <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-500 mr-1">
+                  Pin Colour Pair:
+                </span>
+                {GUILD_PAIRS.map((pair) => {
+                  const isPinned = pinnedPair === pair;
+                  return (
+                    <button
+                      key={pair}
+                      type="button"
+                      onClick={() => {
+                        setPinnedPair(isPinned ? null : pair);
+                        setShowAllPairsPicker(false);
+                      }}
+                      className={`px-1.5 py-0.5 rounded-none border text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer ${
+                        isPinned
+                          ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                          : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      <ManaPip symbol={pair[0]} size={11} />
+                      <ManaPip symbol={pair[1]} size={11} />
+                      <span>{pair}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Stage C Pick Highlights: Best Overall + Best For Your Colours + Pivot Flag */}
+            {pack.length > 0 && evaluation && (
+              evaluation.has_data ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                  {evaluation.best_overall && (
+                    <div className="px-3 py-2 bg-white/[0.03] border border-teal-500/35 rounded-none">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-sans font-semibold uppercase tracking-wider text-teal-300">
+                        <span>Best Overall</span>
+                        <span className="font-mono">
+                          {evaluation.best_overall.letter_grade || 'Low Sample'}
+                          {evaluation.best_overall.gih_wr !== null
+                            ? ` · ${(evaluation.best_overall.gih_wr * 100).toFixed(1)}%`
+                            : ''}
+                        </span>
+                      </div>
+                      <div className="text-xs font-sans font-semibold text-white truncate mt-0.5">
+                        {evaluation.best_overall.card_name}
+                      </div>
+                      <div className="text-[11px] font-sans text-neutral-400 mt-0.5">
+                        {evaluation.best_overall.reason}
+                      </div>
+                    </div>
+                  )}
+
+                  {evaluation.best_for_colors && (
+                    <div className="px-3 py-2 bg-white/[0.03] border border-sky-500/35 rounded-none">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-sans font-semibold uppercase tracking-wider text-sky-300">
+                        <span>Best For Your Colours</span>
+                        <span className="font-mono">
+                          {evaluation.best_for_colors.letter_grade || 'Low Sample'}
+                          {evaluation.best_for_colors.gih_wr !== null
+                            ? ` · ${(evaluation.best_for_colors.gih_wr * 100).toFixed(1)}%`
+                            : ''}
+                        </span>
+                      </div>
+                      <div className="text-xs font-sans font-semibold text-white truncate mt-0.5">
+                        {evaluation.best_for_colors.card_name}
+                      </div>
+                      <div className="text-[11px] font-sans text-neutral-400 mt-0.5">
+                        {evaluation.best_for_colors.reason}
+                      </div>
+                    </div>
+                  )}
+
+                  {evaluation.pivot_flag && (
+                    <div className="px-3 py-2 bg-amber-500/[0.08] border border-amber-400/45 rounded-none">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-sans font-semibold uppercase tracking-wider text-amber-300">
+                        <span>Worth Switching For</span>
+                        <span className="font-mono">
+                          {evaluation.pivot_flag.letter_grade || 'Bomb'}
+                        </span>
+                      </div>
+                      <div className="text-xs font-sans font-semibold text-white truncate mt-0.5">
+                        {evaluation.pivot_flag.card_name}
+                      </div>
+                      <div className="text-[11px] font-sans text-amber-200/80 mt-0.5">
+                        {evaluation.pivot_flag.reason}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="px-3 py-2 bg-white/[0.02] border border-white/10 rounded-none flex items-center justify-between gap-3 flex-wrap text-xs">
+                  <span className="font-sans text-neutral-300">
+                    <strong className="font-mono text-amber-300">No 17Lands public data yet</strong>{' '}
+                    for {draftState?.set_code || 'this set'}. Click{' '}
+                    <span className="font-mono text-teal-300">Refresh Ratings</span> to check the{' '}
+                    <span className="font-mono">datasets</span> branch
+                    {isTestEnv ? ' or Load Test Ratings in Test Controls to test scoring offline.' : '.'}
+                  </span>
+                </div>
+              )
+            )}
 
             {/* Responsive split: stacked cleanly up to 2xl (1536px) to prevent any column overlap; balanced 48/52 split on wide/ultrawide */}
             <div className="grid grid-cols-1 2xl:grid-cols-[minmax(600px,48%)_minmax(0,1fr)] gap-5 items-start">
-              {/* Current Pack (aligned columns, card type icon on far left, rarity tint) */}
+              {/* Current Pack (aligned columns, card type icon on far left, rarity badge & ratings) */}
               <div className="min-w-0 overflow-x-auto">
                 <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
-                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
-                    Current Pack
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                      Current Pack
+                    </span>
+                    {canClickPick && pack.length > 0 && (
+                      <span className="text-[11px] font-mono text-teal-300">
+                        ·{' '}
+                        {picksPerStep > 1
+                          ? `Click ${Math.min(picksPerStep, pack.length)} cards (${pendingPicks.length}/${Math.min(picksPerStep, pack.length)})`
+                          : 'Click a card to pick'}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-[11px] font-mono tabular-nums text-neutral-400">
                     {pack.length} {pack.length === 1 ? 'card' : 'cards'}
                   </span>
@@ -754,12 +1133,12 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                   </div>
                   <div className="flex-1 min-w-[140px] text-left">Card</div>
                   <div className="w-[74px] shrink-0 text-right">Cost</div>
-                  <div className="w-[104px] 2xl:w-[136px] shrink-0 text-left hidden sm:block">
+                  <div className="w-[104px] 2xl:w-[130px] shrink-0 text-left hidden sm:block">
                     Card Type
                   </div>
-                  <div className="w-[78px] shrink-0 text-center">Grade / WR</div>
+                  <div className="w-[96px] shrink-0 text-center">Grade / WR</div>
                   <div className="w-[46px] shrink-0 text-center hidden md:block">ALSA</div>
-                  <div className="w-[46px] shrink-0 text-center hidden md:block">IWD</div>
+                  <div className="w-[50px] shrink-0 text-center hidden md:block">IWD</div>
                   <div className="w-[62px] shrink-0 text-center">Owned</div>
                 </div>
 
@@ -788,6 +1167,10 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                   <div className="divide-y divide-white/5">
                     {pack.map((card, idx) => {
                       const isSelected = pendingPicks.includes(card.grp_id);
+                      const score = scoreByGrp.get(card.grp_id);
+                      const isBestOverall = evaluation?.best_overall?.grp_id === card.grp_id;
+                      const isBestColors = evaluation?.best_for_colors?.grp_id === card.grp_id;
+                      const isPivot = evaluation?.pivot_flag?.grp_id === card.grp_id;
                       const compactType = shortCardType(card.card_type);
                       const rColor = card.known ? rarityColor(card.rarity) : '#FB7185';
                       const rShort = card.known ? rarityShort(card.rarity) : '?';
@@ -814,10 +1197,11 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                         : card.known && card.rarity >= 3
                         ? rColor
                         : 'rgba(148, 163, 184, 0.25)';
+
                       return (
                         <div
                           key={`${card.grp_id}-${idx}`}
-                          onClick={() => handleCardClick(card.grp_id)}
+                          onClick={() => handlePackCardClick(card)}
                           onMouseEnter={(e) => showCardPreview(card, e)}
                           onMouseMove={(e) => moveCardPreview(card, e)}
                           onMouseLeave={() => setHoveredCard(null)}
@@ -825,11 +1209,8 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                             backgroundColor: rowBg,
                             borderLeft: `3px solid ${leftAccent}`,
                           }}
-                          className={`flex items-center gap-2.5 px-2 py-1 text-xs transition-colors ${
-                            canClickPack ? 'cursor-pointer hover:bg-white/[0.07]' : ''
-                          }`}
+                          className="flex items-center gap-2.5 px-2 py-1 text-xs transition-colors cursor-pointer hover:bg-white/[0.07]"
                         >
-                          {/* Card type icon on far left, tinted by rarity */}
                           <div
                             className="w-6 shrink-0 flex items-center justify-center"
                             title={`${rFull}${compactType ? ` · ${compactType}` : ''}`}
@@ -844,7 +1225,6 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                             )}
                           </div>
 
-                          {/* Explicit square Rarity badge (M / R / U / C) */}
                           <div className="w-7 shrink-0 flex items-center justify-center">
                             <span
                               title={rFull}
@@ -859,7 +1239,6 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                             </span>
                           </div>
 
-                          {/* Card name */}
                           <div className="flex-1 min-w-[140px] flex items-center gap-1.5 overflow-hidden">
                             <span
                               className={`truncate font-medium ${
@@ -868,6 +1247,21 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                             >
                               {card.name}
                             </span>
+                            {isBestOverall && (
+                              <span className="shrink-0 border border-teal-500/45 bg-teal-500/15 px-1 py-0 text-[9px] font-mono uppercase text-teal-300">
+                                Top
+                              </span>
+                            )}
+                            {isBestColors && !isBestOverall && (
+                              <span className="shrink-0 border border-sky-500/45 bg-sky-500/15 px-1 py-0 text-[9px] font-mono uppercase text-sky-300">
+                                Colours
+                              </span>
+                            )}
+                            {isPivot && (
+                              <span className="shrink-0 border border-amber-400/45 bg-amber-500/15 px-1 py-0 text-[9px] font-mono uppercase text-amber-300">
+                                Switch?
+                              </span>
+                            )}
                             {!card.known && (
                               <span className="shrink-0 border border-rose-400/40 bg-rose-500/15 px-1 py-0 text-[9px] font-mono uppercase text-rose-300">
                                 Unknown grpId
@@ -875,7 +1269,6 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                             )}
                           </div>
 
-                          {/* Aligned Mana Cost column */}
                           <div className="w-[74px] shrink-0 flex items-center justify-end">
                             {card.known && card.mana_cost ? (
                               <RenderManaCost costStr={card.mana_cost} size={13} />
@@ -884,23 +1277,73 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                             )}
                           </div>
 
-                          {/* Aligned Card Type column */}
                           <div
-                            className="w-[104px] 2xl:w-[136px] shrink-0 text-[11px] text-neutral-400 truncate hidden sm:block"
+                            className="w-[104px] 2xl:w-[130px] shrink-0 text-[11px] text-neutral-400 truncate hidden sm:block"
                             title={card.card_type || undefined}
                           >
                             {compactType || '—'}
                           </div>
 
-                          <div className="w-[78px] shrink-0 text-center font-mono text-[11px] text-neutral-500 tabular-nums">
-                            —
+                          {/* Grade / GIH WR */}
+                          <div
+                            className="w-[96px] shrink-0 text-center font-mono text-[11px] tabular-nums"
+                            title={score?.reason || undefined}
+                          >
+                            {score ? (
+                              score.gih_wr !== null ? (
+                                <span className={gradeToneClass(score.letter_grade)}>
+                                  <strong>{score.letter_grade || '—'}</strong>{' '}
+                                  {(score.gih_wr * 100).toFixed(1)}%
+                                  {score.low_sample && (
+                                    <span className="text-[9px] text-amber-300 ml-0.5" title="Pair low sample — fell back to All Decks GIH WR">
+                                      *
+                                    </span>
+                                  )}
+                                </span>
+                              ) : (
+                                <span
+                                  className="text-amber-300 text-[10px]"
+                                  title={`Low sample (${score.gih_games} games) — ranked by ATA`}
+                                >
+                                  Low ({score.gih_games}g)
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-neutral-600">—</span>
+                            )}
                           </div>
-                          <div className="w-[46px] shrink-0 text-center font-mono text-[11px] text-neutral-500 tabular-nums hidden md:block">
-                            —
+
+                          {/* ALSA */}
+                          <div className="w-[46px] shrink-0 text-center font-mono text-[11px] tabular-nums hidden md:block">
+                            {score?.alsa !== null && score?.alsa !== undefined ? (
+                              <span className={score.alsa >= 6.5 ? 'text-amber-300' : 'text-neutral-300'}>
+                                {score.alsa.toFixed(1)}
+                              </span>
+                            ) : (
+                              <span className="text-neutral-600">—</span>
+                            )}
                           </div>
-                          <div className="w-[46px] shrink-0 text-center font-mono text-[11px] text-neutral-500 tabular-nums hidden md:block">
-                            —
+
+                          {/* IWD */}
+                          <div className="w-[50px] shrink-0 text-center font-mono text-[11px] tabular-nums hidden md:block">
+                            {score?.iwd !== null && score?.iwd !== undefined ? (
+                              <span
+                                className={
+                                  score.iwd >= 0.02
+                                    ? 'text-teal-300'
+                                    : score.iwd <= -0.02
+                                    ? 'text-rose-400'
+                                    : 'text-neutral-300'
+                                }
+                              >
+                                {score.iwd >= 0 ? '+' : ''}
+                                {(score.iwd * 100).toFixed(1)}
+                              </span>
+                            ) : (
+                              <span className="text-neutral-600">—</span>
+                            )}
                           </div>
+
                           <div className="w-[62px] shrink-0 text-center">
                             {card.known ? (
                               renderOwnedDiamonds(card.owned_count)
@@ -911,6 +1354,12 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                         </div>
                       );
                     })}
+                  </div>
+                )}
+
+                {evaluation?.has_data && (
+                  <div className="pt-2 text-[10px] font-mono text-neutral-500">
+                    {evaluation.attribution}
                   </div>
                 )}
               </div>
@@ -926,26 +1375,61 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                   </span>
                 </div>
 
-                {/* Mini composition counts (targets arrive in Stage C) */}
-                <div className="py-2 border-b border-white/10 flex items-center justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-4 text-[11px] font-mono tabular-nums text-neutral-300 flex-wrap">
-                    <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400">
-                      Deck Composition
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="ms ms-creature text-xs text-neutral-300" />
-                      Creatures: {creatureCount} / —
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="ms ms-instant text-xs text-neutral-300" />
-                      Spells: {spellCount} / —
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="ms ms-land text-xs text-neutral-300" />
-                      Lands: {landCount} / —
-                    </span>
+                {/* Winning-deck composition targets + 6-bucket mana curve */}
+                <div className="py-2 border-b border-white/10 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-3.5 text-[11px] font-mono tabular-nums text-neutral-300 flex-wrap">
+                      <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400">
+                        Deck Target ({deckTarget?.color_filter || '—'})
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="ms ms-creature text-xs text-neutral-300" />
+                        {creatureCount} /{' '}
+                        {deckTarget
+                          ? `${deckTarget.target_creatures_min}–${deckTarget.target_creatures_max}`
+                          : '—'}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="ms ms-instant text-xs text-neutral-300" />
+                        {spellCount} /{' '}
+                        {deckTarget
+                          ? `${deckTarget.target_spells_min}–${deckTarget.target_spells_max}`
+                          : '—'}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="ms ms-land text-xs text-neutral-300" />
+                        {landCount} / {deckTarget ? deckTarget.target_lands : '—'}
+                      </span>
+                    </div>
+                    {!deckTarget && <NotBuiltBadge stage="No Data" />}
                   </div>
-                  <NotBuiltBadge stage="Stage C" />
+
+                  {/* Compact 6-bucket mana curve vs winning-deck target */}
+                  <div className="grid grid-cols-6 gap-1.5 text-center font-mono text-[10px] tabular-nums">
+                    {['1', '2', '3', '4', '5', '6+'].map((label, i) => {
+                      const cur = poolCurve[i];
+                      const tgt = deckTarget?.curve?.[i];
+                      const maxRef = Math.max(cur, tgt || 1, 6);
+                      const pct = Math.min(100, Math.round((cur / maxRef) * 100));
+                      return (
+                        <div key={label} className="bg-white/[0.02] border border-white/10 px-1 py-1">
+                          <div className="h-5 flex items-end justify-center mb-0.5">
+                            <div
+                              className="w-full bg-teal-500/40"
+                              style={{ height: `${Math.max(cur > 0 ? 15 : 0, pct)}%` }}
+                            />
+                          </div>
+                          <div className="text-neutral-200 leading-none">
+                            {cur}
+                            {tgt !== undefined && (
+                              <span className="text-neutral-500">/{Math.round(tgt)}</span>
+                            )}
+                          </div>
+                          <div className="text-[9px] text-neutral-500 mt-0.5">{label}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {groupedPool.length === 0 ? (
@@ -969,10 +1453,11 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                           {group.items.map(({ card, qty }) => (
                             <div
                               key={card.grp_id}
+                              onClick={() => handlePoolCardClick(card)}
                               onMouseEnter={(e) => showCardPreview(card, e)}
                               onMouseMove={(e) => moveCardPreview(card, e)}
                               onMouseLeave={() => setHoveredCard(null)}
-                              className="flex items-center justify-between gap-2 py-1 px-1 text-xs hover:bg-white/[0.04] transition-colors"
+                              className="flex items-center justify-between gap-2 py-1 px-1 text-xs cursor-pointer hover:bg-white/[0.05] transition-colors"
                             >
                               <div className="flex items-center gap-1.5 min-w-0">
                                 {card.known && (

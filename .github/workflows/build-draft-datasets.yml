@@ -1,0 +1,75 @@
+name: Build Draft Datasets (17Lands CC BY 4.0)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expansion:
+        description: "MTGA set code (e.g. TRK)"
+        required: true
+        default: "TRK"
+      format:
+        description: "17Lands format (e.g. PremierDraftCombined, PremierDraft, QuickDraft)"
+        required: true
+        default: "PremierDraftCombined"
+      dataset_host:
+        description: "Public dataset host (configurable)"
+        required: false
+        default: "https://data.17landscapes.com"
+  schedule:
+    # Weekly refresh on Mondays at 06:00 UTC
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  build-datasets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run aggregator self-test
+        run: python3 scripts/aggregate_17lands_public.py --self-test
+
+      - name: Checkout existing datasets branch (if present)
+        run: |
+          mkdir -p datasets_out
+          if git ls-remote --exit-code --heads origin datasets >/dev/null 2>&1; then
+            git fetch origin datasets:datasets
+            git archive datasets | tar -x -C datasets_out
+          fi
+
+      - name: Download & aggregate 17Lands CC BY 4.0 public dataset (fails loudly on error)
+        env:
+          EXPANSION: ${{ github.event.inputs.expansion || 'TRK' }}
+          FORMAT: ${{ github.event.inputs.format || 'PremierDraftCombined' }}
+          RHYSTIC_17LANDS_HOST: ${{ github.event.inputs.dataset_host || 'https://data.17landscapes.com' }}
+        run: |
+          set -euo pipefail
+          python3 scripts/aggregate_17lands_public.py \
+            --set "$EXPANSION" \
+            --format "$FORMAT" \
+            --host "$RHYSTIC_17LANDS_HOST" \
+            --out-dir datasets_out
+
+      - name: Publish compact JSON to datasets branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan datasets-publish
+          git rm -rf . >/dev/null 2>&1 || true
+          cp -r datasets_out/* .
+          git add .
+          if git diff --cached --quiet; then
+            echo "No dataset changes to publish."
+            exit 0
+          fi
+          git commit -m "data(draft): update 17Lands CC BY 4.0 draft datasets"
+          git push origin HEAD:refs/heads/datasets --force

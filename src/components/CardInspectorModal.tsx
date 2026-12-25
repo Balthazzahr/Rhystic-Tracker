@@ -122,6 +122,43 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
   const [styleRev, setStyleRev] = useState(0);
   const [ownershipLocked, setOwnershipLocked] = useState(false);
   const [ownershipError, setOwnershipError] = useState<string | null>(null);
+  const [draftRatings, setDraftRatings] = useState<
+    {
+      expansion: string;
+      format: string;
+      dataset_date: string;
+      is_test_fixture: boolean;
+      letter_grade: string | null;
+      gih_wr: number | null;
+      gih_games: number;
+      oh_wr: number | null;
+      alsa: number | null;
+      ata: number | null;
+      iwd: number | null;
+      rank_method: string;
+    }[]
+  >([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    const grpId = deckCardOverlay?.card?.grp_id
+      ? Number(deckCardOverlay.card.grp_id)
+      : null;
+    invoke<typeof draftRatings>('get_card_draft_ratings', {
+      grpId: grpId && grpId > 0 ? grpId : null,
+      cardName: cardName || null,
+    })
+      .then((rows) => {
+        if (!cancelled) setDraftRatings(rows || []);
+      })
+      .catch(() => {
+        if (!cancelled) setDraftRatings([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, cardName, deckCardOverlay?.card?.grp_id]);
 
   useEffect(() => {
     const handleStyleChange = () => setStyleRev((r) => r + 1);
@@ -502,6 +539,67 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                   </div>
                 );
               })()}
+
+            {/* Draft / Limited Ratings (17Lands CC BY 4.0) */}
+            {draftRatings.length > 0 && (
+              <div className="pt-3 shrink-0 border-t border-white/10 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-mono uppercase font-bold text-neutral-300">
+                    Limited / Draft Ratings
+                  </span>
+                  <span className="text-[10px] font-mono text-neutral-500">
+                    {draftRatings[0].is_test_fixture
+                      ? 'Synthetic Test Fixture'
+                      : '17Lands Public Data (CC BY 4.0)'}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {draftRatings.slice(0, 2).map((r, i) => (
+                    <div
+                      key={`${r.expansion}-${r.format}-${i}`}
+                      className="flex items-center justify-between gap-2 px-2 py-1.5 bg-white/[0.03] border border-white/10 rounded-none text-xs font-mono tabular-nums"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-neutral-400">
+                          {r.expansion} · {r.format}
+                        </span>
+                        <span className="px-1.5 py-0.5 border border-teal-500/40 bg-teal-500/10 text-teal-300 font-bold">
+                          {r.letter_grade || 'Low Sample'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 text-[11px]">
+                        <span className="text-neutral-200">
+                          GIH:{' '}
+                          {r.gih_wr !== null
+                            ? `${(r.gih_wr * 100).toFixed(1)}%`
+                            : `Low (${r.gih_games}g)`}
+                        </span>
+                        <span className="text-neutral-400">
+                          ALSA: {r.alsa !== null ? r.alsa.toFixed(1) : '—'}
+                        </span>
+                        <span className="text-neutral-400">
+                          ATA: {r.ata !== null ? r.ata.toFixed(1) : '—'}
+                        </span>
+                        <span
+                          className={
+                            r.iwd !== null && r.iwd >= 0
+                              ? 'text-teal-300'
+                              : r.iwd !== null
+                              ? 'text-rose-300'
+                              : 'text-neutral-500'
+                          }
+                        >
+                          IWD:{' '}
+                          {r.iwd !== null
+                            ? `${r.iwd >= 0 ? '+' : ''}${(r.iwd * 100).toFixed(1)}%`
+                            : '—'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Ownership 4-Diamond Selector */}
             <div className="pt-3 shrink-0 border-t border-white/10">

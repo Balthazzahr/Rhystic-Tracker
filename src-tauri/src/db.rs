@@ -339,6 +339,52 @@ CREATE TABLE IF NOT EXISTS collection_snapshots (
 );
 CREATE INDEX IF NOT EXISTS idx_collection_snapshots_captured ON collection_snapshots(captured_at DESC);
 CREATE INDEX IF NOT EXISTS idx_collection_snapshots_kind ON collection_snapshots(kind);
+
+-- Draft Helper ratings cache (aggregated from 17Lands CC BY 4.0 Public Data Sets).
+CREATE TABLE IF NOT EXISTS draft_ratings_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    expansion TEXT NOT NULL,
+    format TEXT NOT NULL,
+    color_filter TEXT NOT NULL,
+    dataset_date TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    mean_gih_wr REAL,
+    std_gih_wr REAL,
+    card_count INTEGER NOT NULL DEFAULT 0,
+    source_sha256 TEXT,
+    is_test_fixture INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(expansion, format, color_filter)
+);
+CREATE TABLE IF NOT EXISTS draft_card_ratings (
+    snapshot_id INTEGER NOT NULL REFERENCES draft_ratings_snapshots(id) ON DELETE CASCADE,
+    grp_id INTEGER NOT NULL,
+    card_name TEXT NOT NULL,
+    gih_wr REAL,
+    gih_games INTEGER NOT NULL DEFAULT 0,
+    oh_wr REAL,
+    alsa REAL,
+    ata REAL,
+    iwd REAL,
+    letter_grade TEXT,
+    rank_score REAL NOT NULL DEFAULT 0.0,
+    rank_method TEXT NOT NULL DEFAULT 'unrated',
+    PRIMARY KEY (snapshot_id, grp_id)
+);
+CREATE INDEX IF NOT EXISTS idx_draft_card_ratings_grp ON draft_card_ratings(grp_id);
+CREATE TABLE IF NOT EXISTS draft_deck_targets (
+    expansion TEXT NOT NULL,
+    format TEXT NOT NULL,
+    color_filter TEXT NOT NULL,
+    games INTEGER NOT NULL DEFAULT 0,
+    archetype_win_rate REAL,
+    target_creatures_min INTEGER NOT NULL DEFAULT 14,
+    target_creatures_max INTEGER NOT NULL DEFAULT 17,
+    target_spells_min INTEGER NOT NULL DEFAULT 6,
+    target_spells_max INTEGER NOT NULL DEFAULT 9,
+    target_lands INTEGER NOT NULL DEFAULT 17,
+    curve_json TEXT NOT NULL DEFAULT '[2,5,5,4,3,2]',
+    PRIMARY KEY (expansion, format, color_filter)
+);
 "#;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]

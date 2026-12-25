@@ -1547,6 +1547,7 @@ export default function App() {
           <DraftView
             palette={palette}
             isTestEnv={Boolean(envInfo?.is_test)}
+            onShowCard={openCardOverlay}
           />
         )}
 
