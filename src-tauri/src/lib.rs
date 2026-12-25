@@ -11,3 +11,4 @@ pub mod deck_list;
 pub mod dashboard;
 pub mod client_loc;
 pub mod quest_catalog;
+pub mod draft;

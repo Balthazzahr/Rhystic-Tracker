@@ -13,6 +13,7 @@ mod client_loc;
 mod quest_catalog;
 mod memread;
 mod memory_sync;
+mod draft;
 
 use tokio::sync::mpsc;
 use std::path::PathBuf;
@@ -48,6 +49,8 @@ async fn run_tailer_supervisor(
     mut path_rx: tokio::sync::watch::Receiver<String>,
     db_manager: std::sync::Arc<DatabaseManager>,
     assembler_ref: std::sync::Arc<tokio::sync::Mutex<MatchAssembler>>,
+    draft_rt: std::sync::Arc<draft::simulator::DraftRuntime>,
+    app_handle: tauri::AppHandle,
 ) {
     loop {
         let path = PathBuf::from(path_rx.borrow().clone());
@@ -58,7 +61,13 @@ async fn run_tailer_supervisor(
         let stop_handle = tailer.stop_handle();
 
         let tailer_task = tokio::spawn(tailer.run());
-        let processing_task = tokio::spawn(process_tailer_events(rx, db_manager.clone(), assembler_ref.clone()));
+        let processing_task = tokio::spawn(process_tailer_events(
+            rx,
+            db_manager.clone(),
+            assembler_ref.clone(),
+            draft_rt.clone(),
+            app_handle.clone(),
+        ));
 
         tokio::select! {
             _ = path_rx.changed() => {
@@ -671,6 +680,8 @@ async fn process_tailer_events(
     mut rx: mpsc::Receiver<TailerEvent>,
     db_manager: std::sync::Arc<DatabaseManager>,
     assembler_ref: std::sync::Arc<tokio::sync::Mutex<MatchAssembler>>,
+    draft_rt: std::sync::Arc<draft::simulator::DraftRuntime>,
+    app_handle: tauri::AppHandle,
 ) {
     let mut json_acc = JsonBlockAccumulator::new();
     let mut last_battle_pass_id: Option<String> = None;
@@ -689,6 +700,9 @@ async fn process_tailer_events(
             TailerEvent::Line(line) => {
                 let trimmed = line.trim();
                 crate::memory_sync::note_log_line(&line);
+                if draft_rt.ingest_real_log_line(&line).await {
+                    let _ = app_handle.emit("draft-state-updated", ());
+                }
 
                 // Track outgoing GraphGetGraphState request for BattlePass
                 if trimmed.contains("GraphGetGraphState") && trimmed.contains("BattlePass_") {
@@ -733,6 +747,8 @@ fn main() {
 
     let shared_assembler = std::sync::Arc::new(tokio::sync::Mutex::new(MatchAssembler::new()));
     let shared_state = SharedMatchState(shared_assembler.clone());
+    let shared_draft_rt = std::sync::Arc::new(draft::simulator::DraftRuntime::new());
+    let draft_rt_for_setup = shared_draft_rt.clone();
 
     // Launch Tauri Native App Window with single-instance enforcement and tokio async setup
     tauri::Builder::default()
@@ -745,8 +761,11 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(shared_state)
+        .manage(shared_draft_rt)
         .setup(move |app| {
             let assembler_ref = shared_assembler.clone();
+            let draft_rt_ref = draft_rt_for_setup.clone();
+            let app_handle_for_tailer = app.handle().clone();
 
             // Watch channel: set_log_path() pushes a new effective path and the
             // supervisor restarts the tailer on it.
@@ -762,7 +781,7 @@ fn main() {
                     }
                 };
 
-                run_tailer_supervisor(path_rx, db_manager, assembler_ref).await;
+                run_tailer_supervisor(path_rx, db_manager, assembler_ref, draft_rt_ref, app_handle_for_tailer).await;
             });
 
             // Background card database auto-sync on startup if cards_cache is empty
@@ -935,6 +954,13 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_app_environment,
+            get_draft_state,
+            get_draft_sim_status,
+            draft_sim_start,
+            draft_sim_pick,
+            draft_sim_set_auto,
+            draft_sim_set_memory_mode,
+            draft_sim_reset,
             get_memory_stats,
             get_active_theme,
             get_matches_count,
