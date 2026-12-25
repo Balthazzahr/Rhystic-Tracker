@@ -149,10 +149,29 @@ pub struct PickHighlight {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DeckThemeTag {
+    /// e.g. "Artifacts", "Officer Tribal", "Tokens (Go-Wide)", "Aristocrats", "Spellslinger"
+    pub name: String,
+    /// Number of cards in the picked pool contributing to this theme.
+    pub count: usize,
+    /// True if anchored by a high-rated bomb / build-around direction card.
+    pub has_anchor: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DeckDirectionCard {
+    pub grp_id: u32,
+    pub card_name: String,
+    pub letter_grade: Option<String>,
+    /// Themes this build-around / bomb points toward.
+    pub themes: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct DeckStyleEstimate {
-    /// "Aggro" | "Midrange" | "Control"
+    /// "Aggro" | "Tempo" | "Midrange" | "Ramp" | "Control" | "Combo" | "Building Around"
     pub style: String,
-    /// "Early Estimate" (4–8 spells) | "Moderate Estimate" (9–16) | "Strong Estimate" (17+)
+    /// "Early Signal" (1–3 with direction bomb) | "Early Estimate" (4–8) | "Moderate Estimate" (9–16) | "Strong Estimate" (17+)
     pub confidence: String,
     pub nonland_count: usize,
     pub avg_mana_value: f64,
@@ -161,6 +180,12 @@ pub struct DeckStyleEstimate {
     pub early_plays: usize,
     pub top_end: usize,
     pub suggested_lands: u8,
+    /// Up to 3 detected deck synergy / theme tags (Tribal, Artifacts, Aristocrats, Blink, etc.).
+    pub themes: Vec<DeckThemeTag>,
+    /// High-rated bombs / build-around direction cards steering the draft toward a deck type.
+    pub direction_cards: Vec<DeckDirectionCard>,
+    /// Optional set-specific two-colour signpost theme (when set & emerging pair match).
+    pub set_theme_hint: Option<String>,
     pub summary: String,
     pub advice: String,
 }
@@ -772,43 +797,487 @@ async fn load_deck_target(
     })
 }
 
-/// Estimate Limited deck style (Aggro / Midrange / Control) purely from the
-/// picked pool's non-land mana curve and creature/spell mix.
-/// Returns `None` until at least 4 non-land cards have been picked.
-pub fn estimate_deck_style(pool: &[DraftCardInfo]) -> Option<DeckStyleEstimate> {
+/// Optional per-set two-colour signpost archetype lookup for recent Arena Limited sets.
+fn lookup_set_signpost_theme(set_code: &str, pair: &str) -> Option<&'static str> {
+    match (set_code.to_ascii_uppercase().as_str(), pair) {
+        // Foundations (FDN)
+        ("FDN", "WU") => Some("WU Flyers"),
+        ("FDN", "UB") => Some("UB Threshold / Graveyard"),
+        ("FDN", "BR") => Some("BR Raid / Sacrifice"),
+        ("FDN", "RG") => Some("RG 4+ Power Stompy"),
+        ("FDN", "GW") => Some("GW +1/+1 Counters"),
+        ("FDN", "WB") => Some("WB Lifegain"),
+        ("FDN", "UR") => Some("UR Spellslinger"),
+        ("FDN", "BG") => Some("BG Morbid / Graveyard"),
+        ("FDN", "RW") => Some("RW Go-Wide Aggro"),
+        ("FDN", "GU") => Some("GU Ramp"),
+        // Duskmourn (DSK)
+        ("DSK", "WU") => Some("WU Eerie Enchantments"),
+        ("DSK", "UB") => Some("UB Eerie Control"),
+        ("DSK", "BR") => Some("BR Aristocrats / Sacrifice"),
+        ("DSK", "RG") => Some("RG Delirium"),
+        ("DSK", "GW") => Some("GW Survival"),
+        ("DSK", "WB") => Some("WB Reanimator"),
+        ("DSK", "UR") => Some("UR Rooms / Enchantments"),
+        ("DSK", "BG") => Some("BG Delirium Graveyard"),
+        ("DSK", "RW") => Some("RW Low-Power Aggro"),
+        ("DSK", "GU") => Some("GU Manifest Dread Ramp"),
+        // Bloomburrow (BLB)
+        ("BLB", "WU") => Some("WU Bird Tribal"),
+        ("BLB", "UB") => Some("UB Rat Tribal / Threshold"),
+        ("BLB", "BR") => Some("BR Lizard Tribal Aggro"),
+        ("BLB", "RG") => Some("RG Raccoon Tribal / Expend"),
+        ("BLB", "GW") => Some("GW Rabbit Tribal Tokens"),
+        ("BLB", "WB") => Some("WB Bat Tribal Lifegain"),
+        ("BLB", "UR") => Some("UR Otter Tribal Spellslinger"),
+        ("BLB", "BG") => Some("BG Squirrel Tribal Forage"),
+        ("BLB", "RW") => Some("RW Mouse Tribal Valiant"),
+        ("BLB", "GU") => Some("GU Frog Tribal Blink"),
+        // Tarkir: Dragonstorm (TDM)
+        ("TDM", "WU") => Some("WU Flurry Tempo"),
+        ("TDM", "UB") => Some("UB Control / Graveyard"),
+        ("TDM", "BR") => Some("BR Mobilize Sacrifice"),
+        ("TDM", "RG") => Some("RG Dragon Ramp"),
+        ("TDM", "GW") => Some("GW Endure Counters"),
+        ("TDM", "WB") => Some("WB Mobilize Tokens"),
+        ("TDM", "UR") => Some("UR Flurry Spellslinger"),
+        ("TDM", "BG") => Some("BG Renew Graveyard"),
+        ("TDM", "RW") => Some("RW Mobilize Aggro"),
+        ("TDM", "GU") => Some("GU Harmonize Ramp"),
+        // Aetherdrift (DFT)
+        ("DFT", "WU") => Some("WU Artifacts"),
+        ("DFT", "UB") => Some("UB Artifacts Control"),
+        ("DFT", "BR") => Some("BR Start Your Engines Aggro"),
+        ("DFT", "RG") => Some("RG Exhaust Ramp"),
+        ("DFT", "GW") => Some("GW Mounts & Vehicles"),
+        ("DFT", "WB") => Some("WB Start Your Engines"),
+        ("DFT", "UR") => Some("UR Cycling / Discard"),
+        ("DFT", "BG") => Some("BG Graveyard"),
+        ("DFT", "RW") => Some("RW Vehicles Aggro"),
+        ("DFT", "GU") => Some("GU Exhaust Ramp"),
+        _ => None,
+    }
+}
+
+/// Detect specific Limited theme signals carried by an individual card from its
+/// type line, subtypes, and local Arena rules text.
+fn card_theme_signals(card: &DraftCardInfo) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+    let mut push_tag = |tag: &str| {
+        if !tags.iter().any(|t| t == tag) {
+            tags.push(tag.to_string());
+        }
+    };
+
+    let ctype = card.card_type.as_deref().unwrap_or("").to_ascii_lowercase();
+    let sub = card.subtypes.as_deref().unwrap_or("").to_ascii_lowercase();
+    let text = card.rules_text.as_deref().unwrap_or("").to_ascii_lowercase();
+
+    if ctype.contains("artifact")
+        || text.contains("artifact you control")
+        || text.contains("artifact enters")
+        || text.contains("affinity for artifacts")
+        || text.contains("improvise")
+        || text.contains("artifact creature")
+    {
+        push_tag("Artifacts");
+    }
+
+    if ctype.contains("enchantment")
+        || text.contains("enchantment enters")
+        || text.contains("enchantment you control")
+        || text.contains("constellation")
+        || text.contains("eerie")
+    {
+        push_tag("Enchantments");
+    }
+
+    if sub.contains("equipment")
+        || text.contains("equip ")
+        || text.contains("equip{")
+        || text.contains("equipped creature")
+    {
+        push_tag("Equipment");
+    }
+
+    if sub.contains("aura")
+        || text.contains("enchant creature")
+        || text.contains("enchanted creature")
+        || (text.contains("hexproof") && text.contains("aura"))
+    {
+        push_tag("Auras / Voltron");
+    }
+
+    if text.contains("sacrifice a ")
+        || text.contains("sacrifice another")
+        || text.contains("whenever another creature you control dies")
+        || text.contains("whenever a creature you control dies")
+        || text.contains("whenever you sacrifice")
+        || (text.contains("sacrifice") && text.contains("loses 1 life"))
+    {
+        push_tag("Aristocrats");
+    }
+
+    if text.contains("from your graveyard to the battlefield")
+        || text.contains("from a graveyard to the battlefield")
+        || text.contains("mill ")
+        || text.contains("mills ")
+        || text.contains("delirium")
+        || text.contains("threshold")
+        || text.contains("flashback")
+        || text.contains("unearth")
+        || text.contains("escape")
+        || text.contains("surveil")
+        || text.contains("card from your graveyard")
+    {
+        push_tag("Reanimator / Graveyard");
+    }
+
+    if text.contains("landfall")
+        || text.contains("whenever a land you control enters")
+        || text.contains("whenever a land enters")
+        || text.contains("play an additional land")
+        || text.contains("lands you control")
+        || text.contains("return target land card from your graveyard")
+    {
+        push_tag("Landfall / Lands");
+    }
+
+    if text.contains("search your library for a basic land")
+        || text.contains("search your library for a land")
+        || text.contains("create a treasure")
+        || text.contains("treasure token")
+        || (ctype.contains("creature") && text.contains("add {"))
+        || text.contains("play an additional land")
+    {
+        push_tag("Ramp");
+    }
+
+    if text.contains("instant or sorcery")
+        || text.contains("noncreature spell")
+        || text.contains("prowess")
+        || text.contains("magecraft")
+        || text.contains("copy target instant")
+        || text.contains("copy that spell")
+    {
+        push_tag("Spellslinger");
+    }
+
+    if (text.contains("exile target") || text.contains("exile up to") || text.contains("exile another"))
+        && (text.contains("return it to the battlefield")
+            || text.contains("return that card to the battlefield")
+            || text.contains("return them to the battlefield"))
+    {
+        push_tag("Blink");
+    }
+
+    if (text.contains("create a ") && text.contains(" token"))
+        || text.contains("create two ")
+        || text.contains("create three ")
+        || text.contains("creatures you control get +")
+        || text.contains("other creatures you control get +")
+        || text.contains("convoke")
+        || text.contains("populate")
+    {
+        push_tag("Tokens (Go-Wide)");
+    }
+
+    if text.contains("whenever you gain life")
+        || text.contains("if you gained life")
+        || text.contains("lifelink")
+        || (text.contains("you gain ") && text.contains(" life"))
+    {
+        push_tag("Lifegain");
+    }
+
+    if text.contains("you win the game")
+        || text.contains("storm")
+        || text.contains("without paying their mana cost")
+        || text.contains("without paying its mana cost")
+        || text.contains("take an extra turn")
+    {
+        push_tag("Combo");
+    }
+
+    if text.contains("counter target")
+        || (text.contains("return target") && text.contains("to its owner's hand"))
+    {
+        push_tag("_tempo");
+    }
+
+    tags
+}
+
+/// Extract creature subtypes from `card.subtypes` (ignoring non-creature artifact/enchantment subtypes).
+fn creature_subtypes(card: &DraftCardInfo) -> Vec<String> {
+    let ctype = card.card_type.as_deref().unwrap_or("").to_ascii_lowercase();
+    if !ctype.contains("creature") {
+        return Vec::new();
+    }
+    let Some(raw) = card.subtypes.as_deref() else {
+        return Vec::new();
+    };
+    const IGNORE: &[&str] = &[
+        "equipment",
+        "aura",
+        "vehicle",
+        "saga",
+        "food",
+        "treasure",
+        "clue",
+        "blood",
+        "spacecraft",
+        "room",
+        "case",
+        "role",
+        "shard",
+        "powerstone",
+        "map",
+        "junk",
+    ];
+    raw.split_whitespace()
+        .map(|s| s.trim_matches(|c: char| !c.is_alphanumeric() && c != '-'))
+        .filter(|s| s.len() >= 3 && !IGNORE.contains(&s.to_ascii_lowercase().as_str()))
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// Estimate Limited deck style (Aggro / Tempo / Midrange / Ramp / Control / Combo /
+/// Building Around), synergy themes (Tribal, Artifacts, Aristocrats, Blink, etc.),
+/// and build-around Direction Cards from the picked pool.
+pub fn estimate_deck_style(
+    pool: &[DraftCardInfo],
+    all_ratings: &HashMap<u32, StoredCardRating>,
+    set_code: Option<&str>,
+    emerging_pair: Option<&str>,
+) -> Option<DeckStyleEstimate> {
     let mut nonland_count = 0usize;
     let mut creatures = 0usize;
     let mut spells = 0usize;
+    let mut instants_sorceries = 0usize;
     let mut early_plays = 0usize;
     let mut top_end = 0usize;
     let mut total_mv = 0.0f64;
+    let mut tempo_signals = 0usize;
+    let mut ramp_signals = 0usize;
+    let mut combo_signals = 0usize;
+
+    let mut color_counts: HashMap<char, usize> = HashMap::new();
+    let mut theme_scores: HashMap<String, (f64, usize, bool)> = HashMap::new();
+    let mut tribe_counts: HashMap<String, usize> = HashMap::new();
+    let mut tribe_anchors: HashMap<String, bool> = HashMap::new();
+    let mut direction_cards: Vec<DeckDirectionCard> = Vec::new();
 
     for card in pool {
         if !card.known {
             continue;
         }
         let t = card.card_type.as_deref().unwrap_or("").to_ascii_lowercase();
-        if t.contains("land") {
-            continue;
+        let is_land = t.contains("land");
+
+        for c in card_color_set(card) {
+            *color_counts.entry(c).or_insert(0) += 1;
         }
-        nonland_count += 1;
-        if t.contains("creature") {
-            creatures += 1;
-        } else {
-            spells += 1;
+
+        if !is_land {
+            nonland_count += 1;
+            if t.contains("creature") {
+                creatures += 1;
+            } else {
+                spells += 1;
+            }
+            if t.contains("instant") || t.contains("sorcery") {
+                instants_sorceries += 1;
+            }
+            let mv = card.cmc.max(0) as f64;
+            total_mv += mv;
+            if card.cmc <= 2 {
+                early_plays += 1;
+            }
+            if card.cmc >= 5 {
+                top_end += 1;
+            }
         }
-        let mv = card.cmc.max(0) as f64;
-        total_mv += mv;
-        if card.cmc <= 2 {
-            early_plays += 1;
+
+        let rating = all_ratings.get(&card.grp_id);
+        let grade = rating.and_then(|r| r.letter_grade.clone());
+        let is_high_rated = rating
+            .map(|r| {
+                r.rank_score >= 0.75
+                    || r.letter_grade
+                        .as_deref()
+                        .is_some_and(|g| g.starts_with('A') || g == "B+")
+            })
+            .unwrap_or(false);
+        // Build-around / Direction card: Rare or Mythic, OR high-rated B+/A bomb.
+        let is_direction_candidate = card.rarity >= 4 || is_high_rated;
+        let weight = if is_direction_candidate { 2.2 } else { 1.0 };
+
+        let mut card_themes = card_theme_signals(card);
+        if card_themes.iter().any(|x| x == "_tempo") {
+            tempo_signals += 1;
+            card_themes.retain(|x| x != "_tempo");
         }
-        if card.cmc >= 5 {
-            top_end += 1;
+        if card_themes.iter().any(|x| x == "Ramp") {
+            ramp_signals += 1;
+        }
+        if card_themes.iter().any(|x| x == "Combo") {
+            combo_signals += 1;
+        }
+
+        // Count creature subtypes for Tribal detection, plus tribal payoff references in rules text.
+        let subs = creature_subtypes(card);
+        for st in &subs {
+            *tribe_counts.entry(st.clone()).or_insert(0) += 1;
+        }
+        let rules_lower = card.rules_text.as_deref().unwrap_or("").to_ascii_lowercase();
+        let mut card_tribal_tags: Vec<String> = Vec::new();
+        for st in &subs {
+            let stl = st.to_ascii_lowercase();
+            let plural = format!("{stl}s");
+            if rules_lower.contains(&format!("other {plural}"))
+                || rules_lower.contains(&format!("{plural} you control"))
+                || rules_lower.contains(&format!("each {stl}"))
+                || rules_lower.contains(&format!("a {stl} "))
+                || rules_lower.contains(&format!("{stl} creature token"))
+            {
+                let tribal_name = format!("{st} Tribal");
+                *tribe_anchors.entry(st.clone()).or_insert(false) = true;
+                if !card_tribal_tags.contains(&tribal_name) {
+                    card_tribal_tags.push(tribal_name);
+                }
+            }
+        }
+
+        for tag in &card_themes {
+            let entry = theme_scores.entry(tag.clone()).or_insert((0.0, 0, false));
+            entry.0 += weight;
+            entry.1 += 1;
+            if is_direction_candidate {
+                entry.2 = true;
+            }
+        }
+
+        if is_direction_candidate {
+            let mut dir_themes: Vec<String> = Vec::new();
+            for tt in &card_tribal_tags {
+                dir_themes.push(tt.clone());
+            }
+            for tag in &card_themes {
+                if !dir_themes.contains(tag) {
+                    dir_themes.push(tag.clone());
+                }
+            }
+            if !dir_themes.is_empty() {
+                dir_themes.truncate(2);
+                direction_cards.push(DeckDirectionCard {
+                    grp_id: card.grp_id,
+                    card_name: card.name.clone(),
+                    letter_grade: grade,
+                    themes: dir_themes,
+                });
+            }
         }
     }
 
+    // Add strongest Tribal theme (never "Typal" — always "Tribal").
+    if let Some((best_tribe, best_cnt)) = tribe_counts
+        .iter()
+        .max_by(|(ta, ca), (tb, cb)| {
+            let aa = *tribe_anchors.get(*ta).unwrap_or(&false) as usize * 2 + **ca;
+            let ab = *tribe_anchors.get(*tb).unwrap_or(&false) as usize * 2 + **cb;
+            aa.cmp(&ab)
+        })
+    {
+        let anchored = *tribe_anchors.get(best_tribe).unwrap_or(&false);
+        if *best_cnt >= 3 || (anchored && *best_cnt >= 2) {
+            let score = *best_cnt as f64 * 1.15 + if anchored { 2.5 } else { 0.0 };
+            theme_scores.insert(format!("{best_tribe} Tribal"), (score, *best_cnt, anchored));
+        }
+    }
+
+    if nonland_count >= 5 && (instants_sorceries as f64 / nonland_count as f64) >= 0.40 {
+        let entry = theme_scores
+            .entry("Spellslinger".to_string())
+            .or_insert((0.0, 0, false));
+        entry.0 = entry.0.max(instants_sorceries as f64 * 0.9);
+        entry.1 = entry.1.max(instants_sorceries);
+    }
+
+    let active_colors = color_counts.values().filter(|&&c| c >= 2).count();
+    if nonland_count >= 6 && active_colors >= 3 {
+        theme_scores.insert("Multicolor / Splash".to_string(), (3.2, active_colors, false));
+    }
+
+    let mut ranked_themes: Vec<(String, f64, usize, bool)> = theme_scores
+        .into_iter()
+        .filter(|(name, (score, count, anchored))| {
+            if name == "Multicolor / Splash" {
+                return true;
+            }
+            if *anchored && *score >= 2.2 {
+                return true;
+            }
+            if name.ends_with("Tribal") {
+                return *count >= 3;
+            }
+            if name == "Artifacts" || name == "Enchantments" {
+                return *count >= 4 || (nonland_count >= 5 && (*count as f64 / nonland_count as f64) >= 0.35);
+            }
+            *count >= 2 && *score >= 2.0
+        })
+        .map(|(name, (score, count, anchored))| (name, score, count, anchored))
+        .collect();
+    ranked_themes.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    ranked_themes.truncate(3);
+
+    let themes: Vec<DeckThemeTag> = ranked_themes
+        .into_iter()
+        .map(|(name, _, count, has_anchor)| DeckThemeTag {
+            name,
+            count,
+            has_anchor,
+        })
+        .collect();
+
+    direction_cards.truncate(2);
+
+    let set_theme_hint = match (set_code, emerging_pair) {
+        (Some(sc), Some(pair)) => lookup_set_signpost_theme(sc, pair).map(|s| s.to_string()),
+        _ => None,
+    };
+
     if nonland_count < 4 {
-        return None;
+        let anchor = direction_cards.first()?;
+        let avg_mv = if nonland_count > 0 {
+            ((total_mv / nonland_count as f64) * 100.0).round() / 100.0
+        } else {
+            0.0
+        };
+        let creature_ratio = if nonland_count > 0 {
+            ((creatures as f64 / nonland_count as f64) * 1000.0).round() / 10.0
+        } else {
+            0.0
+        };
+        let heading = anchor.themes.join(" / ");
+        return Some(DeckStyleEstimate {
+            style: "Building Around".to_string(),
+            confidence: "Early Signal".to_string(),
+            nonland_count,
+            avg_mana_value: avg_mv,
+            creature_ratio,
+            early_plays,
+            top_end,
+            suggested_lands: 17,
+            themes,
+            direction_cards: direction_cards.clone(),
+            set_theme_hint,
+            summary: format!("Early build-around bomb: {} ({heading})", anchor.card_name),
+            advice: format!(
+                "Possible direction: {} — anchored by {}. Watch for enablers in the next packs.",
+                heading, anchor.card_name
+            ),
+        });
     }
 
     let n = nonland_count as f64;
@@ -817,6 +1286,7 @@ pub fn estimate_deck_style(pool: &[DraftCardInfo]) -> Option<DeckStyleEstimate> 
     let creature_ratio = ((creature_share * 1000.0).round()) / 10.0;
     let early_share = early_plays as f64 / n;
     let top_share = top_end as f64 / n;
+    let inst_sorc_share = instants_sorceries as f64 / n;
 
     let confidence = if nonland_count >= 17 {
         "Strong Estimate"
@@ -827,15 +1297,57 @@ pub fn estimate_deck_style(pool: &[DraftCardInfo]) -> Option<DeckStyleEstimate> 
     }
     .to_string();
 
-    let is_aggro = (avg_mv <= 2.75 && creature_share >= 0.55)
-        || (avg_mv <= 2.95 && creature_share >= 0.65 && early_share >= 0.42 && top_share <= 0.15);
+    let is_combo = combo_signals >= 2
+        || (combo_signals >= 1 && themes.iter().any(|t| t.name == "Combo" && t.has_anchor));
 
-    let is_control = !is_aggro
-        && ((avg_mv >= 3.45 && creature_share <= 0.60)
+    let is_tempo = !is_combo
+        && avg_mv <= 3.05
+        && (inst_sorc_share >= 0.34 || tempo_signals >= 2)
+        && creature_share >= 0.35
+        && creature_share <= 0.68
+        && early_share >= 0.32;
+
+    let is_aggro = !is_combo
+        && !is_tempo
+        && ((avg_mv <= 2.75 && creature_share >= 0.55)
+            || (avg_mv <= 2.95 && creature_share >= 0.65 && early_share >= 0.42 && top_share <= 0.15));
+
+    let is_ramp = !is_combo
+        && !is_tempo
+        && !is_aggro
+        && ((ramp_signals >= 2 && (top_end >= 2 || avg_mv >= 3.25))
+            || (avg_mv >= 3.55 && creature_share > 0.58 && top_share >= 0.22));
+
+    let is_control = !is_combo
+        && !is_tempo
+        && !is_aggro
+        && !is_ramp
+        && ((avg_mv >= 3.45 && creature_share <= 0.58)
             || (creature_share <= 0.45 && avg_mv >= 2.85)
             || (top_share >= 0.28 && early_share <= 0.25));
 
-    let (style, suggested_lands, summary, advice) = if is_aggro {
+    let (style, suggested_lands, summary, mut advice) = if is_combo {
+        let lands: u8 = 17;
+        let summary = format!(
+            "Combo / payoff engine detected ({combo_signals} combo pieces, avg MV {:.2})",
+            avg_mv
+        );
+        let advice = "Prioritize card draw, tutors, and defensive 2-drops so you reliably assemble your payoff.".to_string();
+        ("Combo", lands, summary, advice)
+    } else if is_tempo {
+        let lands: u8 = if avg_mv <= 2.65 && top_end <= 1 { 16 } else { 17 };
+        let summary = format!(
+            "Low-to-mid curve (avg MV {:.2}) with {:.0}% instants/sorceries & interaction",
+            avg_mv,
+            inst_sorc_share * 100.0
+        );
+        let advice = if creature_share < 0.45 {
+            "Add cheap evasive threats (1–3 MV) so your bounce/counterspells have a clock to protect.".to_string()
+        } else {
+            "Pair cheap threats with bounce, removal, and counterspells to stay ahead on tempo.".to_string()
+        };
+        ("Tempo", lands, summary, advice)
+    } else if is_aggro {
         let lands: u8 = if avg_mv <= 2.55 && top_end <= 2 { 16 } else { 17 };
         let summary = format!(
             "Low curve (avg MV {:.2}) and creature-heavy ({:.0}% creatures, {} early plays)",
@@ -853,6 +1365,18 @@ pub fn estimate_deck_style(pool: &[DraftCardInfo]) -> Option<DeckStyleEstimate> 
             "Keep adding efficient 1–3 MV threats and cheap interaction to close games quickly.".to_string()
         };
         ("Aggro", lands, summary, advice)
+    } else if is_ramp {
+        let lands: u8 = if avg_mv >= 3.8 || top_share >= 0.30 { 18 } else { 17 };
+        let summary = format!(
+            "Big-mana top-end (avg MV {:.2}, {} 5+ drops, {} ramp cards)",
+            avg_mv, top_end, ramp_signals
+        );
+        let advice = if early_plays < 4 {
+            "Pick up early mana dorks, Treasures, or defensive 2-drops so you survive to your bombs.".to_string()
+        } else {
+            "Balance early ramp/fixing with high-impact 5–6+ MV payoffs; lean 17–18 lands.".to_string()
+        };
+        ("Ramp", lands, summary, advice)
     } else if is_control {
         let lands: u8 = if avg_mv >= 3.85 || top_share >= 0.34 { 18 } else { 17 };
         let summary = format!(
@@ -889,6 +1413,10 @@ pub fn estimate_deck_style(pool: &[DraftCardInfo]) -> Option<DeckStyleEstimate> 
         ("Midrange", lands, summary, advice)
     };
 
+    if active_colors >= 3 && nonland_count >= 6 {
+        advice = format!("3+ colours detected — prioritize fixing/dual lands. {advice}");
+    }
+
     Some(DeckStyleEstimate {
         style: style.to_string(),
         confidence,
@@ -898,6 +1426,9 @@ pub fn estimate_deck_style(pool: &[DraftCardInfo]) -> Option<DeckStyleEstimate> 
         early_plays,
         top_end,
         suggested_lands,
+        themes,
+        direction_cards,
+        set_theme_hint,
         summary,
         advice,
     })
@@ -915,9 +1446,13 @@ pub fn evaluate_pack_pure(
     dataset: Option<DraftRatingsDatasetSummary>,
     deck_target: Option<DeckCompositionTargetView>,
 ) -> PackEvaluationView {
-    let deck_style = estimate_deck_style(pool);
+    let set_code_hint: Option<String> = dataset
+        .as_ref()
+        .map(|d| d.expansion.clone())
+        .or_else(|| pool.iter().find_map(|c| c.set_code.clone()));
 
     let Some(ds) = dataset else {
+        let deck_style = estimate_deck_style(pool, all_ratings, set_code_hint.as_deref(), None);
         return PackEvaluationView {
             has_data: false,
             no_data_reason: Some("No 17Lands public dataset cached for this set yet.".to_string()),
@@ -1266,6 +1801,13 @@ pub fn evaluate_pack_pure(
         }
     });
 
+    let deck_style = estimate_deck_style(
+        pool,
+        all_ratings,
+        set_code_hint.as_deref(),
+        target_pair.as_deref(),
+    );
+
     PackEvaluationView {
         has_data: true,
         no_data_reason: None,
@@ -1310,7 +1852,7 @@ pub async fn evaluate_pack_from_db(
             commitment_weight: color_commitment_weight(pool.len()),
             emerging_pairs: Vec::new(),
             deck_target: None,
-            deck_style: estimate_deck_style(pool),
+            deck_style: estimate_deck_style(pool, &HashMap::new(), Some(&exp), None),
             best_overall: None,
             best_for_colors: None,
             pivot_flag: None,
@@ -1441,6 +1983,8 @@ mod tests {
             mana_cost: Some(format!("o2o{colors}")),
             cmc: 3,
             card_type: Some("Creature".to_string()),
+            subtypes: None,
+            rules_text: None,
             colors: colors.to_string(),
             set_code: Some("TRK".to_string()),
             rarity: 4,
@@ -1548,71 +2092,128 @@ mod tests {
 
     #[test]
     fn estimates_aggro_midrange_and_control_from_curve_and_creatures() {
-        let mk = |id: u32, cmc: i32, card_type: &str| DraftCardInfo {
+        let mk = |id: u32, cmc: i32, card_type: &str, subtypes: Option<&str>, rules: Option<&str>, rarity: i32| DraftCardInfo {
             grp_id: id,
             name: format!("Card {id}"),
             mana_cost: None,
             cmc,
             card_type: Some(card_type.to_string()),
+            subtypes: subtypes.map(|s| s.to_string()),
+            rules_text: rules.map(|s| s.to_string()),
             colors: "R".to_string(),
             set_code: Some("TRK".into()),
-            rarity: 2,
+            rarity,
             owned_count: 0,
             known: true,
         };
+        let empty = HashMap::new();
 
-        // Too few non-land cards -> None
-        assert!(estimate_deck_style(&[mk(1, 2, "Creature"), mk(2, 2, "Creature")]).is_none());
+        // Too few non-land cards with no build-around bomb -> None
+        assert!(estimate_deck_style(
+            &[mk(1, 2, "Creature", None, None, 2), mk(2, 2, "Creature", None, None, 2)],
+            &empty,
+            Some("TRK"),
+            None
+        )
+        .is_none());
 
-        // Low-curve creature-heavy pool -> Aggro
+        // Pick 1 build-around Mythic bomb -> early "Building Around" direction signal + Tribal (never "Typal")
+        let bomb_pick = vec![mk(
+            100,
+            3,
+            "Legendary Creature",
+            Some("Human Officer"),
+            Some("Whenever you cast a creature spell, create a 1/1 red Officer creature token. Other Officers you control get +1/+1."),
+            5,
+        )];
+        let early_dir = estimate_deck_style(&bomb_pick, &empty, Some("TRK"), None).unwrap();
+        assert_eq!(early_dir.style, "Building Around");
+        assert_eq!(early_dir.confidence, "Early Signal");
+        assert_eq!(early_dir.direction_cards.len(), 1);
+        assert!(early_dir.direction_cards[0].themes.iter().any(|t| t == "Officer Tribal"));
+        assert!(!early_dir.direction_cards[0].themes.iter().any(|t| t.contains("Typal")));
+
+        // Low-curve creature-heavy pool -> Aggro + Tribal + set theme hint
         let aggro_pool = vec![
-            mk(1, 1, "Creature"),
-            mk(2, 1, "Creature"),
-            mk(3, 2, "Creature"),
-            mk(4, 2, "Creature"),
-            mk(5, 2, "Creature"),
-            mk(6, 2, "Instant"),
-            mk(7, 3, "Creature"),
-            mk(8, 3, "Creature"),
-            mk(9, 2, "Sorcery"),
-            mk(10, 3, "Creature"),
+            mk(1, 1, "Creature", Some("Goblin"), None, 2),
+            mk(2, 1, "Creature", Some("Goblin"), None, 2),
+            mk(3, 2, "Creature", Some("Goblin"), None, 2),
+            mk(4, 2, "Creature", Some("Goblin"), None, 2),
+            mk(5, 2, "Creature", None, None, 2),
+            mk(6, 2, "Instant", None, None, 2),
+            mk(7, 3, "Creature", None, None, 2),
+            mk(8, 3, "Creature", None, None, 2),
+            mk(9, 2, "Sorcery", None, None, 2),
+            mk(10, 3, "Creature", None, None, 2),
         ];
-        let aggro = estimate_deck_style(&aggro_pool).unwrap();
+        let aggro = estimate_deck_style(&aggro_pool, &empty, Some("FDN"), Some("RW")).unwrap();
         assert_eq!(aggro.style, "Aggro");
         assert_eq!(aggro.confidence, "Moderate Estimate");
         assert_eq!(aggro.suggested_lands, 16);
+        assert!(aggro.themes.iter().any(|t| t.name == "Goblin Tribal"));
+        assert_eq!(aggro.set_theme_hint.as_deref(), Some("RW Go-Wide Aggro"));
 
-        // Balanced curve & mix -> Midrange
-        let midrange_pool = vec![
-            mk(1, 2, "Creature"),
-            mk(2, 2, "Creature"),
-            mk(3, 3, "Creature"),
-            mk(4, 3, "Creature"),
-            mk(5, 3, "Instant"),
-            mk(6, 4, "Creature"),
-            mk(7, 4, "Creature"),
-            mk(8, 4, "Sorcery"),
-            mk(9, 5, "Creature"),
-            mk(10, 2, "Instant"),
+        // Tempo: low curve + bounce/counterspells + threats + Spellslinger
+        let tempo_pool = vec![
+            mk(1, 1, "Creature", None, None, 2),
+            mk(2, 2, "Creature", None, None, 2),
+            mk(3, 2, "Instant", None, Some("Counter target spell."), 2),
+            mk(4, 2, "Instant", None, Some("Return target creature to its owner's hand."), 2),
+            mk(5, 3, "Creature", None, Some("Prowess"), 2),
+            mk(6, 2, "Instant", None, Some("Whenever you cast an instant or sorcery spell, draw a card."), 3),
+            mk(7, 3, "Creature", None, None, 2),
+            mk(8, 2, "Sorcery", None, None, 2),
         ];
-        let midrange = estimate_deck_style(&midrange_pool).unwrap();
+        let tempo = estimate_deck_style(&tempo_pool, &empty, Some("FDN"), Some("UR")).unwrap();
+        assert_eq!(tempo.style, "Tempo");
+        assert!(tempo.themes.iter().any(|t| t.name == "Spellslinger"));
+
+        // Ramp: mana dorks / land search + big top-end
+        let ramp_pool = vec![
+            mk(1, 1, "Creature", Some("Elf"), Some("{T}: Add {G}."), 2),
+            mk(2, 2, "Sorcery", None, Some("Search your library for a basic land card."), 2),
+            mk(3, 3, "Creature", None, Some("Create a Treasure token."), 2),
+            mk(4, 5, "Creature", None, None, 3),
+            mk(5, 6, "Creature", None, None, 4),
+            mk(6, 5, "Creature", None, None, 2),
+            mk(7, 4, "Creature", None, None, 2),
+            mk(8, 6, "Creature", None, None, 3),
+        ];
+        let ramp = estimate_deck_style(&ramp_pool, &empty, Some("FDN"), Some("GU")).unwrap();
+        assert_eq!(ramp.style, "Ramp");
+
+        // Balanced curve & mix -> Midrange + Aristocrats detection
+        let midrange_pool = vec![
+            mk(1, 2, "Creature", None, Some("Sacrifice a creature: Target opponent loses 1 life."), 3),
+            mk(2, 2, "Creature", None, Some("Whenever another creature you control dies, draw a card."), 3),
+            mk(3, 3, "Creature", None, Some("Create a 1/1 token."), 2),
+            mk(4, 3, "Creature", None, None, 2),
+            mk(5, 3, "Instant", None, None, 2),
+            mk(6, 4, "Creature", None, None, 2),
+            mk(7, 4, "Creature", None, None, 2),
+            mk(8, 4, "Sorcery", None, None, 2),
+            mk(9, 5, "Creature", None, None, 2),
+            mk(10, 2, "Instant", None, None, 2),
+        ];
+        let midrange = estimate_deck_style(&midrange_pool, &empty, Some("DSK"), Some("BR")).unwrap();
         assert_eq!(midrange.style, "Midrange");
         assert_eq!(midrange.suggested_lands, 17);
+        assert!(midrange.themes.iter().any(|t| t.name == "Aristocrats"));
 
         // High-curve / spell-heavy pool -> Control
         let control_pool = vec![
-            mk(1, 2, "Instant"),
-            mk(2, 3, "Instant"),
-            mk(3, 3, "Sorcery"),
-            mk(4, 4, "Sorcery"),
-            mk(5, 4, "Creature"),
-            mk(6, 5, "Creature"),
-            mk(7, 5, "Enchantment"),
-            mk(8, 6, "Creature"),
-            mk(9, 6, "Sorcery"),
-            mk(10, 3, "Instant"),
+            mk(1, 2, "Instant", None, None, 2),
+            mk(2, 3, "Instant", None, None, 2),
+            mk(3, 3, "Sorcery", None, None, 2),
+            mk(4, 4, "Sorcery", None, None, 2),
+            mk(5, 4, "Creature", None, None, 2),
+            mk(6, 5, "Creature", None, None, 2),
+            mk(7, 5, "Enchantment", None, None, 2),
+            mk(8, 6, "Creature", None, None, 2),
+            mk(9, 6, "Sorcery", None, None, 2),
+            mk(10, 3, "Instant", None, None, 2),
         ];
-        let control = estimate_deck_style(&control_pool).unwrap();
+        let control = estimate_deck_style(&control_pool, &empty, Some("TRK"), None).unwrap();
         assert_eq!(control.style, "Control");
         assert!(control.suggested_lands >= 17);
     }

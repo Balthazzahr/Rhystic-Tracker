@@ -272,6 +272,21 @@ pub async fn sync_card_cache(pool: &Pool<Sqlite>) -> Result<(usize, u128), Box<d
         .connect(&raw_conn_str)
         .await?;
 
+    // Load English localization lookup once so we can resolve SubtypeTextId and
+    // AbilityIds (<abilityId>:<locId>) into clean subtypes & rules_text offline.
+    let loc_rows = sqlx::query(
+        "SELECT LocId, Loc, Formatted FROM Localizations_enUS ORDER BY Formatted DESC"
+    )
+    .fetch_all(&raw_pool)
+    .await
+    .unwrap_or_default();
+    let mut loc_map: HashMap<i64, String> = HashMap::with_capacity(loc_rows.len());
+    for lr in loc_rows {
+        let loc_id: i64 = lr.get("LocId");
+        let loc_val: String = lr.get("Loc");
+        loc_map.entry(loc_id).or_insert(loc_val);
+    }
+
     let rows = sqlx::query(
         r#"
         SELECT 
@@ -279,6 +294,8 @@ pub async fn sync_card_cache(pool: &Pool<Sqlite>) -> Result<(usize, u128), Box<d
             MIN(l.Loc) as name,
             MIN(alt.Loc) as alt_name,
             l_type.Loc as card_type,
+            c.SubtypeTextId as subtype_text_id,
+            c.AbilityIds as ability_ids,
             c.OldSchoolManaText as mana_cost,
             c.Colors as colors,
             c.ColorIdentity as color_identity,
@@ -308,6 +325,36 @@ pub async fn sync_card_cache(pool: &Pool<Sqlite>) -> Result<(usize, u128), Box<d
             .map(|s| clean_card_name(&s))
             .filter(|s| !s.is_empty());
         let card_type: Option<String> = r.get("card_type");
+        let subtype_text_id: i64 = r.try_get("subtype_text_id").unwrap_or(0);
+        let subtypes: Option<String> = if subtype_text_id > 0 {
+            loc_map
+                .get(&subtype_text_id)
+                .map(|s| clean_card_name(s))
+                .filter(|s| !s.is_empty())
+        } else {
+            None
+        };
+        let ability_ids_raw: Option<String> = r.try_get("ability_ids").ok();
+        let rules_text: Option<String> = ability_ids_raw.and_then(|raw| {
+            let mut lines: Vec<String> = Vec::new();
+            for pair in raw.split(',') {
+                if let Some((_, loc_str)) = pair.split_once(':') {
+                    if let Ok(lid) = loc_str.trim().parse::<i64>() {
+                        if let Some(txt) = loc_map.get(&lid) {
+                            let cleaned = clean_card_name(txt);
+                            if !cleaned.is_empty() && !lines.contains(&cleaned) {
+                                lines.push(cleaned);
+                            }
+                        }
+                    }
+                }
+            }
+            if lines.is_empty() {
+                None
+            } else {
+                Some(lines.join("\n"))
+            }
+        });
         let mana_cost: Option<String> = r.get("mana_cost");
         let colors: Option<String> = r.get("colors");
         let color_identity: Option<String> = r.get("color_identity");
@@ -320,14 +367,16 @@ pub async fn sync_card_cache(pool: &Pool<Sqlite>) -> Result<(usize, u128), Box<d
         sqlx::query(
             r#"
             INSERT OR REPLACE INTO cards_cache (
-                grp_id, name, alt_name, card_type, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number, last_updated
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATETIME('now'))
+                grp_id, name, alt_name, card_type, subtypes, rules_text, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number, last_updated
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATETIME('now'))
             "#
         )
         .bind(grp_id)
         .bind(name)
         .bind(alt_name)
         .bind(card_type)
+        .bind(subtypes)
+        .bind(rules_text)
         .bind(mana_cost)
         .bind(cmc)
         .bind(colors)
@@ -342,14 +391,20 @@ pub async fn sync_card_cache(pool: &Pool<Sqlite>) -> Result<(usize, u128), Box<d
     tx.commit().await?;
 
     // Drop any stale in-memory metadata cached before the re-import so
-    // alt-title display names take effect immediately.
+    // alt-title & rules metadata take effect immediately.
     if let Ok(mut guard) = get_card_cache().write() {
         guard.clear();
     }
 
-    // Record that alternate titles have been imported so startup skips re-sync.
+    // Record that alternate titles & rules text have been imported so startup skips re-sync.
     let _ = sqlx::query(
         "INSERT INTO app_meta (key, value) VALUES ('card_alt_names_synced', '1') \
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    )
+    .execute(pool)
+    .await;
+    let _ = sqlx::query(
+        "INSERT INTO app_meta (key, value) VALUES ('card_rules_synced', '1') \
          ON CONFLICT(key) DO UPDATE SET value = excluded.value"
     )
     .execute(pool)

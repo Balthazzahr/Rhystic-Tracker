@@ -89,8 +89,21 @@ interface DeckCompositionTargetView {
   curve: number[];
 }
 
+interface DeckThemeTag {
+  name: string;
+  count: number;
+  has_anchor: boolean;
+}
+
+interface DeckDirectionCard {
+  grp_id: number;
+  card_name: string;
+  letter_grade: string | null;
+  themes: string[];
+}
+
 interface DeckStyleEstimate {
-  style: 'Aggro' | 'Midrange' | 'Control' | string;
+  style: string;
   confidence: string;
   nonland_count: number;
   avg_mana_value: number;
@@ -98,6 +111,9 @@ interface DeckStyleEstimate {
   early_plays: number;
   top_end: number;
   suggested_lands: number;
+  themes: DeckThemeTag[];
+  direction_cards: DeckDirectionCard[];
+  set_theme_hint: string | null;
   summary: string;
   advice: string;
 }
@@ -203,12 +219,40 @@ const deckStyleMeta = (style: string) => {
         bg: 'bg-rose-500/[0.08]',
         accent: 'text-rose-300',
       };
+    case 'Tempo':
+      return {
+        icon: 'ms-instant',
+        border: 'border-cyan-400/45',
+        bg: 'bg-cyan-500/[0.08]',
+        accent: 'text-cyan-300',
+      };
+    case 'Ramp':
+      return {
+        icon: 'ms-land',
+        border: 'border-emerald-400/45',
+        bg: 'bg-emerald-500/[0.08]',
+        accent: 'text-emerald-300',
+      };
     case 'Control':
       return {
         icon: 'ms-ability-ward',
         border: 'border-sky-400/45',
         bg: 'bg-sky-500/[0.08]',
         accent: 'text-sky-300',
+      };
+    case 'Combo':
+      return {
+        icon: 'ms-ability-activated',
+        border: 'border-purple-400/50',
+        bg: 'bg-purple-500/[0.09]',
+        accent: 'text-purple-300',
+      };
+    case 'Building Around':
+      return {
+        icon: 'ms-ability-vigilance',
+        border: 'border-teal-400/45',
+        bg: 'bg-teal-500/[0.08]',
+        accent: 'text-teal-300',
       };
     default:
       return {
@@ -694,22 +738,28 @@ export const DraftOverlayView: React.FC = () => {
           </div>
         </div>
 
-        {/* Stage F: Deck-Style Estimate strip */}
+        {/* Stage F: Deck-Style & Themes Estimate strip */}
         {evaluation?.deck_style &&
           (() => {
             const ds = evaluation.deck_style;
             const meta = deckStyleMeta(ds.style);
+            const topTheme = ds.themes?.[0]?.name || ds.set_theme_hint || null;
             return (
               <div
-                className={`px-2.5 py-1.5 border rounded-none ${meta.border} ${meta.bg}`}
+                className={`px-2.5 py-1.5 border rounded-none cursor-help ${meta.border} ${meta.bg}`}
                 title={`${ds.summary}. ${ds.advice}`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                     <span className={`ms ${meta.icon} text-xs ${meta.accent} shrink-0`} />
                     <span className={`font-sans font-bold uppercase tracking-wider text-[11px] ${meta.accent}`}>
                       {ds.style}
                     </span>
+                    {topTheme && (
+                      <span className="border border-teal-400/40 bg-teal-500/15 px-1 py-0 font-mono text-[9px] uppercase text-teal-200 truncate max-w-[130px]">
+                        {topTheme}
+                      </span>
+                    )}
                     <span className="border border-white/20 bg-white/[0.06] px-1 py-0 font-mono text-[9px] uppercase text-neutral-300 shrink-0">
                       Estimate
                     </span>

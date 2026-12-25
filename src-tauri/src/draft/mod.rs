@@ -35,6 +35,10 @@ pub struct DraftCardInfo {
     pub mana_cost: Option<String>,
     pub cmc: i32,
     pub card_type: Option<String>,
+    #[serde(default)]
+    pub subtypes: Option<String>,
+    #[serde(default)]
+    pub rules_text: Option<String>,
     pub colors: String,
     pub set_code: Option<String>,
     pub rarity: i32,
@@ -681,6 +685,8 @@ impl DraftEngine {
                 mana_cost: None,
                 cmc: 0,
                 card_type: None,
+                subtypes: None,
+                rules_text: None,
                 colors: String::new(),
                 set_code: None,
                 rarity: 0,
@@ -725,7 +731,7 @@ pub async fn load_cards_metadata(
     let placeholders = vec!["?"; unique.len()].join(",");
     let sql = format!(
         "SELECT c.grp_id, COALESCE(c.alt_name, c.name) AS display_name, c.mana_cost, c.cmc, \
-         c.card_type, COALESCE(c.colors, '') AS colors, c.set_code, c.rarity, \
+         c.card_type, c.subtypes, c.rules_text, COALESCE(c.colors, '') AS colors, c.set_code, c.rarity, \
          COALESCE(col.owned_count, 0) AS owned_count \
          FROM cards_cache c \
          LEFT JOIN collection_cards col ON col.grp_id = c.grp_id \
@@ -746,6 +752,8 @@ pub async fn load_cards_metadata(
                     mana_cost: r.get("mana_cost"),
                     cmc: r.get("cmc"),
                     card_type: r.get("card_type"),
+                    subtypes: r.try_get("subtypes").ok().flatten(),
+                    rules_text: r.try_get("rules_text").ok().flatten(),
                     colors: r.get("colors"),
                     set_code: r.get("set_code"),
                     rarity: r.get("rarity"),
@@ -773,6 +781,8 @@ mod tests {
                         mana_cost: Some("{1}{U}".to_string()),
                         cmc: 2,
                         card_type: Some("Creature".to_string()),
+                        subtypes: None,
+                        rules_text: None,
                         colors: "U".to_string(),
                         set_code: Some(set.to_string()),
                         rarity: 2,

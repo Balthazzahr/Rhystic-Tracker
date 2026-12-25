@@ -135,8 +135,21 @@ interface DeckCompositionTargetView {
   curve: number[];
 }
 
+interface DeckThemeTag {
+  name: string;
+  count: number;
+  has_anchor: boolean;
+}
+
+interface DeckDirectionCard {
+  grp_id: number;
+  card_name: string;
+  letter_grade: string | null;
+  themes: string[];
+}
+
 interface DeckStyleEstimate {
-  style: 'Aggro' | 'Midrange' | 'Control' | string;
+  style: string;
   confidence: string;
   nonland_count: number;
   avg_mana_value: number;
@@ -144,6 +157,9 @@ interface DeckStyleEstimate {
   early_plays: number;
   top_end: number;
   suggested_lands: number;
+  themes: DeckThemeTag[];
+  direction_cards: DeckDirectionCard[];
+  set_theme_hint: string | null;
   summary: string;
   advice: string;
 }
@@ -340,12 +356,40 @@ const deckStyleMeta = (style: string) => {
         bg: 'bg-rose-500/[0.07]',
         accent: 'text-rose-300',
       };
+    case 'Tempo':
+      return {
+        icon: 'ms-instant',
+        border: 'border-cyan-400/45',
+        bg: 'bg-cyan-500/[0.07]',
+        accent: 'text-cyan-300',
+      };
+    case 'Ramp':
+      return {
+        icon: 'ms-land',
+        border: 'border-emerald-400/45',
+        bg: 'bg-emerald-500/[0.07]',
+        accent: 'text-emerald-300',
+      };
     case 'Control':
       return {
         icon: 'ms-ability-ward',
         border: 'border-sky-400/45',
         bg: 'bg-sky-500/[0.07]',
         accent: 'text-sky-300',
+      };
+    case 'Combo':
+      return {
+        icon: 'ms-ability-activated',
+        border: 'border-purple-400/50',
+        bg: 'bg-purple-500/[0.08]',
+        accent: 'text-purple-300',
+      };
+    case 'Building Around':
+      return {
+        icon: 'ms-ability-vigilance',
+        border: 'border-teal-400/45',
+        bg: 'bg-teal-500/[0.07]',
+        accent: 'text-teal-300',
       };
     default:
       return {
@@ -365,6 +409,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
   const accentColor = palette?.accent || '#4A7FA3';
   const [selectedScenario, setSelectedScenario] = useState<TestScenarioId>('quick');
   const [selectedMemoryMode, setSelectedMemoryMode] = useState<MemoryTestMode>('unavailable');
+  const [testControlsExpanded, setTestControlsExpanded] = useState<boolean>(true);
+  const [pastDraftsExpanded, setPastDraftsExpanded] = useState<boolean>(true);
   const [traceExpanded, setTraceExpanded] = useState<boolean>(false);
 
   const [draftState, setDraftState] = useState<DraftStateView | null>(null);
@@ -434,6 +480,16 @@ export const DraftView: React.FC<DraftViewProps> = ({
     setPendingPicks([]);
     setHoveredCard(null);
   }, [draftState?.pack_number, draftState?.pick_number, draftState?.phase]);
+
+  // Auto-collapse Past Drafts while actively drafting so Current Draft gets full vertical room;
+  // auto-expand again when idle or when the draft completes.
+  useEffect(() => {
+    if (draftState?.phase === 'drafting') {
+      setPastDraftsExpanded(false);
+    } else if (draftState?.phase === 'idle' || draftState?.phase === 'completed') {
+      setPastDraftsExpanded(true);
+    }
+  }, [draftState?.phase]);
 
   const handleRefreshRatings = async () => {
     setRefreshingRatings(true);
@@ -825,14 +881,25 @@ export const DraftView: React.FC<DraftViewProps> = ({
             </div>
           </section>
 
-          {/* 2. Compact Test Controls — STRICTLY Test Environment Only, above Current Draft */}
+          {/* 2. Compact Test Controls — STRICTLY Test Environment Only, collapsible above Current Draft */}
           {isTestEnv && (
-            <section className="bg-neutral-950/90 border border-purple-500/35 rounded-none px-4 py-2.5 space-y-2">
+            <section className="bg-neutral-950/90 border border-purple-500/35 rounded-none px-4 py-2 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-sans font-bold uppercase tracking-wider text-purple-200">
-                    Test Controls
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTestControlsExpanded((v) => !v)}
+                    className="flex items-center gap-1.5 text-left cursor-pointer hover:opacity-90"
+                  >
+                    {testControlsExpanded ? (
+                      <ChevronDown className="w-4 h-4 text-purple-300" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-purple-300" />
+                    )}
+                    <span className="text-xs font-sans font-bold uppercase tracking-wider text-purple-200">
+                      Test Controls
+                    </span>
+                  </button>
                   <span className="rounded-none border border-purple-400/40 bg-purple-500/15 px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-purple-200">
                     Test Env Only
                   </span>
@@ -842,10 +909,22 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     </span>
                   )}
                 </div>
-                <span className="text-xs font-mono text-neutral-400">
-                  Fake Player.log → Real Tailer &amp; Parser · Never touches real Player.log or rhystic.db
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-mono text-neutral-400 hidden xl:inline">
+                    Fake Player.log → Real Tailer &amp; Parser · Never touches real Player.log or rhystic.db
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTestControlsExpanded((v) => !v)}
+                    className="text-[11px] font-mono uppercase tracking-wider text-neutral-400 hover:text-white cursor-pointer"
+                  >
+                    {testControlsExpanded ? 'Collapse' : 'Expand'}
+                  </button>
+                </div>
               </div>
+
+              {testControlsExpanded && (
+                <>
 
               {/* Row 1: Scenarios + Playback buttons */}
               <div className="flex items-center justify-between gap-3 flex-wrap pt-1.5 border-t border-white/10">
@@ -970,6 +1049,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   </span>
                 </div>
               </div>
+                </>
+              )}
             </section>
           )}
 
@@ -1581,39 +1662,72 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     />
                   </div>
 
-                  {/* Stage F: Deck-Style Advice (Aggro / Midrange / Control), explicitly labelled an estimate */}
+                  {/* Stage F: Compact 2-line Deck Style, Themes & Direction Card strip (explicitly labelled an estimate) */}
                   {evaluation?.deck_style ? (
                     (() => {
                       const ds = evaluation.deck_style;
                       const meta = deckStyleMeta(ds.style);
+                      const dir = ds.direction_cards?.[0] || null;
                       return (
-                        <div className={`px-3 py-2 border rounded-none space-y-1 ${meta.border} ${meta.bg}`}>
+                        <div
+                          className={`px-3 py-1.5 border rounded-none space-y-1 cursor-help ${meta.border} ${meta.bg}`}
+                          title={`Estimate from ${ds.nonland_count} non-land cards — ${ds.summary}.${
+                            dir ? ` Direction bomb: ${dir.card_name} (${dir.themes.join(', ')}).` : ''
+                          }`}
+                        >
                           <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <div className="flex items-center gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className={`ms ${meta.icon} text-sm ${meta.accent}`} />
                               <span className={`text-xs font-sans font-bold uppercase tracking-wider ${meta.accent}`}>
-                                Deck Style: {ds.style}
+                                {ds.style}
                               </span>
-                              <span className="border border-white/20 bg-white/[0.06] px-1.5 py-0 font-mono text-[10px] uppercase tracking-wider text-neutral-300">
+                              {(ds.themes || []).map((t) => (
+                                <span
+                                  key={t.name}
+                                  title={
+                                    t.has_anchor
+                                      ? `${t.name} (${t.count} cards, anchored by a bomb / build-around)`
+                                      : `${t.name} (${t.count} cards in pool)`
+                                  }
+                                  className={`px-1.5 py-0 font-mono text-[10px] uppercase border ${
+                                    t.has_anchor
+                                      ? 'border-teal-400/50 bg-teal-500/15 text-teal-200'
+                                      : 'border-white/20 bg-white/[0.05] text-neutral-200'
+                                  }`}
+                                >
+                                  {t.name}
+                                </span>
+                              ))}
+                              {ds.set_theme_hint && (
+                                <span
+                                  title="Set signpost two-colour draft theme"
+                                  className="px-1.5 py-0 font-mono text-[10px] border border-amber-400/35 bg-amber-500/10 text-amber-200"
+                                >
+                                  {ds.set_theme_hint}
+                                </span>
+                              )}
+                              <span className="border border-white/15 bg-white/[0.04] px-1.5 py-0 font-mono text-[10px] uppercase tracking-wider text-neutral-400">
                                 {ds.confidence}
                               </span>
                             </div>
                             <span className="text-xs font-mono tabular-nums text-neutral-300">
-                              Avg MV {ds.avg_mana_value.toFixed(2)} · {ds.creature_ratio.toFixed(0)}% Cr · ~{ds.suggested_lands} Lands
+                              MV {ds.avg_mana_value.toFixed(2)} · {ds.creature_ratio.toFixed(0)}% Cr · ~{ds.suggested_lands}L
                             </span>
                           </div>
-                          <div className="text-xs font-sans text-neutral-200">
-                            {ds.advice}
-                          </div>
-                          <div className="text-[11px] font-mono text-neutral-400">
-                            Estimate from {ds.nonland_count} non-land cards ({ds.summary}).
+                          <div className="flex items-center justify-between gap-2 text-xs font-sans text-neutral-200 flex-wrap">
+                            <span>{ds.advice}</span>
+                            {dir && (
+                              <span className="font-mono text-[11px] text-teal-300 shrink-0">
+                                Direction: {dir.card_name}
+                              </span>
+                            )}
                           </div>
                         </div>
                       );
                     })()
                   ) : pool.length > 0 ? (
-                    <div className="text-xs font-mono text-neutral-500 pt-0.5">
-                      Deck Style (Estimate): Pick 4+ non-land cards to estimate Aggro / Midrange / Control.
+                    <div className="text-xs font-mono text-neutral-500">
+                      Deck Style (Estimate): Pick 4+ non-land cards (or a build-around bomb) to detect deck style &amp; themes.
                     </div>
                   ) : null}
                 </div>
@@ -1685,10 +1799,19 @@ export const DraftView: React.FC<DraftViewProps> = ({
             </div>
           </section>
 
-          {/* 4. Past Drafts & Pick-by-Pick Replay */}
-          <section className="bg-neutral-950/85 border border-white/10 rounded-none px-4 py-3 space-y-2">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+          {/* 4. Past Drafts & Pick-by-Pick Replay (auto-collapses during active draft to maximize vertical space) */}
+          <section className="bg-neutral-950/85 border border-white/10 rounded-none">
+            <button
+              type="button"
+              onClick={() => setPastDraftsExpanded((v) => !v)}
+              className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+            >
               <div className="flex items-center gap-2">
+                {pastDraftsExpanded ? (
+                  <ChevronDown className="w-4 h-4 text-neutral-300" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-neutral-300" />
+                )}
                 <h2 className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-200">
                   Past Drafts &amp; Pick-by-Pick Replay
                 </h2>
@@ -1696,11 +1819,13 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   ({draftHistory.length} saved)
                 </span>
               </div>
-              <span className="text-xs font-mono text-neutral-500">
-                Snapshots recorded automatically on each pick
+              <span className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
+                {pastDraftsExpanded ? 'Collapse' : 'Expand'}
               </span>
-            </div>
+            </button>
 
+            {pastDraftsExpanded && (
+              <div className="px-4 pb-3 border-t border-white/10 space-y-1">
             <div className="grid grid-cols-12 px-2 py-2 border-b border-white/10 text-xs font-sans font-bold text-neutral-200">
               <div className="col-span-3 text-left">Date</div>
               <div className="col-span-1 text-center">Set</div>
@@ -1829,6 +1954,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     </div>
                   );
                 })}
+              </div>
+            )}
               </div>
             )}
           </section>

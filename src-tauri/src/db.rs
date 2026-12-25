@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS cards_cache (
     rarity INTEGER NOT NULL,
     collector_number TEXT,
     card_type TEXT,
+    subtypes TEXT,
+    rules_text TEXT,
     last_updated TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS match_turn_events (
@@ -926,6 +928,32 @@ impl DatabaseManager {
                 .execute(&pool)
                 .await?;
             println!("[DB MIGRATION] Added alt_name column to cards_cache table");
+        }
+
+        // Migration: add subtypes and rules_text columns to cards_cache for local
+        // draft archetype/theme & Tribal detection from MTGA Raw_CardDatabase.
+        let subtypes_check: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('cards_cache') WHERE name = 'subtypes'"
+        )
+        .fetch_optional(&pool)
+        .await?;
+        if subtypes_check.is_none() {
+            sqlx::query("ALTER TABLE cards_cache ADD COLUMN subtypes TEXT")
+                .execute(&pool)
+                .await?;
+            println!("[DB MIGRATION] Added subtypes column to cards_cache table");
+        }
+
+        let rules_text_check: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('cards_cache') WHERE name = 'rules_text'"
+        )
+        .fetch_optional(&pool)
+        .await?;
+        if rules_text_check.is_none() {
+            sqlx::query("ALTER TABLE cards_cache ADD COLUMN rules_text TEXT")
+                .execute(&pool)
+                .await?;
+            println!("[DB MIGRATION] Added rules_text column to cards_cache table");
         }
 
         // Migration: add result_reason column to matches for existing databases created

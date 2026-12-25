@@ -80,6 +80,9 @@ interface DeckStyleEstimate {
   early_plays: number;
   top_end: number;
   suggested_lands: number;
+  themes: { name: string; count: number; has_anchor: boolean }[];
+  direction_cards: { grp_id: number; card_name: string; letter_grade: string | null; themes: string[] }[];
+  set_theme_hint: string | null;
   summary: string;
   advice: string;
 }
@@ -980,16 +983,26 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                   <DraftManaCurve curve={poolCurve} size="medium" />
 
                   {poolView === 'final' && detail.final_deck_style && (
-                    <div className="px-2.5 py-1.5 border border-white/15 bg-white/[0.03] rounded-none space-y-0.5">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-sans font-bold uppercase tracking-wider text-teal-300">
-                          Deck Style: {detail.final_deck_style.style}{' '}
-                          <span className="font-mono text-[10px] font-normal text-neutral-400">
+                    <div className="px-2.5 py-1.5 border border-white/15 bg-white/[0.03] rounded-none space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-sans font-bold uppercase tracking-wider text-teal-300">
+                            {detail.final_deck_style.style}
+                          </span>
+                          {(detail.final_deck_style.themes || []).map((t) => (
+                            <span
+                              key={t.name}
+                              className="px-1.5 py-0 font-mono text-[10px] uppercase border border-white/20 bg-white/[0.05] text-neutral-200"
+                            >
+                              {t.name}
+                            </span>
+                          ))}
+                          <span className="font-mono text-[10px] text-neutral-400">
                             ({detail.final_deck_style.confidence})
                           </span>
-                        </span>
+                        </div>
                         <span className="font-mono tabular-nums text-neutral-300">
-                          Avg MV {detail.final_deck_style.avg_mana_value.toFixed(2)} · ~{detail.final_deck_style.suggested_lands}L
+                          MV {detail.final_deck_style.avg_mana_value.toFixed(2)} · ~{detail.final_deck_style.suggested_lands}L
                         </span>
                       </div>
                       <div className="text-xs font-sans text-neutral-300">

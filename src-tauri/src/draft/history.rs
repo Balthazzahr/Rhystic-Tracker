@@ -156,6 +156,8 @@ pub async fn record_draft_pick(
             mana_cost: None,
             cmc: 0,
             card_type: None,
+            subtypes: None,
+            rules_text: None,
             colors: String::new(),
             set_code: None,
             rarity: 0,
@@ -437,6 +439,8 @@ pub async fn get_draft_replay(
             mana_cost: None,
             cmc: 0,
             card_type: None,
+            subtypes: None,
+            rules_text: None,
             colors: String::new(),
             set_code: None,
             rarity: 0,
@@ -540,7 +544,12 @@ pub async fn get_draft_replay(
         cumulative_pool
     };
 
-    let final_deck_style = ratings::estimate_deck_style(&final_pool);
+    let final_deck_style = ratings::estimate_deck_style(
+        &final_pool,
+        &HashMap::new(),
+        Some(&session.set_code),
+        None,
+    );
 
     Ok(DraftReplayDetail {
         session,
