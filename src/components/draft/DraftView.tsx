@@ -174,19 +174,32 @@ const rarityColor = (rarity: number): string => {
   }
 };
 
-const rarityLabel = (rarity: number): string => {
+const rarityShort = (rarity: number): string => {
   switch (rarity) {
     case 5:
-      return 'Mythic';
+      return 'M';
     case 4:
-      return 'Rare';
+      return 'R';
     case 3:
-      return 'Uncommon';
+      return 'U';
     case 2:
-      return 'Common';
+      return 'C';
     default:
-      return '';
+      return '—';
   }
+};
+
+// Sort priority for Current Pack (before Stage C ratings sort):
+// Mythic (0) -> Rare incl. Rare Lands (1) -> Uncommon non-land (2) -> Common non-land (3)
+// -> Non-rare Lands (4) -> Unknown grpIds (5)
+const packRaritySortBucket = (card: DraftCardInfo): number => {
+  if (!card.known) return 5;
+  const isLand = (card.card_type || '').toLowerCase().includes('land');
+  if (card.rarity >= 5) return 0; // Mythic (incl. Mythic land)
+  if (card.rarity === 4) return 1; // Rare (incl. Rare land)
+  if (isLand) return 4;            // Common / Uncommon / Basic lands at the bottom
+  if (card.rarity === 3) return 2; // Uncommon
+  return 3;                        // Common
 };
 
 const classifyColorGroup = (card: DraftCardInfo): ColorGroupKey => {
@@ -377,7 +390,16 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
   const activeSource = draftState?.active_source || 'Idle';
   const isIdle = activeSource === 'Idle';
   const pool = draftState?.picked_pool || [];
-  const pack = draftState?.current_pack || [];
+  const rawPack = draftState?.current_pack || [];
+  const pack = useMemo(() => {
+    return [...rawPack].sort(
+      (a, b) =>
+        packRaritySortBucket(a) - packRaritySortBucket(b) ||
+        b.rarity - a.rarity ||
+        a.cmc - b.cmc ||
+        a.name.localeCompare(b.name)
+    );
+  }, [rawPack]);
   const picksPerStep = draftState?.picks_per_step || 1;
 
   const creatureCount = pool.filter((c) =>
@@ -726,7 +748,10 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
 
                 {/* Aligned column header */}
                 <div className="flex items-center gap-2.5 px-2 py-1.5 border-b border-white/10 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
-                  <div className="w-6 shrink-0 text-center" title="Card Type & Rarity" aria-label="Card Type" />
+                  <div className="w-6 shrink-0 text-center" title="Card Type" aria-label="Card Type" />
+                  <div className="w-7 shrink-0 text-center" title="Rarity">
+                    Rar
+                  </div>
                   <div className="flex-1 min-w-[140px] text-left">Card</div>
                   <div className="w-[74px] shrink-0 text-right">Cost</div>
                   <div className="w-[104px] 2xl:w-[136px] shrink-0 text-left hidden sm:block">
@@ -765,7 +790,30 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                       const isSelected = pendingPicks.includes(card.grp_id);
                       const compactType = shortCardType(card.card_type);
                       const rColor = card.known ? rarityColor(card.rarity) : '#FB7185';
-                      const rName = card.known ? rarityLabel(card.rarity) : 'Unknown';
+                      const rShort = card.known ? rarityShort(card.rarity) : '?';
+                      const rFull = !card.known
+                        ? 'Unknown'
+                        : card.rarity >= 5
+                        ? 'Mythic'
+                        : card.rarity === 4
+                        ? 'Rare'
+                        : card.rarity === 3
+                        ? 'Uncommon'
+                        : 'Common';
+                      const rowBg = isSelected
+                        ? 'rgba(20, 184, 166, 0.16)'
+                        : !card.known
+                        ? 'rgba(244, 63, 94, 0.10)'
+                        : card.rarity >= 5
+                        ? 'rgba(249, 115, 22, 0.08)'
+                        : card.rarity === 4
+                        ? 'rgba(251, 191, 36, 0.06)'
+                        : undefined;
+                      const leftAccent = isSelected
+                        ? '#2DD4BF'
+                        : card.known && card.rarity >= 3
+                        ? rColor
+                        : 'rgba(148, 163, 184, 0.25)';
                       return (
                         <div
                           key={`${card.grp_id}-${idx}`}
@@ -773,20 +821,18 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                           onMouseEnter={(e) => showCardPreview(card, e)}
                           onMouseMove={(e) => moveCardPreview(card, e)}
                           onMouseLeave={() => setHoveredCard(null)}
+                          style={{
+                            backgroundColor: rowBg,
+                            borderLeft: `3px solid ${leftAccent}`,
+                          }}
                           className={`flex items-center gap-2.5 px-2 py-1 text-xs transition-colors ${
-                            canClickPack ? 'cursor-pointer hover:bg-white/[0.06]' : ''
-                          } ${
-                            isSelected
-                              ? 'bg-teal-500/15 border-l-2 border-teal-400'
-                              : !card.known
-                              ? 'bg-rose-500/10'
-                              : ''
+                            canClickPack ? 'cursor-pointer hover:bg-white/[0.07]' : ''
                           }`}
                         >
                           {/* Card type icon on far left, tinted by rarity */}
                           <div
                             className="w-6 shrink-0 flex items-center justify-center"
-                            title={`${rName}${compactType ? ` · ${compactType}` : ''}`}
+                            title={`${rFull}${compactType ? ` · ${compactType}` : ''}`}
                           >
                             {card.known ? (
                               <span
@@ -796,6 +842,21 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                             ) : (
                               <span className="font-mono text-[11px] text-rose-400">?</span>
                             )}
+                          </div>
+
+                          {/* Explicit square Rarity badge (M / R / U / C) */}
+                          <div className="w-7 shrink-0 flex items-center justify-center">
+                            <span
+                              title={rFull}
+                              className="inline-flex items-center justify-center w-5 h-4 rounded-none border font-mono text-[10px] font-bold leading-none"
+                              style={{
+                                backgroundColor: `${rColor}22`,
+                                borderColor: `${rColor}66`,
+                                color: rColor,
+                              }}
+                            >
+                              {rShort}
+                            </span>
                           </div>
 
                           {/* Card name */}
