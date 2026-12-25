@@ -662,11 +662,14 @@ fn format_complete_line(s: &SimSession) -> String {
     }
 }
 
-/// Build 3 realistic 8-card packs from `cards_cache` (preferring TRK, falling
-/// back to the largest non-basic set in `cards_cache`). Returns
+/// Build 3 full-size 14-card draft packs from `cards_cache` (preferring TRK,
+/// falling back to the largest non-basic set in `cards_cache`). Returns
 /// `(set_code, pack_source_label, packs, alternate_card_id)`.
 async fn build_packs_from_db(db: &DatabaseManager) -> (String, String, Vec<Vec<u32>>, u32) {
-    // Prefer TRK first if present with >= 25 non-basic cards.
+    const PACK_SIZE: usize = 14;
+    const NEEDED_CARDS: usize = PACK_SIZE * 3 + 1; // 42 pack cards + 1 alternate for mismatch tests
+
+    // Prefer TRK first if present with enough non-basic cards.
     let target_set: String = match sqlx::query(
         "SELECT set_code, COUNT(*) AS cnt FROM cards_cache \
          WHERE set_code IS NOT NULL AND set_code != '' \
@@ -690,7 +693,7 @@ async fn build_packs_from_db(db: &DatabaseManager) -> (String, String, Vec<Vec<u
          WHERE UPPER(set_code) = ? \
            AND COALESCE(card_type, '') NOT LIKE '%Basic Land%' \
          ORDER BY rarity DESC, grp_id ASC \
-         LIMIT 30",
+         LIMIT 60",
     )
     .bind(&target_set)
     .fetch_all(db.pool())
@@ -703,32 +706,32 @@ async fn build_packs_from_db(db: &DatabaseManager) -> (String, String, Vec<Vec<u
         .filter(|&id| id > 0)
         .collect();
 
-    if ids.len() >= 25 {
-        let alt = ids[24];
+    if ids.len() >= NEEDED_CARDS {
+        let alt = ids[PACK_SIZE * 3];
         let packs = vec![
-            ids[0..8].to_vec(),
-            ids[8..16].to_vec(),
-            ids[16..24].to_vec(),
+            ids[0..PACK_SIZE].to_vec(),
+            ids[PACK_SIZE..PACK_SIZE * 2].to_vec(),
+            ids[PACK_SIZE * 2..PACK_SIZE * 3].to_vec(),
         ];
         return (
             target_set.clone(),
-            format!("Bundled {target_set} fixture (cards_cache, 3×8 packs)"),
+            format!("Bundled {target_set} fixture (cards_cache, 3×{PACK_SIZE} packs)"),
             packs,
             alt,
         );
     }
 
     // Fallback for empty in-memory test DBs.
-    ids = (90_001u32..=90_025u32).collect();
-    let alt = ids[24];
+    ids = (90_001u32..=(90_000 + NEEDED_CARDS as u32)).collect();
+    let alt = ids[PACK_SIZE * 3];
     let packs = vec![
-        ids[0..8].to_vec(),
-        ids[8..16].to_vec(),
-        ids[16..24].to_vec(),
+        ids[0..PACK_SIZE].to_vec(),
+        ids[PACK_SIZE..PACK_SIZE * 2].to_vec(),
+        ids[PACK_SIZE * 2..PACK_SIZE * 3].to_vec(),
     ];
     (
         "TRK".to_string(),
-        "Bundled fallback fixture (synthetic grpIds)".to_string(),
+        format!("Bundled fallback fixture (synthetic grpIds, 3×{PACK_SIZE} packs)"),
         packs,
         alt,
     )

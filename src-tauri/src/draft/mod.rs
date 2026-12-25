@@ -99,6 +99,11 @@ pub struct DraftEngine {
     pub picks_per_step: u8,
     pub initial_pack_size: Option<usize>,
     pub current_pack: Vec<u32>,
+    /// Authoritative pack most recently reported by `Player.log` for the active
+    /// pick step (`None` when the log has not sent a pack yet, e.g. Premier P1P1
+    /// missing `Draft.Notify`). Kept separate from `current_pack` so memory is
+    /// only compared against an actual log pack, never against its own prior read.
+    log_pack: Option<(u8, u8, Vec<u32>)>,
     pub picked_pool: Vec<u32>,
     /// "Idle" | "Memory" | "Log"
     pub active_source: String,
@@ -134,6 +139,7 @@ impl DraftEngine {
             picks_per_step: 1,
             initial_pack_size: None,
             current_pack: Vec::new(),
+            log_pack: None,
             picked_pool: Vec::new(),
             active_source: "Idle".to_string(),
             memory_verified: false,
@@ -256,6 +262,7 @@ impl DraftEngine {
                 self.pick_number = 1;
                 self.initial_pack_size = None;
                 self.current_pack.clear();
+                self.log_pack = None;
                 self.picked_pool.clear();
                 self.memory_locked_to_log = false;
                 self.fallback_reason = None;
@@ -318,6 +325,7 @@ impl DraftEngine {
                 self.pack_number = pack_number;
                 self.pick_number = pick_number;
                 self.current_pack = pack_grp_ids.clone();
+                self.log_pack = Some((pack_number, pick_number, pack_grp_ids.clone()));
                 if let Some(pool) = picked_pool {
                     if pool.len() >= self.picked_pool.len() {
                         self.picked_pool = pool;
@@ -384,6 +392,7 @@ impl DraftEngine {
                         self.current_pack.remove(pos);
                     }
                 }
+                self.log_pack = None;
                 self.active_source = "Log".to_string();
                 self.last_updated = Some(now);
                 self.push_trace(
@@ -412,6 +421,7 @@ impl DraftEngine {
                     }
                 }
                 self.current_pack.clear();
+                self.log_pack = None;
                 self.phase = DraftPhase::Completed;
                 self.active_source = "Log".to_string();
                 self.last_updated = Some(now);
@@ -505,22 +515,60 @@ impl DraftEngine {
             }
         }
 
-        // Check 4: agreement with log (if log already presented a pack for this step)
-        if !self.current_pack.is_empty() {
-            let log_set: HashSet<u32> = self.current_pack.iter().copied().collect();
+        // Check 4: agreement with log (only when the log actually supplied a pack for this step).
+        let describe_diff = |a: &[u32], b: &[u32]| -> (Vec<String>, Vec<String>) {
+            let a_set: HashSet<u32> = a.iter().copied().collect();
+            let b_set: HashSet<u32> = b.iter().copied().collect();
+            let name_of = |id: &u32| -> String {
+                known_cards
+                    .get(id)
+                    .map(|c| c.name.clone())
+                    .unwrap_or_else(|| format!("#{id}"))
+            };
+            let only_a: Vec<String> = a.iter().filter(|id| !b_set.contains(id)).map(name_of).collect();
+            let only_b: Vec<String> = b.iter().filter(|id| !a_set.contains(id)).map(name_of).collect();
+            (only_a, only_b)
+        };
+
+        if let Some((log_p, log_pk, ref log_cards)) = self.log_pack {
+            let log_set: HashSet<u32> = log_cards.iter().copied().collect();
             let mem_set: HashSet<u32> = mem.current_pack.iter().copied().collect();
-            if mem.pack_number != self.pack_number
-                || mem.pick_number != self.pick_number
-                || mem_set != log_set
-            {
+            if mem.pack_number != log_p || mem.pick_number != log_pk || mem_set != log_set {
+                let (only_mem, only_log) = describe_diff(&mem.current_pack, log_cards);
+                let diff_detail = if !only_mem.is_empty() || !only_log.is_empty() {
+                    format!(
+                        "memory had [{}], log had [{}]",
+                        if only_mem.is_empty() { "none".to_string() } else { only_mem.join(", ") },
+                        if only_log.is_empty() { "none".to_string() } else { only_log.join(", ") }
+                    )
+                } else {
+                    format!("memory P{}P{} vs log P{}P{}", mem.pack_number, mem.pick_number, log_p, log_pk)
+                };
+                self.current_pack = log_cards.clone();
                 self.lock_to_log(format!(
-                    "Memory disagreed with log (mem P{}P{} {} cards vs log P{}P{} {} cards) — locked to Log for rest of draft",
+                    "Memory disagreed with log on P{log_p}P{log_pk}: {diff_detail} — locked to Log for rest of draft"
+                ));
+                return;
+            }
+        } else if !self.current_pack.is_empty()
+            && self.pack_number == mem.pack_number
+            && self.pick_number == mem.pick_number
+        {
+            // Log had no pack for this pick (e.g. Premier P1P1 missing Draft.Notify),
+            // and Memory previously supplied this pack — detect if Memory now contradicts itself.
+            let prev_set: HashSet<u32> = self.current_pack.iter().copied().collect();
+            let mem_set: HashSet<u32> = mem.current_pack.iter().copied().collect();
+            if mem_set != prev_set {
+                let (only_new, only_prev) = describe_diff(&mem.current_pack, &self.current_pack);
+                self.current_pack.clear();
+                self.lock_to_log(format!(
+                    "Memory contradicted its own P{}P{} read (log has no P{}P{} pack): previously [{}], now [{}] — locked to Log for rest of draft",
                     mem.pack_number,
                     mem.pick_number,
-                    mem.current_pack.len(),
-                    self.pack_number,
-                    self.pick_number,
-                    self.current_pack.len()
+                    mem.pack_number,
+                    mem.pick_number,
+                    only_prev.join(", "),
+                    only_new.join(", ")
                 ));
                 return;
             }
@@ -537,10 +585,13 @@ impl DraftEngine {
 
         self.active_source = "Memory".to_string();
         self.fallback_reason = None;
-        self.winning_source_reason = Some(
+        self.winning_source_reason = Some(if self.log_pack.is_some() {
             "Memory won (unverified): all grpIds known, set matched, pack size valid, agreed with log"
-                .to_string(),
-        );
+                .to_string()
+        } else {
+            "Memory won (unverified): filled missing log pack (all grpIds known, set matched, pack size valid)"
+                .to_string()
+        });
         self.last_updated = Some(Self::now_iso());
     }
 
@@ -701,7 +752,10 @@ mod tests {
         );
         assert_eq!(eng.active_source, "Log");
         assert!(eng.memory_locked_to_log);
-        assert!(eng.fallback_reason.as_deref().unwrap_or("").contains("disagreed"));
+        let reason = eng.fallback_reason.as_deref().unwrap_or("");
+        assert!(reason.contains("disagreed"), "reason was: {reason}");
+        assert!(reason.contains("Card 104"), "expected memory card name in: {reason}");
+        assert!(reason.contains("Card 103"), "expected log card name in: {reason}");
 
         // Even a later matching memory read stays locked to Log for this draft
         eng.reconcile_memory(
