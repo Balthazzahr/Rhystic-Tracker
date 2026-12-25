@@ -462,7 +462,10 @@ pub async fn seed_test_sample_ratings(
         "SELECT grp_id, COALESCE(alt_name, name) AS display_name, rarity, cmc, COALESCE(colors, '') AS colors \
          FROM cards_cache \
          WHERE UPPER(set_code) = ? \
+           AND rarity >= 2 \
            AND COALESCE(card_type, '') NOT LIKE '%Basic Land%' \
+           AND COALESCE(card_type, '') NOT LIKE '%Token%' \
+           AND COALESCE(card_type, '') NOT LIKE '%Emblem%' \
          ORDER BY grp_id ASC",
     )
     .bind(&exp)

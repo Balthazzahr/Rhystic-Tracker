@@ -701,7 +701,10 @@ async fn build_pod_rounds_from_db(
     let target_set: String = match sqlx::query(
         "SELECT set_code, COUNT(*) AS cnt FROM cards_cache \
          WHERE set_code IS NOT NULL AND set_code != '' \
+           AND rarity >= 2 \
            AND COALESCE(card_type, '') NOT LIKE '%Basic Land%' \
+           AND COALESCE(card_type, '') NOT LIKE '%Token%' \
+           AND COALESCE(card_type, '') NOT LIKE '%Emblem%' \
          GROUP BY set_code \
          ORDER BY CASE WHEN UPPER(set_code) = 'TRK' THEN 0 ELSE 1 END, cnt DESC \
          LIMIT 1",
@@ -719,7 +722,10 @@ async fn build_pod_rounds_from_db(
     let rows = sqlx::query(
         "SELECT grp_id, rarity FROM cards_cache \
          WHERE UPPER(set_code) = ? \
+           AND rarity >= 2 \
            AND COALESCE(card_type, '') NOT LIKE '%Basic Land%' \
+           AND COALESCE(card_type, '') NOT LIKE '%Token%' \
+           AND COALESCE(card_type, '') NOT LIKE '%Emblem%' \
          ORDER BY grp_id ASC",
     )
     .bind(&target_set)
