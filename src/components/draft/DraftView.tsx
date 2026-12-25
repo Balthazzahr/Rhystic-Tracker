@@ -1244,17 +1244,18 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         : card.known && card.rarity >= 3
                         ? rColor
                         : 'rgba(148, 163, 184, 0.25)';
-                      // When a card is BOTH Best Overall and Best For Your Deck, draw an
-                      // alternating teal + sky-blue dashed border (solid teal base + dashed sky overlay).
+                      // When a card is BOTH Best Overall and Best For Your Deck, draw a bold 2px
+                      // alternating teal + sky-blue dashed border and subtle diagonal stripe fill.
                       const highlightStyle: React.CSSProperties = isBothTopAndDeck
                         ? {
-                            backgroundColor: rowBg,
+                            backgroundImage:
+                              'repeating-linear-gradient(-45deg, rgba(20, 184, 166, 0.17) 0px, rgba(20, 184, 166, 0.17) 10px, rgba(56, 189, 248, 0.17) 10px, rgba(56, 189, 248, 0.17) 20px)',
+                            borderTop: '2px solid #2DD4BF',
+                            borderRight: '2px solid #2DD4BF',
+                            borderBottom: '2px solid #2DD4BF',
                             borderLeft: `3px solid ${leftAccent}`,
-                            borderTop: '1px solid rgba(45, 212, 191, 0.85)',
-                            borderRight: '1px solid rgba(45, 212, 191, 0.85)',
-                            borderBottom: '1px solid rgba(45, 212, 191, 0.85)',
-                            outline: '1px dashed rgba(56, 189, 248, 0.95)',
-                            outlineOffset: '-1px',
+                            outline: '2px dashed #38BDF8',
+                            outlineOffset: '-2px',
                           }
                         : {
                             backgroundColor: rowBg,
@@ -1263,11 +1264,11 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       const highlightOutline = isBothTopAndDeck
                         ? ''
                         : isBestOverall
-                        ? 'ring-1 ring-inset ring-teal-400/80'
+                        ? 'ring-2 ring-inset ring-teal-400/85'
                         : isBestColors
-                        ? 'ring-1 ring-inset ring-sky-400/80'
+                        ? 'ring-2 ring-inset ring-sky-400/85'
                         : isPivot
-                        ? 'ring-1 ring-inset ring-amber-400/75'
+                        ? 'ring-2 ring-inset ring-amber-400/85'
                         : '';
 
                       return (
