@@ -6,6 +6,7 @@ import { ManaPip } from '../ManaPip';
 import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
 import { useModalEscape } from '../../utils/modalStack';
+import { DraftManaCurve } from './DraftManaCurve';
 
 export interface DraftSessionSummary {
   draft_id: string;
@@ -962,32 +963,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-6 gap-2 items-end">
-                    {(() => {
-                      const maxVal = Math.max(...poolCurve, 6);
-                      return ['1', '2', '3', '4', '5', '6+'].map((label, i) => {
-                        const cur = poolCurve[i];
-                        const pct = Math.round((cur / maxVal) * 100);
-                        return (
-                          <div
-                            key={label}
-                            className="flex flex-col items-center gap-1"
-                            title={`${label} Mana: ${cur} non-land card(s)`}
-                          >
-                            <ManaPip symbol={label} size={17} />
-                            <div className="w-full h-11 bg-white/[0.03] border border-white/10 flex items-end cursor-help">
-                              {cur > 0 && (
-                                <div
-                                  className="w-full bg-teal-500/55 border-t border-teal-300/70"
-                                  style={{ height: `${Math.max(12, pct)}%` }}
-                                />
-                              )}
-                            </div>
-                          </div>
-                        );
-                      });
-                    })()}
-                  </div>
+                  <DraftManaCurve curve={poolCurve} size="medium" />
                 </div>
 
                 {/* Grouped Pool Cards */}

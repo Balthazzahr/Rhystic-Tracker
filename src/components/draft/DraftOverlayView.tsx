@@ -11,6 +11,7 @@ import {
   startOverlayDrag,
   useOverlayBoundsPersistence,
 } from '../../hooks/useOverlayWindowBounds';
+import { DraftManaCurve } from './DraftManaCurve';
 
 interface DraftCardInfo {
   grp_id: number;
@@ -284,14 +285,14 @@ export const DraftOverlayView: React.FC = () => {
       {/* Drag Handle Title Bar */}
       <div
         onMouseDown={startOverlayDrag}
-        className="flex items-center justify-between gap-2 px-3 py-1.5 bg-neutral-900/95 border-b border-white/10 shrink-0 cursor-move"
+        className="flex items-center justify-between gap-2 px-3 py-2 bg-neutral-900/95 border-b border-white/10 shrink-0 cursor-move"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <span className="ms ms-conspiracy text-base text-teal-300 shrink-0" />
-          <span className="font-display font-bold tracking-[0.12em] uppercase text-sm text-white leading-none">
+          <span className="ms ms-conspiracy text-lg text-teal-300 shrink-0" />
+          <span className="font-display font-bold tracking-[0.12em] uppercase text-base text-white leading-none">
             DRAFT
           </span>
-          <span className="text-[11px] font-mono tabular-nums text-neutral-300 truncate">
+          <span className="text-xs font-mono tabular-nums text-neutral-300 truncate">
             {draftState?.phase === 'drafting'
               ? `${draftState.set_code || '?'} · P${draftState.pack_number}P${draftState.pick_number}${
                   draftState.picks_per_step > 1 ? ` (×${draftState.picks_per_step})` : ''
@@ -304,7 +305,7 @@ export const DraftOverlayView: React.FC = () => {
 
         <div className="flex items-center gap-1.5 shrink-0" data-no-drag>
           <span
-            className={`px-1.5 py-0.5 border text-[9px] font-mono uppercase ${
+            className={`px-2 py-0.5 border text-[10px] font-mono uppercase ${
               activeSource === 'Idle'
                 ? 'border-white/15 bg-white/[0.03] text-neutral-400'
                 : activeSource === 'Memory'
@@ -322,15 +323,15 @@ export const DraftOverlayView: React.FC = () => {
             title="Close Live Draft Overlay"
             className="w-6 h-6 flex items-center justify-center rounded-none border border-white/15 bg-white/[0.03] hover:bg-rose-500/20 hover:border-rose-400/50 text-neutral-300 hover:text-white cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
       {/* Square Colour-Pair Filter Chips */}
-      <div className="px-2.5 py-1.5 border-b border-white/10 bg-neutral-950 shrink-0 space-y-1">
-        <div className="flex items-center gap-1 flex-wrap">
-          <span className="text-[9px] font-sans font-semibold uppercase tracking-wider text-neutral-500 mr-0.5">
+      <div className="px-3 py-2 border-b border-white/10 bg-neutral-950 shrink-0 space-y-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400 mr-0.5">
             Rate For:
           </span>
           <button
@@ -339,7 +340,7 @@ export const DraftOverlayView: React.FC = () => {
               setPinnedPair(null);
               setColorFilter('ALL');
             }}
-            className={`px-1.5 py-0.5 rounded-none border text-[10px] font-mono cursor-pointer ${
+            className={`px-2 py-0.5 rounded-none border text-xs font-mono cursor-pointer ${
               effectiveColorFilter === 'ALL'
                 ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
                 : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-neutral-200'
@@ -357,14 +358,14 @@ export const DraftOverlayView: React.FC = () => {
                   setPinnedPair(null);
                   setColorFilter(ep.pair);
                 }}
-                className={`px-1.5 py-0.5 rounded-none border text-[10px] font-mono inline-flex items-center gap-1 cursor-pointer ${
+                className={`px-2 py-0.5 rounded-none border text-xs font-mono inline-flex items-center gap-1 cursor-pointer ${
                   active
                     ? 'border-teal-400/60 bg-teal-500/15 text-teal-200 font-semibold'
                     : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
                 }`}
               >
-                <ManaPip symbol={ep.pair[0]} size={10} />
-                <ManaPip symbol={ep.pair[1]} size={10} />
+                <ManaPip symbol={ep.pair[0]} size={12} />
+                <ManaPip symbol={ep.pair[1]} size={12} />
                 <span>{ep.pair}</span>
               </button>
             );
@@ -374,23 +375,23 @@ export const DraftOverlayView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPinnedPair(null)}
-                className="px-1.5 py-0.5 rounded-none border border-amber-400/50 bg-amber-500/15 text-amber-200 text-[10px] font-mono inline-flex items-center gap-1 cursor-pointer"
+                className="px-2 py-0.5 rounded-none border border-amber-400/50 bg-amber-500/15 text-amber-200 text-xs font-mono inline-flex items-center gap-1 cursor-pointer"
               >
-                <Pin className="w-2.5 h-2.5" />
+                <Pin className="w-3 h-3" />
                 <span>{pinnedPair} ×</span>
               </button>
             )}
           <button
             type="button"
             onClick={() => setShowAllPairsPicker((v) => !v)}
-            className="ml-auto px-1.5 py-0.5 rounded-none border border-white/15 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-300 text-[9px] font-mono uppercase cursor-pointer"
+            className="ml-auto px-2 py-0.5 rounded-none border border-white/15 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-300 text-[11px] font-mono uppercase cursor-pointer"
           >
             {showAllPairsPicker ? 'Close' : 'Pair ▾'}
           </button>
         </div>
 
         {showAllPairsPicker && (
-          <div className="flex items-center gap-1 flex-wrap pt-1 border-t border-white/5">
+          <div className="flex items-center gap-1 flex-wrap pt-1.5 border-t border-white/5">
             {GUILD_PAIRS.map((pair) => (
               <button
                 key={pair}
@@ -399,14 +400,14 @@ export const DraftOverlayView: React.FC = () => {
                   setPinnedPair(pinnedPair === pair ? null : pair);
                   setShowAllPairsPicker(false);
                 }}
-                className={`px-1.5 py-0.5 rounded-none border text-[10px] font-mono inline-flex items-center gap-0.5 cursor-pointer ${
+                className={`px-2 py-0.5 rounded-none border text-xs font-mono inline-flex items-center gap-1 cursor-pointer ${
                   pinnedPair === pair
                     ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
                     : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
                 }`}
               >
-                <ManaPip symbol={pair[0]} size={10} />
-                <ManaPip symbol={pair[1]} size={10} />
+                <ManaPip symbol={pair[0]} size={12} />
+                <ManaPip symbol={pair[1]} size={12} />
                 <span>{pair}</span>
               </button>
             ))}
@@ -416,48 +417,48 @@ export const DraftOverlayView: React.FC = () => {
 
       {/* Compact Pick Highlights (same engine as DraftView) */}
       {pack.length > 0 && evaluation?.has_data && (
-        <div className="px-2.5 py-1.5 border-b border-white/10 space-y-1 shrink-0 bg-neutral-950">
+        <div className="px-3 py-2 border-b border-white/10 space-y-1.5 shrink-0 bg-neutral-950">
           {evaluation.best_overall && (
-            <div className="px-2 py-1 border border-teal-500/40 bg-teal-500/[0.07] rounded-none">
-              <div className="flex items-center justify-between gap-2 text-[10px]">
-                <span className="font-sans font-semibold uppercase tracking-wider text-teal-300">
+            <div className="px-2.5 py-1.5 border border-teal-500/40 bg-teal-500/[0.07] rounded-none">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-sans font-bold uppercase tracking-wider text-teal-300 text-[11px]">
                   Best Overall
                 </span>
-                <span className="font-mono text-white font-semibold truncate">
+                <span className="font-sans text-[13px] text-white font-semibold truncate">
                   {evaluation.best_overall.card_name}
                 </span>
               </div>
-              <div className="text-[10px] font-sans text-neutral-400 truncate">
+              <div className="text-xs font-sans text-neutral-300 truncate mt-0.5">
                 {evaluation.best_overall.reason}
               </div>
             </div>
           )}
           {evaluation.best_for_colors && (
-            <div className="px-2 py-1 border border-sky-500/40 bg-sky-500/[0.07] rounded-none">
-              <div className="flex items-center justify-between gap-2 text-[10px]">
-                <span className="font-sans font-semibold uppercase tracking-wider text-sky-300">
+            <div className="px-2.5 py-1.5 border border-sky-500/40 bg-sky-500/[0.07] rounded-none">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-sans font-bold uppercase tracking-wider text-sky-300 text-[11px]">
                   Best For Your Deck
                 </span>
-                <span className="font-mono text-white font-semibold truncate">
+                <span className="font-sans text-[13px] text-white font-semibold truncate">
                   {evaluation.best_for_colors.card_name}
                 </span>
               </div>
-              <div className="text-[10px] font-sans text-neutral-400 truncate">
+              <div className="text-xs font-sans text-neutral-300 truncate mt-0.5">
                 {evaluation.best_for_colors.reason}
               </div>
             </div>
           )}
           {evaluation.pivot_flag && (
-            <div className="px-2 py-1 border border-amber-400/50 bg-amber-500/[0.08] rounded-none">
-              <div className="flex items-center justify-between gap-2 text-[10px]">
-                <span className="font-sans font-semibold uppercase tracking-wider text-amber-300">
+            <div className="px-2.5 py-1.5 border border-amber-400/50 bg-amber-500/[0.08] rounded-none">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-sans font-bold uppercase tracking-wider text-amber-300 text-[11px]">
                   Worth Switching For
                 </span>
-                <span className="font-mono text-white font-semibold truncate">
+                <span className="font-sans text-[13px] text-white font-semibold truncate">
                   {evaluation.pivot_flag.card_name}
                 </span>
               </div>
-              <div className="text-[10px] font-sans text-amber-200/80 truncate">
+              <div className="text-xs font-sans text-amber-200/85 truncate mt-0.5">
                 {evaluation.pivot_flag.reason}
               </div>
             </div>
@@ -466,14 +467,14 @@ export const DraftOverlayView: React.FC = () => {
       )}
 
       {/* Pack Table Header */}
-      <div className="flex items-center gap-1.5 px-2.5 py-1 border-b border-white/10 text-[9px] font-sans font-semibold uppercase tracking-wider text-neutral-400 shrink-0">
+      <div className="flex items-center gap-1.5 px-2.5 py-1.5 border-b border-white/10 text-xs font-sans font-bold text-neutral-200 shrink-0">
         <div className="w-4 shrink-0" />
         <div className="w-5 shrink-0 text-center">R</div>
         <div className="flex-1 min-w-0 text-left">Card</div>
-        <div className="w-[52px] shrink-0 text-right">Cost</div>
-        <div className="w-[34px] shrink-0 text-center">Grd</div>
-        <div className="w-[46px] shrink-0 text-center">WR</div>
-        <div className="w-[34px] shrink-0 text-center">ALSA</div>
+        <div className="w-[62px] shrink-0 text-right">Cost</div>
+        <div className="w-[38px] shrink-0 text-center">Grd</div>
+        <div className="w-[52px] shrink-0 text-center">WR</div>
+        <div className="w-[40px] shrink-0 text-center">ALSA</div>
       </div>
 
       {/* Scrollable Pack List */}
@@ -539,21 +540,21 @@ export const DraftOverlayView: React.FC = () => {
                 }
                 onMouseLeave={() => setHoveredCard(null)}
                 style={rowStyle}
-                className={`flex items-center gap-1.5 px-2 py-1 text-[11px] hover:bg-white/[0.06] ${ringClass}`}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] hover:bg-white/[0.06] ${ringClass}`}
               >
                 <div className="w-4 shrink-0 flex items-center justify-center">
                   {card.known ? (
                     <span
-                      className={`ms ${cardTypeIconClass(card.card_type)} text-xs leading-none`}
+                      className={`ms ${cardTypeIconClass(card.card_type)} text-[13px] leading-none`}
                       style={{ color: rColor }}
                     />
                   ) : (
-                    <span className="font-mono text-[10px] text-rose-400">?</span>
+                    <span className="font-mono text-xs text-rose-400">?</span>
                   )}
                 </div>
                 <div className="w-5 shrink-0 flex items-center justify-center">
                   <span
-                    className="inline-flex items-center justify-center w-4 h-3.5 rounded-none border font-mono text-[9px] font-bold leading-none"
+                    className="inline-flex items-center justify-center w-5 h-[18px] rounded-none border font-mono text-[10px] font-bold leading-none"
                     style={{
                       backgroundColor: `${rColor}22`,
                       borderColor: `${rColor}66`,
@@ -563,59 +564,59 @@ export const DraftOverlayView: React.FC = () => {
                     {card.known ? rarityShort(card.rarity) : '?'}
                   </span>
                 </div>
-                <div className="flex-1 min-w-0 flex items-center gap-1 overflow-hidden">
+                <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-hidden">
                   <span
-                    className={`truncate font-medium ${
+                    className={`truncate font-semibold ${
                       card.known ? 'text-neutral-100 font-sans' : 'text-rose-300 font-mono'
                     }`}
                   >
                     {card.name}
                   </span>
                   {isBestOverall && (
-                    <span className="shrink-0 border border-teal-400/60 bg-teal-500/20 px-1 text-[8px] font-mono font-bold uppercase text-teal-200">
+                    <span className="shrink-0 border border-teal-400/60 bg-teal-500/20 px-1 text-[9px] font-mono font-bold uppercase text-teal-200">
                       Top
                     </span>
                   )}
                   {isBestDeck && (
-                    <span className="shrink-0 border border-sky-400/60 bg-sky-500/20 px-1 text-[8px] font-mono font-bold uppercase text-sky-200">
+                    <span className="shrink-0 border border-sky-400/60 bg-sky-500/20 px-1 text-[9px] font-mono font-bold uppercase text-sky-200">
                       Deck
                     </span>
                   )}
                 </div>
-                <div className="w-[52px] shrink-0 flex items-center justify-end">
+                <div className="w-[62px] shrink-0 flex items-center justify-end">
                   {card.known && card.mana_cost ? (
-                    <RenderManaCost costStr={card.mana_cost} size={11} />
+                    <RenderManaCost costStr={card.mana_cost} size={13} />
                   ) : (
-                    <span className="text-neutral-600 font-mono">—</span>
+                    <span className="text-neutral-600 font-mono text-xs">—</span>
                   )}
                 </div>
-                <div className="w-[34px] shrink-0 text-center font-mono font-bold tabular-nums">
+                <div className="w-[38px] shrink-0 text-center font-mono text-xs font-bold tabular-nums">
                   {score ? (
                     score.letter_grade ? (
                       <span className={gradeToneClass(score.letter_grade)}>
                         {score.letter_grade}
                       </span>
                     ) : (
-                      <span className="text-amber-300 text-[9px] font-normal">Low</span>
+                      <span className="text-amber-300 text-[11px] font-normal">Low</span>
                     )
                   ) : (
                     <span className="text-neutral-600 font-normal">—</span>
                   )}
                 </div>
-                <div className="w-[46px] shrink-0 text-center font-mono tabular-nums">
+                <div className="w-[52px] shrink-0 text-center font-mono text-xs tabular-nums">
                   {score ? (
                     score.gih_wr !== null ? (
                       <span className={winRateToneClass(score.gih_wr)}>
                         {(score.gih_wr * 100).toFixed(1)}%
                       </span>
                     ) : (
-                      <span className="text-amber-300/80 text-[9px]">{score.gih_games}g</span>
+                      <span className="text-amber-300/80 text-[11px]">{score.gih_games}g</span>
                     )
                   ) : (
                     <span className="text-neutral-600">—</span>
                   )}
                 </div>
-                <div className="w-[34px] shrink-0 text-center font-mono tabular-nums">
+                <div className="w-[40px] shrink-0 text-center font-mono text-xs tabular-nums">
                   {score?.alsa !== null && score?.alsa !== undefined ? (
                     <span className={score.alsa >= 6.5 ? 'text-amber-300' : 'text-neutral-300'}>
                       {score.alsa.toFixed(1)}
@@ -631,70 +632,37 @@ export const DraftOverlayView: React.FC = () => {
       </div>
 
       {/* Compact Pool + Mana Curve Footer Strip */}
-      <div className="px-2.5 py-2 border-t border-white/10 bg-neutral-900/80 shrink-0 space-y-1.5">
-        <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-neutral-300">
+      <div className="px-3 py-2 border-t border-white/10 bg-neutral-900/80 shrink-0 space-y-2">
+        <div className="flex items-center justify-between text-xs font-mono tabular-nums text-neutral-200">
           <span>Pool: {pool.length}</span>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
-              <span className="ms ms-creature text-[11px]" />
+              <span className="ms ms-creature text-xs" />
               {creatureCount}
               {deckTarget ? `/${deckTarget.target_creatures_min}-${deckTarget.target_creatures_max}` : ''}
             </span>
             <span className="flex items-center gap-1">
-              <span className="ms ms-instant text-[11px]" />
+              <span className="ms ms-instant text-xs" />
               {spellCount}
               {deckTarget ? `/${deckTarget.target_spells_min}-${deckTarget.target_spells_max}` : ''}
             </span>
             <span className="flex items-center gap-1">
-              <span className="ms ms-land text-[11px]" />
+              <span className="ms ms-land text-xs" />
               {landCount}
               {deckTarget ? `/${deckTarget.target_lands}` : ''}
             </span>
           </div>
         </div>
 
-        {/* Mini 6-bucket curve with generic mana pips above */}
-        <div className="grid grid-cols-6 gap-1.5 items-end">
-          {(() => {
-            const maxVal = Math.max(...poolCurve, ...(deckTarget?.curve || [0]), 6);
-            return ['1', '2', '3', '4', '5', '6+'].map((label, i) => {
-              const cur = poolCurve[i];
-              const tgt = deckTarget?.curve?.[i];
-              const curPct = Math.round((cur / maxVal) * 100);
-              const tgtPct =
-                tgt !== undefined ? Math.min(100, Math.round((tgt / maxVal) * 100)) : null;
-              return (
-                <div
-                  key={label}
-                  className="flex flex-col items-center gap-0.5"
-                  title={
-                    tgt !== undefined
-                      ? `${label} Mana: ${cur} card(s) (target: ${tgt.toFixed(1)})`
-                      : `${label} Mana: ${cur} card(s)`
-                  }
-                >
-                  <ManaPip symbol={label} size={13} />
-                  <div className="relative w-full h-8 bg-white/[0.03] border border-white/10 flex items-end cursor-help">
-                    {cur > 0 && (
-                      <div
-                        className="w-full bg-teal-500/55 border-t border-teal-300/70"
-                        style={{ height: `${Math.max(12, curPct)}%` }}
-                      />
-                    )}
-                    {tgtPct !== null && (
-                      <div
-                        className="absolute left-0 right-0 border-t border-dashed border-amber-300/80 pointer-events-none"
-                        style={{ bottom: `${tgtPct}%` }}
-                      />
-                    )}
-                  </div>
-                </div>
-              );
-            });
-          })()}
-        </div>
+        {/* 6-bucket embossed-pip-in-bar mana curve */}
+        <DraftManaCurve
+          curve={poolCurve}
+          targetCurve={deckTarget?.curve}
+          targetLabel={deckTarget?.color_filter}
+          size="compact"
+        />
 
-        <div className="flex items-center justify-between text-[9px] font-mono text-neutral-500 pr-3">
+        <div className="flex items-center justify-between text-[10px] font-mono text-neutral-500 pr-3">
           <span className="truncate">
             {evaluation?.dataset?.is_test_fixture
               ? 'Synthetic Test Fixture'

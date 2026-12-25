@@ -11,6 +11,7 @@ import {
   DraftRatingsDatasetSummary,
 } from '../../utils/draftDatasets';
 import { DraftReplayModal, DraftSessionSummary } from './DraftReplayModal';
+import { DraftManaCurve } from './DraftManaCurve';
 
 interface DraftViewProps {
   palette?: {
@@ -1522,8 +1523,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     {!deckTarget && <NotBuiltBadge stage="No Data" />}
                   </div>
 
-                  {/* Vertical Mana Curve histogram: generic mana pips ABOVE, counts in hover tooltip */}
-                  <div className="pt-1 space-y-1">
+                  {/* Vertical Mana Curve histogram: contrasting embossed mana symbols inside the bars, counts on hover */}
+                  <div className="pt-1 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px] font-sans uppercase tracking-wider text-neutral-400">
                       <span>Mana Curve (Non-Land Spells)</span>
                       {deckTarget && (
@@ -1532,49 +1533,12 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="grid grid-cols-6 gap-2 items-end pt-1">
-                      {(() => {
-                        const maxVal = Math.max(
-                          ...poolCurve,
-                          ...(deckTarget?.curve || [0]),
-                          6
-                        );
-                        return ['1', '2', '3', '4', '5', '6+'].map((label, i) => {
-                          const cur = poolCurve[i];
-                          const tgt = deckTarget?.curve?.[i];
-                          const curPct = Math.round((cur / maxVal) * 100);
-                          const tgtPct =
-                            tgt !== undefined ? Math.min(100, Math.round((tgt / maxVal) * 100)) : null;
-                          return (
-                            <div
-                              key={label}
-                              className="flex flex-col items-center gap-1"
-                              title={
-                                tgt !== undefined
-                                  ? `${label} Mana: ${cur} card(s) in pool (winning ${deckTarget?.color_filter} target: ${tgt.toFixed(1)})`
-                                  : `${label} Mana: ${cur} card(s) in pool`
-                              }
-                            >
-                              <ManaPip symbol={label} size={18} />
-                              <div className="relative w-full h-14 bg-white/[0.03] border border-white/10 flex items-end cursor-help">
-                                {cur > 0 && (
-                                  <div
-                                    className="w-full bg-teal-500/55 border-t border-teal-300/70 transition-all"
-                                    style={{ height: `${Math.max(10, curPct)}%` }}
-                                  />
-                                )}
-                                {tgtPct !== null && (
-                                  <div
-                                    className="absolute left-0 right-0 border-t border-dashed border-amber-300/80 pointer-events-none"
-                                    style={{ bottom: `${tgtPct}%` }}
-                                  />
-                                )}
-                              </div>
-                            </div>
-                          );
-                        });
-                      })()}
-                    </div>
+                    <DraftManaCurve
+                      curve={poolCurve}
+                      targetCurve={deckTarget?.curve}
+                      targetLabel={deckTarget?.color_filter}
+                      size="normal"
+                    />
                   </div>
                 </div>
 
