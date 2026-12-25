@@ -12,6 +12,7 @@ import {
 } from '../../utils/draftDatasets';
 import { DraftReplayModal, DraftSessionSummary } from './DraftReplayModal';
 import { DraftManaCurve } from './DraftManaCurve';
+import { DraftDeckBuilder } from './DraftDeckBuilder';
 
 interface DraftViewProps {
   palette?: {
@@ -299,15 +300,22 @@ const packRaritySortBucket = (card: DraftCardInfo): number => {
 const classifyColorGroup = (card: DraftCardInfo): ColorGroupKey => {
   if (!card.known) return 'X';
   if ((card.card_type || '').toLowerCase().includes('land')) return 'L';
-  const source = (card.colors || '').toUpperCase();
   const found = new Set<string>();
-  for (const c of ['W', 'U', 'B', 'R', 'G']) {
-    if (source.includes(c)) found.add(c);
+  const numMap: Record<string, string> = { '1': 'W', '2': 'U', '3': 'B', '4': 'R', '5': 'G' };
+  for (const tok of (card.colors || '').split(/[\s,]+/)) {
+    const up = tok.trim().toUpperCase();
+    if (numMap[up]) {
+      found.add(numMap[up]);
+    } else {
+      for (const ch of up) {
+        if (['W', 'U', 'B', 'R', 'G'].includes(ch)) found.add(ch);
+      }
+    }
   }
   if (found.size === 0 && card.mana_cost) {
     const mc = card.mana_cost.toUpperCase();
-    for (const c of ['W', 'U', 'B', 'R', 'G']) {
-      if (mc.includes(`{${c}}`) || mc.includes(`O${c}`)) found.add(c);
+    for (const m of mc.matchAll(/(?:O|\{|\(|\/)([WUBRG])/g)) {
+      found.add(m[1]);
     }
   }
   if (found.size === 0) return 'C';
@@ -411,6 +419,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
   const [selectedMemoryMode, setSelectedMemoryMode] = useState<MemoryTestMode>('unavailable');
   const [testControlsExpanded, setTestControlsExpanded] = useState<boolean>(true);
   const [pastDraftsExpanded, setPastDraftsExpanded] = useState<boolean>(true);
+  const [completedTab, setCompletedTab] = useState<'builder' | 'pool'>('builder');
   const [traceExpanded, setTraceExpanded] = useState<boolean>(false);
 
   const [draftState, setDraftState] = useState<DraftStateView | null>(null);
@@ -482,11 +491,14 @@ export const DraftView: React.FC<DraftViewProps> = ({
   }, [draftState?.pack_number, draftState?.pick_number, draftState?.phase]);
 
   // Auto-collapse Past Drafts while actively drafting so Current Draft gets full vertical room;
-  // auto-expand again when idle or when the draft completes.
+  // auto-expand again when idle or when the draft completes, and default completed view to 40-Card Deck Builder.
   useEffect(() => {
     if (draftState?.phase === 'drafting') {
       setPastDraftsExpanded(false);
-    } else if (draftState?.phase === 'idle' || draftState?.phase === 'completed') {
+    } else if (draftState?.phase === 'completed') {
+      setPastDraftsExpanded(true);
+      setCompletedTab('builder');
+    } else if (draftState?.phase === 'idle') {
       setPastDraftsExpanded(true);
     }
   }, [draftState?.phase]);
@@ -1088,7 +1100,34 @@ export const DraftView: React.FC<DraftViewProps> = ({
                 </div>
               </div>
 
-              {/* Clear colour-pair ratings filter */}
+              {/* When draft is completed, offer 1-click toggle between 40-Card Deck Builder & Full Picked Pool */}
+              {draftState?.phase === 'completed' ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCompletedTab('builder')}
+                    className={`px-3 py-1 rounded-none border text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer ${
+                      completedTab === 'builder'
+                        ? 'border-teal-400/70 bg-teal-500/15 text-teal-200'
+                        : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    40-Card Deck Builder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCompletedTab('pool')}
+                    className={`px-3 py-1 rounded-none border text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer ${
+                      completedTab === 'pool'
+                        ? 'border-white/50 bg-white/[0.12] text-white'
+                        : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    Full Pool ({pool.length})
+                  </button>
+                </div>
+              ) : (
+              /* Clear colour-pair ratings filter */
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span
                   className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300 mr-0.5 cursor-help underline decoration-dotted decoration-white/25"
@@ -1157,7 +1196,16 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   {showAllPairsPicker ? 'Close Pairs' : 'Choose Pair ▾'}
                 </button>
               </div>
+              )}
             </div>
+
+            {draftState?.phase === 'completed' && completedTab === 'builder' ? (
+              <DraftDeckBuilder
+                draftId={draftState.draft_id}
+                onShowCard={onShowCard}
+              />
+            ) : (
+              <>
 
             {showAllPairsPicker && (
               <div className="flex items-center gap-1.5 flex-wrap pb-2 border-b border-white/10">
@@ -1797,6 +1845,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                 )}
               </div>
             </div>
+              </>
+            )}
           </section>
 
           {/* 4. Past Drafts & Pick-by-Pick Replay (auto-collapses during active draft to maximize vertical space) */}

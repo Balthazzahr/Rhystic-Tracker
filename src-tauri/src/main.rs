@@ -981,6 +981,8 @@ fn main() {
             get_draft_history,
             get_draft_replay,
             delete_draft_session,
+            build_draft_deck,
+            save_built_draft_deck,
             get_memory_stats,
             get_active_theme,
             get_matches_count,

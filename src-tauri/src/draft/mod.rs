@@ -1,6 +1,7 @@
 //! Unified Draft state machine, source reconciliation (Memory primary on Linux
 //! once verified, Log fallback), and Test Environment simulator/event trace.
 
+pub mod deck_builder;
 pub mod history;
 pub mod log_provider;
 pub mod ratings;

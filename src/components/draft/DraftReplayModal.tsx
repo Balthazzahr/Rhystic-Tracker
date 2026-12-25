@@ -7,6 +7,7 @@ import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
 import { useModalEscape } from '../../utils/modalStack';
 import { DraftManaCurve } from './DraftManaCurve';
+import { DraftDeckBuilder } from './DraftDeckBuilder';
 
 export interface DraftSessionSummary {
   draft_id: string;
@@ -174,15 +175,22 @@ const packRaritySortBucket = (card: ReplayCardInfo): number => {
 const classifyColorGroup = (card: ReplayCardInfo): ColorGroupKey => {
   if (!card.known) return 'X';
   if ((card.card_type || '').toLowerCase().includes('land')) return 'L';
-  const source = (card.colors || '').toUpperCase();
   const found = new Set<string>();
-  for (const c of ['W', 'U', 'B', 'R', 'G']) {
-    if (source.includes(c)) found.add(c);
+  const numMap: Record<string, string> = { '1': 'W', '2': 'U', '3': 'B', '4': 'R', '5': 'G' };
+  for (const tok of (card.colors || '').split(/[\s,]+/)) {
+    const up = tok.trim().toUpperCase();
+    if (numMap[up]) {
+      found.add(numMap[up]);
+    } else {
+      for (const ch of up) {
+        if (['W', 'U', 'B', 'R', 'G'].includes(ch)) found.add(ch);
+      }
+    }
   }
   if (found.size === 0 && card.mana_cost) {
     const mc = card.mana_cost.toUpperCase();
-    for (const c of ['W', 'U', 'B', 'R', 'G']) {
-      if (mc.includes(`{${c}}`) || mc.includes(`O${c}`)) found.add(c);
+    for (const m of mc.matchAll(/(?:O|\{|\(|\/)([WUBRG])/g)) {
+      found.add(m[1]);
     }
   }
   if (found.size === 0) return 'C';
@@ -259,7 +267,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [pickIdx, setPickIdx] = useState<number>(0);
-  const [poolView, setPoolView] = useState<'before' | 'final'>('before');
+  const [poolView, setPoolView] = useState<'before' | 'final' | 'builder'>('before');
   const [hoveredCard, setHoveredCard] = useState<{
     card: ReplayCardInfo;
     x: number;
@@ -957,11 +965,35 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                     >
                       Final Pool
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setPoolView('builder')}
+                      className={`px-2.5 py-0.5 rounded-none border text-[11px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
+                        poolView === 'builder'
+                          ? 'border-teal-400/60 bg-teal-500/15 text-white'
+                          : 'border-white/15 bg-white/[0.03] text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      40-Card Build
+                    </button>
                   </div>
                   <span className="text-xs font-mono tabular-nums text-neutral-400">
-                    {displayPool.length} {displayPool.length === 1 ? 'card' : 'cards'}
+                    {poolView === 'builder'
+                      ? `${detail.final_pool.length} drafted`
+                      : `${displayPool.length} ${displayPool.length === 1 ? 'card' : 'cards'}`}
                   </span>
                 </div>
+
+                {poolView === 'builder' ? (
+                  <div className="pt-2.5">
+                    <DraftDeckBuilder
+                      draftId={detail.session.draft_id}
+                      onShowCard={onShowCard}
+                      compact
+                    />
+                  </div>
+                ) : (
+                  <>
 
                 {/* Compact Mana Curve + Counts */}
                 <div className="py-2.5 border-b border-white/10 space-y-2">
@@ -1071,6 +1103,8 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                       </div>
                     ))}
                   </div>
+                )}
+                  </>
                 )}
               </div>
             </div>

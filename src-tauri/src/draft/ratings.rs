@@ -280,19 +280,39 @@ pub fn color_commitment_weight(pool_len: usize) -> f64 {
     }
 }
 
-fn card_color_set(card: &DraftCardInfo) -> HashSet<char> {
+/// Decode MTGA colour strings (`"1,5"`, `"R,G"`, `"WU"`) and mana cost strings
+/// (including hybrid symbols like `o(R/G)` or `{R/G}`) into a set of W/U/B/R/G chars.
+pub(crate) fn card_color_set(card: &DraftCardInfo) -> HashSet<char> {
     let mut set = HashSet::new();
-    for c in card.colors.to_ascii_uppercase().chars() {
-        if matches!(c, 'W' | 'U' | 'B' | 'R' | 'G') {
-            set.insert(c);
+    for token in card.colors.split(|c: char| c == ',' || c.is_whitespace()) {
+        let t = token.trim().to_ascii_uppercase();
+        match t.as_str() {
+            "1" => { set.insert('W'); }
+            "2" => { set.insert('U'); }
+            "3" => { set.insert('B'); }
+            "4" => { set.insert('R'); }
+            "5" => { set.insert('G'); }
+            _ => {
+                for ch in t.chars() {
+                    if matches!(ch, 'W' | 'U' | 'B' | 'R' | 'G') {
+                        set.insert(ch);
+                    }
+                }
+            }
         }
     }
     if set.is_empty() {
         if let Some(ref mc) = card.mana_cost {
             let up = mc.to_ascii_uppercase();
-            for c in ['W', 'U', 'B', 'R', 'G'] {
-                if up.contains(&format!("{{{c}}}")) || up.contains(&format!("O{c}")) {
-                    set.insert(c);
+            // Match {W}, oW, (R/G), R/G, etc.
+            let bytes = up.as_bytes();
+            for i in 0..bytes.len() {
+                let ch = bytes[i] as char;
+                if matches!(ch, 'W' | 'U' | 'B' | 'R' | 'G') {
+                    let prev = if i > 0 { bytes[i - 1] as char } else { ' ' };
+                    if matches!(prev, 'O' | '{' | '(' | '/') {
+                        set.insert(ch);
+                    }
                 }
             }
         }
@@ -300,15 +320,43 @@ fn card_color_set(card: &DraftCardInfo) -> HashSet<char> {
     set
 }
 
-fn is_card_on_color_pair(card: &DraftCardInfo, pair: &str) -> bool {
+/// True if every coloured pip in `card.mana_cost` is a hybrid symbol (e.g. `o(R/G)o(R/G)`),
+/// meaning the card can be cast in a deck playing EITHER colour of the hybrid pair.
+fn is_pure_hybrid_cost(card: &DraftCardInfo) -> bool {
+    let Some(ref mc) = card.mana_cost else {
+        return false;
+    };
+    let up = mc.to_ascii_uppercase();
+    if !up.contains('/') {
+        return false;
+    }
+    // Strip parenthesized/braced hybrid groups like (R/G) or {R/G}; if no standalone
+    // coloured pips remain, the card is purely hybrid-castable.
+    let mut cleaned = String::with_capacity(up.len());
+    let mut depth = 0usize;
+    for ch in up.chars() {
+        match ch {
+            '(' | '{' => depth += 1,
+            ')' | '}' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => cleaned.push(ch),
+            _ => {}
+        }
+    }
+    !cleaned.chars().any(|c| matches!(c, 'W' | 'U' | 'B' | 'R' | 'G'))
+}
+
+pub(crate) fn is_card_on_color_pair(card: &DraftCardInfo, pair: &str) -> bool {
     let colors = card_color_set(card);
     if colors.is_empty() {
         return true; // Colorless / artifacts fit any colour pair
     }
+    if is_pure_hybrid_cost(card) {
+        return colors.iter().any(|c| pair.contains(*c));
+    }
     colors.iter().all(|c| pair.contains(*c))
 }
 
-fn is_card_splashable(card: &DraftCardInfo, pair: &str) -> bool {
+pub(crate) fn is_card_splashable(card: &DraftCardInfo, pair: &str) -> bool {
     let colors = card_color_set(card);
     if colors.is_empty() {
         return true;
@@ -1068,7 +1116,33 @@ pub fn estimate_deck_style(
     let mut tribe_anchors: HashMap<String, bool> = HashMap::new();
     let mut direction_cards: Vec<DeckDirectionCard> = Vec::new();
 
-    for card in pool {
+    // When the pool has grown large (>= 18 cards) and an emerging 2-colour core
+    // already holds >= 12 non-land playables, evaluate Deck Style on the active
+    // on-colour core so stray Pick 12-14 sideboard cards don't distort the curve
+    // or trigger false "3+ colours detected" warnings.
+    let eval_slice: Vec<&DraftCardInfo> = if let Some(pair) = emerging_pair {
+        if pool.len() >= 18 {
+            let on_color: Vec<&DraftCardInfo> = pool
+                .iter()
+                .filter(|c| c.known && is_card_on_color_pair(c, pair))
+                .collect();
+            let on_color_nonlands = on_color
+                .iter()
+                .filter(|c| !c.card_type.as_deref().unwrap_or("").to_ascii_lowercase().contains("land"))
+                .count();
+            if on_color_nonlands >= 12 {
+                on_color
+            } else {
+                pool.iter().collect()
+            }
+        } else {
+            pool.iter().collect()
+        }
+    } else {
+        pool.iter().collect()
+    };
+
+    for card in eval_slice {
         if !card.known {
             continue;
         }
@@ -1204,9 +1278,19 @@ pub fn estimate_deck_style(
         entry.1 = entry.1.max(instants_sorceries);
     }
 
-    let active_colors = color_counts.values().filter(|&&c| c >= 2).count();
-    if nonland_count >= 6 && active_colors >= 3 {
-        theme_scores.insert("Multicolor / Splash".to_string(), (3.2, active_colors, false));
+    // Only flag Multicolor / Splash when a 3rd colour is a real commitment (>= 3 cards
+    // AND >= 18% of non-land cards, and not just stray late-pick sideboard cards).
+    let mut sorted_color_counts: Vec<usize> = color_counts.values().copied().collect();
+    sorted_color_counts.sort_unstable_by(|a, b| b.cmp(a));
+    let third_color_count = sorted_color_counts.get(2).copied().unwrap_or(0);
+    let is_true_multicolor = nonland_count >= 6
+        && third_color_count >= 3
+        && (third_color_count as f64 / nonland_count.max(1) as f64) >= 0.18;
+    if is_true_multicolor {
+        theme_scores.insert(
+            "Multicolor / Splash".to_string(),
+            (3.2, sorted_color_counts.iter().filter(|&&c| c >= 3).count(), false),
+        );
     }
 
     let mut ranked_themes: Vec<(String, f64, usize, bool)> = theme_scores
@@ -1413,7 +1497,7 @@ pub fn estimate_deck_style(
         ("Midrange", lands, summary, advice)
     };
 
-    if active_colors >= 3 && nonland_count >= 6 {
+    if is_true_multicolor {
         advice = format!("3+ colours detected — prioritize fixing/dual lands. {advice}");
     }
 
@@ -1715,6 +1799,16 @@ pub fn evaluate_pack_pure(
                     fit_reasons.push(format!("fills {mv_lbl}-drop curve slot"));
                 } else if (pool_curve[b] as f64) > tgt_curve_arr[b] + 2.0 {
                     comp_adj -= 0.12 * commitment;
+                }
+
+                // 3. Diminishing returns on excessive duplicate non-creature spells (e.g. 4th/5th copy)
+                if !is_creature {
+                    let existing_copies = pool.iter().filter(|p| p.grp_id == card.grp_id).count();
+                    if existing_copies >= 3 {
+                        comp_adj -= (0.14 * (existing_copies - 2) as f64).min(0.40);
+                    } else if existing_copies == 2 {
+                        comp_adj -= 0.08 * commitment;
+                    }
                 }
             }
         }

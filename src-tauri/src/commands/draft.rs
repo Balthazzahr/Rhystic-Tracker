@@ -2,6 +2,7 @@
 //! Draft Simulator.
 
 use crate::db::DatabaseManager;
+use crate::draft::deck_builder::{self, DraftDeckBuildView};
 use crate::draft::history::{self, DraftReplayDetail, DraftSessionSummary};
 use crate::draft::ratings::{
     self, CardInspectorDraftRating, DraftRatingsDatasetSummary, PackEvaluationView,
@@ -271,4 +272,44 @@ pub async fn delete_draft_session(app: AppHandle, draft_id: String) -> Result<()
     history::delete_draft_session(&db, &draft_id).await?;
     let _ = app.emit("draft-state-updated", ());
     Ok(())
+}
+
+#[tauri::command]
+pub async fn build_draft_deck(
+    draft_rt: State<'_, Arc<DraftRuntime>>,
+    draft_id: Option<String>,
+    color_pair: Option<String>,
+    allow_splash: Option<bool>,
+    total_lands: Option<u8>,
+) -> Result<DraftDeckBuildView, String> {
+    let db = init_db().await?;
+    let (set_code, format, pool) = if let Some(did) = draft_id.filter(|s| !s.trim().is_empty()) {
+        deck_builder::load_saved_pool_for_draft(&db, &did).await?
+    } else {
+        let state = draft_rt.get_state_view(&db).await;
+        (
+            state.set_code.unwrap_or_else(|| "TRK".to_string()),
+            state.format,
+            state.picked_pool,
+        )
+    };
+    Ok(deck_builder::build_draft_deck_from_db(
+        &db,
+        &pool,
+        &set_code,
+        &format,
+        color_pair.as_deref(),
+        allow_splash.unwrap_or(false),
+        total_lands,
+    )
+    .await)
+}
+
+#[tauri::command]
+pub async fn save_built_draft_deck(
+    draft_id: String,
+    built_deck_json: String,
+) -> Result<(), String> {
+    let db = init_db().await?;
+    deck_builder::save_built_deck_json(&db, &draft_id, &built_deck_json).await
 }
