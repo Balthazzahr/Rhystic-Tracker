@@ -71,10 +71,24 @@ interface DraftReplayPick {
   pool_before_pick: ReplayCardInfo[];
 }
 
+interface DeckStyleEstimate {
+  style: string;
+  confidence: string;
+  nonland_count: number;
+  avg_mana_value: number;
+  creature_ratio: number;
+  early_plays: number;
+  top_end: number;
+  suggested_lands: number;
+  summary: string;
+  advice: string;
+}
+
 interface DraftReplayDetail {
   session: DraftSessionSummary;
   picks: DraftReplayPick[];
   final_pool: ReplayCardInfo[];
+  final_deck_style: DeckStyleEstimate | null;
 }
 
 interface DraftReplayModalProps {
@@ -964,6 +978,25 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                   </div>
 
                   <DraftManaCurve curve={poolCurve} size="medium" />
+
+                  {poolView === 'final' && detail.final_deck_style && (
+                    <div className="px-2.5 py-1.5 border border-white/15 bg-white/[0.03] rounded-none space-y-0.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-sans font-bold uppercase tracking-wider text-teal-300">
+                          Deck Style: {detail.final_deck_style.style}{' '}
+                          <span className="font-mono text-[10px] font-normal text-neutral-400">
+                            ({detail.final_deck_style.confidence})
+                          </span>
+                        </span>
+                        <span className="font-mono tabular-nums text-neutral-300">
+                          Avg MV {detail.final_deck_style.avg_mana_value.toFixed(2)} · ~{detail.final_deck_style.suggested_lands}L
+                        </span>
+                      </div>
+                      <div className="text-xs font-sans text-neutral-300">
+                        {detail.final_deck_style.advice}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Grouped Pool Cards */}

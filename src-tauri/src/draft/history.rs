@@ -70,6 +70,7 @@ pub struct DraftReplayDetail {
     pub session: DraftSessionSummary,
     pub picks: Vec<DraftReplayPick>,
     pub final_pool: Vec<DraftCardInfo>,
+    pub final_deck_style: Option<ratings::DeckStyleEstimate>,
 }
 
 #[derive(Clone, Debug)]
@@ -539,10 +540,13 @@ pub async fn get_draft_replay(
         cumulative_pool
     };
 
+    let final_deck_style = ratings::estimate_deck_style(&final_pool);
+
     Ok(DraftReplayDetail {
         session,
         picks,
         final_pool,
+        final_deck_style,
     })
 }
 

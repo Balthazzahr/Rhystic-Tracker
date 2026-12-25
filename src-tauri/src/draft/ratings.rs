@@ -149,6 +149,23 @@ pub struct PickHighlight {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DeckStyleEstimate {
+    /// "Aggro" | "Midrange" | "Control"
+    pub style: String,
+    /// "Early Estimate" (4–8 spells) | "Moderate Estimate" (9–16) | "Strong Estimate" (17+)
+    pub confidence: String,
+    pub nonland_count: usize,
+    pub avg_mana_value: f64,
+    /// Percentage of non-land cards that are creatures (0.0..=100.0).
+    pub creature_ratio: f64,
+    pub early_plays: usize,
+    pub top_end: usize,
+    pub suggested_lands: u8,
+    pub summary: String,
+    pub advice: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PackEvaluationView {
     pub has_data: bool,
     pub no_data_reason: Option<String>,
@@ -158,6 +175,7 @@ pub struct PackEvaluationView {
     pub commitment_weight: f64,
     pub emerging_pairs: Vec<EmergingColorPair>,
     pub deck_target: Option<DeckCompositionTargetView>,
+    pub deck_style: Option<DeckStyleEstimate>,
     pub best_overall: Option<PickHighlight>,
     pub best_for_colors: Option<PickHighlight>,
     pub pivot_flag: Option<PickHighlight>,
@@ -754,6 +772,137 @@ async fn load_deck_target(
     })
 }
 
+/// Estimate Limited deck style (Aggro / Midrange / Control) purely from the
+/// picked pool's non-land mana curve and creature/spell mix.
+/// Returns `None` until at least 4 non-land cards have been picked.
+pub fn estimate_deck_style(pool: &[DraftCardInfo]) -> Option<DeckStyleEstimate> {
+    let mut nonland_count = 0usize;
+    let mut creatures = 0usize;
+    let mut spells = 0usize;
+    let mut early_plays = 0usize;
+    let mut top_end = 0usize;
+    let mut total_mv = 0.0f64;
+
+    for card in pool {
+        if !card.known {
+            continue;
+        }
+        let t = card.card_type.as_deref().unwrap_or("").to_ascii_lowercase();
+        if t.contains("land") {
+            continue;
+        }
+        nonland_count += 1;
+        if t.contains("creature") {
+            creatures += 1;
+        } else {
+            spells += 1;
+        }
+        let mv = card.cmc.max(0) as f64;
+        total_mv += mv;
+        if card.cmc <= 2 {
+            early_plays += 1;
+        }
+        if card.cmc >= 5 {
+            top_end += 1;
+        }
+    }
+
+    if nonland_count < 4 {
+        return None;
+    }
+
+    let n = nonland_count as f64;
+    let avg_mv = ((total_mv / n) * 100.0).round() / 100.0;
+    let creature_share = creatures as f64 / n;
+    let creature_ratio = ((creature_share * 1000.0).round()) / 10.0;
+    let early_share = early_plays as f64 / n;
+    let top_share = top_end as f64 / n;
+
+    let confidence = if nonland_count >= 17 {
+        "Strong Estimate"
+    } else if nonland_count >= 9 {
+        "Moderate Estimate"
+    } else {
+        "Early Estimate"
+    }
+    .to_string();
+
+    let is_aggro = (avg_mv <= 2.75 && creature_share >= 0.55)
+        || (avg_mv <= 2.95 && creature_share >= 0.65 && early_share >= 0.42 && top_share <= 0.15);
+
+    let is_control = !is_aggro
+        && ((avg_mv >= 3.45 && creature_share <= 0.60)
+            || (creature_share <= 0.45 && avg_mv >= 2.85)
+            || (top_share >= 0.28 && early_share <= 0.25));
+
+    let (style, suggested_lands, summary, advice) = if is_aggro {
+        let lands: u8 = if avg_mv <= 2.55 && top_end <= 2 { 16 } else { 17 };
+        let summary = format!(
+            "Low curve (avg MV {:.2}) and creature-heavy ({:.0}% creatures, {} early plays)",
+            avg_mv, creature_ratio, early_plays
+        );
+        let advice = if early_plays < 6 && early_share < 0.38 {
+            "Prioritize 1–2 MV creatures so you consistently curve out early.".to_string()
+        } else if spells * 5 < nonland_count {
+            "Add cheap removal or combat tricks to push damage past blockers.".to_string()
+        } else if top_end > 3 {
+            "Trim expensive 5+ MV cards to keep your curve fast and low.".to_string()
+        } else if lands == 16 {
+            "Lean curve — favor cheap threats/interaction and consider running 16 lands.".to_string()
+        } else {
+            "Keep adding efficient 1–3 MV threats and cheap interaction to close games quickly.".to_string()
+        };
+        ("Aggro", lands, summary, advice)
+    } else if is_control {
+        let lands: u8 = if avg_mv >= 3.85 || top_share >= 0.34 { 18 } else { 17 };
+        let summary = format!(
+            "Higher curve (avg MV {:.2}) or spell-heavy mix ({:.0}% creatures, {} top-end)",
+            avg_mv, creature_ratio, top_end
+        );
+        let advice = if early_plays < 4 {
+            "Pick up early blockers or 1–2 MV removal so faster decks don't run you over.".to_string()
+        } else if creatures * 3 < nonland_count {
+            "Draft a few stabilizing creatures or resilient finishers to close out late games.".to_string()
+        } else if lands == 18 {
+            "Heavy top-end — prioritize removal, card draw, fixing, and consider 18 lands.".to_string()
+        } else {
+            "Prioritize removal, card advantage, and mana fixing to take over the late game.".to_string()
+        };
+        ("Control", lands, summary, advice)
+    } else {
+        let lands: u8 = 17;
+        let summary = format!(
+            "Balanced curve (avg MV {:.2}) and creature/spell mix ({:.0}% creatures)",
+            avg_mv, creature_ratio
+        );
+        let advice = if early_plays < 5 && early_share < 0.30 {
+            "Fill out 2-drop plays so you don't stumble against aggressive starts.".to_string()
+        } else if creature_share < 0.52 {
+            "Add efficient 2–4 MV creatures to keep reliable board presence.".to_string()
+        } else if creature_share > 0.78 {
+            "Pick up flexible removal or interaction to answer opponent bombs.".to_string()
+        } else if top_end == 0 && nonland_count >= 12 {
+            "Look for 1–2 impactful 5+ MV curve-toppers to break board stalls.".to_string()
+        } else {
+            "Balanced Limited shell — prioritize flexible removal, strong 2–4 MV threats, and 17 lands.".to_string()
+        };
+        ("Midrange", lands, summary, advice)
+    };
+
+    Some(DeckStyleEstimate {
+        style: style.to_string(),
+        confidence,
+        nonland_count,
+        avg_mana_value: avg_mv,
+        creature_ratio,
+        early_plays,
+        top_end,
+        suggested_lands,
+        summary,
+        advice,
+    })
+}
+
 /// Pure scoring & highlight evaluator (shared by DraftView & Stage D Overlay).
 pub fn evaluate_pack_pure(
     pack: &[DraftCardInfo],
@@ -766,6 +915,8 @@ pub fn evaluate_pack_pure(
     dataset: Option<DraftRatingsDatasetSummary>,
     deck_target: Option<DeckCompositionTargetView>,
 ) -> PackEvaluationView {
+    let deck_style = estimate_deck_style(pool);
+
     let Some(ds) = dataset else {
         return PackEvaluationView {
             has_data: false,
@@ -776,6 +927,7 @@ pub fn evaluate_pack_pure(
             commitment_weight: color_commitment_weight(pool.len()),
             emerging_pairs: Vec::new(),
             deck_target: None,
+            deck_style,
             best_overall: None,
             best_for_colors: None,
             pivot_flag: None,
@@ -1127,6 +1279,7 @@ pub fn evaluate_pack_pure(
         commitment_weight: commitment,
         emerging_pairs,
         deck_target,
+        deck_style,
         best_overall,
         best_for_colors,
         pivot_flag,
@@ -1157,6 +1310,7 @@ pub async fn evaluate_pack_from_db(
             commitment_weight: color_commitment_weight(pool.len()),
             emerging_pairs: Vec::new(),
             deck_target: None,
+            deck_style: estimate_deck_style(pool),
             best_overall: None,
             best_for_colors: None,
             pivot_flag: None,
@@ -1390,5 +1544,76 @@ mod tests {
         assert!(eval.pivot_flag.is_some());
         assert_eq!(eval.pivot_flag.as_ref().unwrap().grp_id, 10);
         assert!(eval.pivot_flag.as_ref().unwrap().reason.contains("worth switching for"));
+    }
+
+    #[test]
+    fn estimates_aggro_midrange_and_control_from_curve_and_creatures() {
+        let mk = |id: u32, cmc: i32, card_type: &str| DraftCardInfo {
+            grp_id: id,
+            name: format!("Card {id}"),
+            mana_cost: None,
+            cmc,
+            card_type: Some(card_type.to_string()),
+            colors: "R".to_string(),
+            set_code: Some("TRK".into()),
+            rarity: 2,
+            owned_count: 0,
+            known: true,
+        };
+
+        // Too few non-land cards -> None
+        assert!(estimate_deck_style(&[mk(1, 2, "Creature"), mk(2, 2, "Creature")]).is_none());
+
+        // Low-curve creature-heavy pool -> Aggro
+        let aggro_pool = vec![
+            mk(1, 1, "Creature"),
+            mk(2, 1, "Creature"),
+            mk(3, 2, "Creature"),
+            mk(4, 2, "Creature"),
+            mk(5, 2, "Creature"),
+            mk(6, 2, "Instant"),
+            mk(7, 3, "Creature"),
+            mk(8, 3, "Creature"),
+            mk(9, 2, "Sorcery"),
+            mk(10, 3, "Creature"),
+        ];
+        let aggro = estimate_deck_style(&aggro_pool).unwrap();
+        assert_eq!(aggro.style, "Aggro");
+        assert_eq!(aggro.confidence, "Moderate Estimate");
+        assert_eq!(aggro.suggested_lands, 16);
+
+        // Balanced curve & mix -> Midrange
+        let midrange_pool = vec![
+            mk(1, 2, "Creature"),
+            mk(2, 2, "Creature"),
+            mk(3, 3, "Creature"),
+            mk(4, 3, "Creature"),
+            mk(5, 3, "Instant"),
+            mk(6, 4, "Creature"),
+            mk(7, 4, "Creature"),
+            mk(8, 4, "Sorcery"),
+            mk(9, 5, "Creature"),
+            mk(10, 2, "Instant"),
+        ];
+        let midrange = estimate_deck_style(&midrange_pool).unwrap();
+        assert_eq!(midrange.style, "Midrange");
+        assert_eq!(midrange.suggested_lands, 17);
+
+        // High-curve / spell-heavy pool -> Control
+        let control_pool = vec![
+            mk(1, 2, "Instant"),
+            mk(2, 3, "Instant"),
+            mk(3, 3, "Sorcery"),
+            mk(4, 4, "Sorcery"),
+            mk(5, 4, "Creature"),
+            mk(6, 5, "Creature"),
+            mk(7, 5, "Enchantment"),
+            mk(8, 6, "Creature"),
+            mk(9, 6, "Sorcery"),
+            mk(10, 3, "Instant"),
+        ];
+        let control = estimate_deck_style(&control_pool).unwrap();
+        assert_eq!(control.style, "Control");
+        assert!(control.suggested_lands >= 17);
     }
 }

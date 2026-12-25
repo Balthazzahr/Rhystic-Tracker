@@ -135,6 +135,19 @@ interface DeckCompositionTargetView {
   curve: number[];
 }
 
+interface DeckStyleEstimate {
+  style: 'Aggro' | 'Midrange' | 'Control' | string;
+  confidence: string;
+  nonland_count: number;
+  avg_mana_value: number;
+  creature_ratio: number;
+  early_plays: number;
+  top_end: number;
+  suggested_lands: number;
+  summary: string;
+  advice: string;
+}
+
 interface PackEvaluationView {
   has_data: boolean;
   no_data_reason: string | null;
@@ -144,6 +157,7 @@ interface PackEvaluationView {
   commitment_weight: number;
   emerging_pairs: EmergingColorPair[];
   deck_target: DeckCompositionTargetView | null;
+  deck_style: DeckStyleEstimate | null;
   best_overall: PickHighlight | null;
   best_for_colors: PickHighlight | null;
   pivot_flag: PickHighlight | null;
@@ -315,6 +329,32 @@ const winRateToneClass = (wr: number): string => {
   if (pct > 50.0) return 'text-emerald-300/90';
   if (pct < 50.0) return 'text-rose-400';
   return 'text-neutral-300';
+};
+
+const deckStyleMeta = (style: string) => {
+  switch (style) {
+    case 'Aggro':
+      return {
+        icon: 'ms-ability-haste',
+        border: 'border-rose-400/45',
+        bg: 'bg-rose-500/[0.07]',
+        accent: 'text-rose-300',
+      };
+    case 'Control':
+      return {
+        icon: 'ms-ability-ward',
+        border: 'border-sky-400/45',
+        bg: 'bg-sky-500/[0.07]',
+        accent: 'text-sky-300',
+      };
+    default:
+      return {
+        icon: 'ms-battle',
+        border: 'border-amber-400/45',
+        bg: 'bg-amber-500/[0.07]',
+        accent: 'text-amber-300',
+      };
+  }
 };
 
 export const DraftView: React.FC<DraftViewProps> = ({
@@ -1540,6 +1580,42 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       size="normal"
                     />
                   </div>
+
+                  {/* Stage F: Deck-Style Advice (Aggro / Midrange / Control), explicitly labelled an estimate */}
+                  {evaluation?.deck_style ? (
+                    (() => {
+                      const ds = evaluation.deck_style;
+                      const meta = deckStyleMeta(ds.style);
+                      return (
+                        <div className={`px-3 py-2 border rounded-none space-y-1 ${meta.border} ${meta.bg}`}>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className={`ms ${meta.icon} text-sm ${meta.accent}`} />
+                              <span className={`text-xs font-sans font-bold uppercase tracking-wider ${meta.accent}`}>
+                                Deck Style: {ds.style}
+                              </span>
+                              <span className="border border-white/20 bg-white/[0.06] px-1.5 py-0 font-mono text-[10px] uppercase tracking-wider text-neutral-300">
+                                {ds.confidence}
+                              </span>
+                            </div>
+                            <span className="text-xs font-mono tabular-nums text-neutral-300">
+                              Avg MV {ds.avg_mana_value.toFixed(2)} · {ds.creature_ratio.toFixed(0)}% Cr · ~{ds.suggested_lands} Lands
+                            </span>
+                          </div>
+                          <div className="text-xs font-sans text-neutral-200">
+                            {ds.advice}
+                          </div>
+                          <div className="text-[11px] font-mono text-neutral-400">
+                            Estimate from {ds.nonland_count} non-land cards ({ds.summary}).
+                          </div>
+                        </div>
+                      );
+                    })()
+                  ) : pool.length > 0 ? (
+                    <div className="text-xs font-mono text-neutral-500 pt-0.5">
+                      Deck Style (Estimate): Pick 4+ non-land cards to estimate Aggro / Midrange / Control.
+                    </div>
+                  ) : null}
                 </div>
 
                 {groupedPool.length === 0 ? (

@@ -89,6 +89,19 @@ interface DeckCompositionTargetView {
   curve: number[];
 }
 
+interface DeckStyleEstimate {
+  style: 'Aggro' | 'Midrange' | 'Control' | string;
+  confidence: string;
+  nonland_count: number;
+  avg_mana_value: number;
+  creature_ratio: number;
+  early_plays: number;
+  top_end: number;
+  suggested_lands: number;
+  summary: string;
+  advice: string;
+}
+
 interface PackEvaluationView {
   has_data: boolean;
   no_data_reason: string | null;
@@ -104,6 +117,7 @@ interface PackEvaluationView {
   commitment_weight: number;
   emerging_pairs: EmergingColorPair[];
   deck_target: DeckCompositionTargetView | null;
+  deck_style: DeckStyleEstimate | null;
   best_overall: PickHighlight | null;
   best_for_colors: PickHighlight | null;
   pivot_flag: PickHighlight | null;
@@ -178,6 +192,32 @@ const winRateToneClass = (wr: number): string => {
   if (pct > 50.0) return 'text-emerald-300/90';
   if (pct < 50.0) return 'text-rose-400';
   return 'text-neutral-300';
+};
+
+const deckStyleMeta = (style: string) => {
+  switch (style) {
+    case 'Aggro':
+      return {
+        icon: 'ms-ability-haste',
+        border: 'border-rose-400/45',
+        bg: 'bg-rose-500/[0.08]',
+        accent: 'text-rose-300',
+      };
+    case 'Control':
+      return {
+        icon: 'ms-ability-ward',
+        border: 'border-sky-400/45',
+        bg: 'bg-sky-500/[0.08]',
+        accent: 'text-sky-300',
+      };
+    default:
+      return {
+        icon: 'ms-battle',
+        border: 'border-amber-400/45',
+        bg: 'bg-amber-500/[0.08]',
+        accent: 'text-amber-300',
+      };
+  }
 };
 
 export const DraftOverlayView: React.FC = () => {
@@ -653,6 +693,37 @@ export const DraftOverlayView: React.FC = () => {
             </span>
           </div>
         </div>
+
+        {/* Stage F: Deck-Style Estimate strip */}
+        {evaluation?.deck_style &&
+          (() => {
+            const ds = evaluation.deck_style;
+            const meta = deckStyleMeta(ds.style);
+            return (
+              <div
+                className={`px-2.5 py-1.5 border rounded-none ${meta.border} ${meta.bg}`}
+                title={`${ds.summary}. ${ds.advice}`}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className={`ms ${meta.icon} text-xs ${meta.accent} shrink-0`} />
+                    <span className={`font-sans font-bold uppercase tracking-wider text-[11px] ${meta.accent}`}>
+                      {ds.style}
+                    </span>
+                    <span className="border border-white/20 bg-white/[0.06] px-1 py-0 font-mono text-[9px] uppercase text-neutral-300 shrink-0">
+                      Estimate
+                    </span>
+                  </div>
+                  <span className="font-mono text-[11px] tabular-nums text-neutral-300 shrink-0">
+                    MV {ds.avg_mana_value.toFixed(1)} · ~{ds.suggested_lands}L
+                  </span>
+                </div>
+                <div className="text-xs font-sans text-neutral-200 truncate mt-0.5">
+                  {ds.advice}
+                </div>
+              </div>
+            );
+          })()}
 
         {/* 6-bucket embossed-pip-in-bar mana curve */}
         <DraftManaCurve
