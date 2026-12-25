@@ -37,6 +37,23 @@ interface BuiltDeckCard {
   role_note: string;
 }
 
+interface SuggestedDeckOption {
+  id: string;
+  name: string;
+  color_pair: string;
+  splash_colors: string[];
+  allow_splash: boolean;
+  style: string;
+  primary_theme: string | null;
+  maindeck_nonlands: number;
+  total_lands: number;
+  creature_count: number;
+  estimated_win_rate: number;
+  wr_delta_vs_best: number;
+  summary: string;
+  is_recommended: boolean;
+}
+
 interface DeckStyleEstimate {
   style: string;
   confidence: string;
@@ -74,6 +91,8 @@ interface DraftDeckBuildView {
   maindeck_nonbasic_lands: number;
   total_lands: number;
   total_deck_size: number;
+  estimated_win_rate: number;
+  suggested_builds: SuggestedDeckOption[];
   basic_lands: BasicLandRec[];
   cards: BuiltDeckCard[];
   deck_style: DeckStyleEstimate | null;
@@ -225,7 +244,11 @@ const winRateToneClass = (wr: number): string => {
   return 'text-neutral-300';
 };
 
-/** Live client-side pip-weighted basic land calculator so manual edits update lands instantaneously. */
+/**
+ * Live client-side pip-weighted basic land calculator.
+ * Resolves hybrid mana symbols (e.g. `{B/R}{B/R}`) cleanly into the deck's
+ * required colours so pure hybrid cards never inject unneeded basic types.
+ */
 function recalcBasicLands(
   mainNonlands: BuiltDeckCard[],
   colorPair: string,
@@ -234,34 +257,70 @@ function recalcBasicLands(
   if (basicSlots <= 0) return [];
   const weights: Record<string, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
   const rawPips: Record<string, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  const numMap: Record<string, string> = { '1': 'W', '2': 'U', '3': 'B', '4': 'R', '5': 'G' };
 
+  // Pass 1: Identify required colours (core pair + any non-hybrid pips in maindeck).
+  const required = new Set<string>();
+  for (const ch of colorPair.toUpperCase()) {
+    if (weights[ch] !== undefined) required.add(ch);
+  }
+  for (const entry of mainNonlands) {
+    const c = entry.card;
+    const mc = (c.mana_cost || '').toUpperCase();
+    const stripped = mc.replace(/[({][WUBRG]\/[WUBRG][)}]/g, '');
+    let sawSymbol = /[({][WUBRG]\/[WUBRG][)}]/.test(mc);
+    for (const m of stripped.matchAll(/(?:O|\{)([WUBRG])/g)) {
+      required.add(m[1]);
+      sawSymbol = true;
+    }
+    if (!sawSymbol && c.colors) {
+      for (const tok of c.colors.split(/[\s,]+/)) {
+        const up = tok.trim().toUpperCase();
+        const col = numMap[up] || (['W', 'U', 'B', 'R', 'G'].includes(up) ? up : '');
+        if (col) required.add(col);
+      }
+    }
+  }
+
+  // Pass 2: Sum pips, resolving hybrid groups to required deck colours.
   for (const entry of mainNonlands) {
     const c = entry.card;
     const earlyMult = (c.cmc || 0) <= 2 ? 1.25 : 1.0;
     const mc = (c.mana_cost || '').toUpperCase();
     let foundAny = false;
-    // Hybrid groups like (R/G) or {R/G}
-    const hybridMatches = mc.matchAll(/[({]([WUBRG])\/([WUBRG])[)}]/g);
-    for (const m of hybridMatches) {
-      weights[m[1]] += 0.5 * earlyMult;
-      weights[m[2]] += 0.5 * earlyMult;
-      rawPips[m[1]] += 1;
-      rawPips[m[2]] += 1;
+
+    for (const m of mc.matchAll(/[({]([WUBRG])\/([WUBRG])[)}]/g)) {
+      const c1 = m[1];
+      const c2 = m[2];
+      const has1 = required.has(c1);
+      const has2 = required.has(c2);
+      if (has1 && !has2) {
+        weights[c1] += earlyMult;
+        rawPips[c1] += 1;
+      } else if (has2 && !has1) {
+        weights[c2] += earlyMult;
+        rawPips[c2] += 1;
+      } else {
+        weights[c1] += 0.5 * earlyMult;
+        weights[c2] += 0.5 * earlyMult;
+        rawPips[c1] += 1;
+        rawPips[c2] += 1;
+      }
       foundAny = true;
     }
+
     const stripped = mc.replace(/[({][WUBRG]\/[WUBRG][)}]/g, '');
-    const singleMatches = stripped.matchAll(/(?:O|\{)([WUBRG])/g);
-    for (const m of singleMatches) {
+    for (const m of stripped.matchAll(/(?:O|\{)([WUBRG])/g)) {
       weights[m[1]] += earlyMult;
       rawPips[m[1]] += 1;
       foundAny = true;
     }
+
     if (!foundAny && c.colors) {
-      const numMap: Record<string, string> = { '1': 'W', '2': 'U', '3': 'B', '4': 'R', '5': 'G' };
       for (const tok of c.colors.split(/[\s,]+/)) {
         const up = tok.trim().toUpperCase();
         const col = numMap[up] || (['W', 'U', 'B', 'R', 'G'].includes(up) ? up : '');
-        if (col) {
+        if (col && (required.size === 0 || required.has(col))) {
           weights[col] += earlyMult;
           rawPips[col] += 1;
         }
@@ -350,7 +409,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
   const [allowSplash, setAllowSplash] = useState<boolean>(false);
   const [targetLands, setTargetLands] = useState<number>(17);
   const [groupMode, setGroupMode] = useState<MaindeckGroupMode>('mv');
-  const [showAllPairs, setShowAllPairs] = useState<boolean>(false);
+  const [showOtherPairs, setShowOtherPairs] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -374,6 +433,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
         setBuild(res);
         setCards(res.cards);
         setSelectedPair(res.color_pair);
+        setAllowSplash(res.allow_splash);
         setTargetLands(res.total_lands);
       } catch (err) {
         setError(String(err));
@@ -567,43 +627,143 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
     );
   }
 
-  const candidatePairs =
-    build.candidate_pairs.length > 0 ? build.candidate_pairs : [build.color_pair];
+  const suggestedBuilds = build.suggested_builds || [];
+  const visibleThemes = (build.deck_style?.themes || []).slice(0, 2);
+  const extraThemes = (build.deck_style?.themes || []).slice(2);
+  const activeMatchesSuggestion = suggestedBuilds.some(
+    (opt) => opt.color_pair === selectedPair && opt.allow_splash === allowSplash
+  );
 
   return (
     <div className="space-y-3 min-w-0">
-      {/* Top Builder Controls */}
-      <div className="flex items-center justify-between gap-2.5 flex-wrap pb-2 border-b border-white/10">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-neutral-300 mr-1">
-            Build Pair:
-          </span>
-          {candidatePairs.map((pair) => {
-            const active = selectedPair === pair;
+      {/* Zone 1: Up to 3 Suggested Deck Cards + Compact Action Utilities */}
+      <div className="flex flex-col xl:flex-row xl:items-stretch justify-between gap-2.5 pb-2.5 border-b border-white/10">
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 min-w-0">
+          {suggestedBuilds.map((opt) => {
+            const active = selectedPair === opt.color_pair && allowSplash === opt.allow_splash;
+            const wrPct = (opt.estimated_win_rate * 100).toFixed(1);
+            const deltaPct = opt.wr_delta_vs_best * 100;
             return (
               <button
-                key={pair}
+                key={opt.id}
                 type="button"
-                onClick={() => runAutoBuild(pair, allowSplash, null)}
-                className={`px-2 py-0.5 rounded-none border text-xs font-mono inline-flex items-center gap-1 cursor-pointer ${
+                onClick={() => {
+                  setShowOtherPairs(false);
+                  runAutoBuild(opt.color_pair, opt.allow_splash, null);
+                }}
+                title={`Estimated deck strength from 17Lands card GIH WR, archetype baseline, and mana consistency (${opt.maindeck_nonlands} spells + ${opt.total_lands} lands). Click to load this build.`}
+                className={`text-left px-3 py-2 rounded-none border transition-colors cursor-pointer min-w-0 ${
                   active
-                    ? 'border-teal-400/70 bg-teal-500/15 text-teal-200 font-semibold'
-                    : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
+                    ? 'border-teal-400/75 bg-teal-500/[0.12]'
+                    : 'border-white/15 bg-white/[0.02] hover:bg-white/[0.06]'
                 }`}
               >
-                <ManaPip symbol={pair[0]} size={13} />
-                <ManaPip symbol={pair[1]} size={13} />
-                <span>{pair}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="inline-flex items-center gap-0.5 shrink-0">
+                      <ManaPip symbol={opt.color_pair[0]} size={13} />
+                      <ManaPip symbol={opt.color_pair[1]} size={13} />
+                      {opt.splash_colors.length > 0 && (
+                        <>
+                          <span className="font-mono text-[10px] text-amber-300 px-0.5">+</span>
+                          {opt.splash_colors.map((sc) => (
+                            <ManaPip key={sc} symbol={sc} size={12} />
+                          ))}
+                        </>
+                      )}
+                    </span>
+                    <span className="font-sans text-[13px] font-semibold text-white truncate">
+                      {opt.name}
+                    </span>
+                  </div>
+                  {opt.is_recommended ? (
+                    <span className="shrink-0 px-1.5 py-0 border border-teal-400/60 bg-teal-500/20 font-mono text-[10px] font-bold uppercase text-teal-200">
+                      #1 Best
+                    </span>
+                  ) : (
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-neutral-400">
+                      {deltaPct.toFixed(1)}%
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 mt-1">
+                  <span className="text-[11px] font-sans text-neutral-400 truncate">
+                    {opt.summary}
+                  </span>
+                  <span
+                    className={`shrink-0 font-mono text-xs font-bold tabular-nums ${winRateToneClass(
+                      opt.estimated_win_rate
+                    )}`}
+                  >
+                    ~{wrPct}%{' '}
+                    <span className="font-normal text-[10px] text-neutral-400 uppercase">Est</span>
+                  </span>
+                </div>
               </button>
             );
           })}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap xl:flex-nowrap xl:self-center">
           <button
             type="button"
-            onClick={() => setShowAllPairs((v) => !v)}
-            className="px-2 py-0.5 rounded-none border border-white/15 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-300 text-[11px] font-mono uppercase cursor-pointer"
+            onClick={() => setShowOtherPairs((v) => !v)}
+            title="Manually try any of the 10 colour pairs or toggle bomb splashing"
+            className={`px-2.5 py-1.5 rounded-none border text-xs font-mono cursor-pointer ${
+              showOtherPairs || !activeMatchesSuggestion
+                ? 'border-amber-400/55 bg-amber-500/15 text-amber-200'
+                : 'border-white/15 bg-white/[0.02] hover:bg-white/[0.07] text-neutral-300'
+            }`}
           >
-            {showAllPairs ? 'Close' : 'All ▾'}
+            {showOtherPairs ? 'Close Pairs' : 'Other Pair ▾'}
           </button>
+
+          <button
+            type="button"
+            onClick={() => runAutoBuild(selectedPair, allowSplash, targetLands)}
+            title="Reset manual cuts back to the 17Lands auto-build"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-none border border-white/20 bg-white/[0.03] hover:bg-white/[0.08] text-neutral-200 text-xs font-mono cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyMtga}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-teal-500/55 bg-teal-500/15 hover:bg-teal-500/25 text-teal-100 text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer"
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copied ? 'Copied!' : 'Copy for MTGA'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Expandable Manual Pair & Splash Drawer */}
+      {showOtherPairs && (
+        <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-white/10">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {ALL_GUILD_PAIRS.map((pair) => (
+              <button
+                key={pair}
+                type="button"
+                onClick={() => {
+                  setShowOtherPairs(false);
+                  runAutoBuild(pair, allowSplash, null);
+                }}
+                className={`px-2 py-0.5 rounded-none border text-xs font-mono inline-flex items-center gap-1 cursor-pointer ${
+                  selectedPair === pair
+                    ? 'border-teal-400/70 bg-teal-500/15 text-teal-200'
+                    : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
+                }`}
+              >
+                <ManaPip symbol={pair[0]} size={12} />
+                <ManaPip symbol={pair[1]} size={12} />
+                <span>{pair}</span>
+              </button>
+            ))}
+          </div>
 
           <button
             type="button"
@@ -613,7 +773,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
               runAutoBuild(selectedPair, next, targetLands);
             }}
             title="Allow splashing a single-pip A-tier off-colour bomb"
-            className={`ml-1 px-2.5 py-0.5 rounded-none border text-xs font-mono cursor-pointer ${
+            className={`px-2.5 py-0.5 rounded-none border text-xs font-mono cursor-pointer ${
               allowSplash
                 ? 'border-amber-400/60 bg-amber-500/15 text-amber-200 font-semibold'
                 : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-neutral-200'
@@ -622,81 +782,13 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
             Splash Bombs: {allowSplash ? 'On' : 'Off'}
           </button>
         </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Lands stepper */}
-          <div className="inline-flex items-center border border-white/15 bg-white/[0.03] rounded-none">
-            <span className="px-2 text-[11px] font-sans uppercase tracking-wider text-neutral-400">
-              Lands
-            </span>
-            <button
-              type="button"
-              onClick={() => setTargetLands((l) => Math.max(14, l - 1))}
-              className="px-2 py-0.5 border-l border-white/10 text-xs font-mono text-neutral-200 hover:bg-white/[0.08] cursor-pointer"
-            >
-              −
-            </button>
-            <span className="px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums text-white">
-              {totalLandsLive}
-            </span>
-            <button
-              type="button"
-              onClick={() => setTargetLands((l) => Math.min(20, l + 1))}
-              className="px-2 py-0.5 border-l border-white/10 text-xs font-mono text-neutral-200 hover:bg-white/[0.08] cursor-pointer"
-            >
-              +
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => runAutoBuild(selectedPair, allowSplash, targetLands)}
-            title="Reset manual cuts back to the 17Lands auto-build"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-none border border-white/20 bg-white/[0.03] hover:bg-white/[0.08] text-neutral-200 text-xs font-mono cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Auto-Build</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCopyMtga}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-none border border-teal-500/55 bg-teal-500/15 hover:bg-teal-500/25 text-teal-100 text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'Copied for MTGA!' : 'Copy for MTGA'}</span>
-          </button>
-        </div>
-      </div>
-
-      {showAllPairs && (
-        <div className="flex items-center gap-1.5 flex-wrap pb-2 border-b border-white/10">
-          {ALL_GUILD_PAIRS.map((pair) => (
-            <button
-              key={pair}
-              type="button"
-              onClick={() => {
-                setShowAllPairs(false);
-                runAutoBuild(pair, allowSplash, null);
-              }}
-              className={`px-2 py-0.5 rounded-none border text-xs font-mono inline-flex items-center gap-1 cursor-pointer ${
-                selectedPair === pair
-                  ? 'border-teal-400/70 bg-teal-500/15 text-teal-200'
-                  : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
-              }`}
-            >
-              <ManaPip symbol={pair[0]} size={12} />
-              <ManaPip symbol={pair[1]} size={12} />
-              <span>{pair}</span>
-            </button>
-          ))}
-        </div>
       )}
 
-      {/* Maindeck Summary + Embossed Curve + Basic Land Split */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-center pb-2.5 border-b border-white/10">
-        <div className="space-y-2">
-          <div className="flex items-center gap-3 flex-wrap font-mono text-xs tabular-nums">
+      {/* Zone 2: Compact Deck Vitals + Embossed Mana Curve */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(360px,46%)] gap-4 items-center pb-2.5 border-b border-white/10">
+        <div className="space-y-2 min-w-0">
+          {/* Vitals row: 40/40 + Creatures/Spells + Inline Lands stepper + Style */}
+          <div className="flex items-center gap-2.5 flex-wrap font-mono text-xs tabular-nums">
             <span
               className={`px-2 py-0.5 border font-bold ${
                 totalDeckSize === 40
@@ -704,76 +796,123 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
                   : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
               }`}
             >
-              {totalDeckSize} / 40 Cards
+              {totalDeckSize} / 40
             </span>
-            <span className="text-neutral-200">
-              {mainNonlands.length} Playables + {totalLandsLive} Lands
-            </span>
-            <span className="text-white/15">|</span>
-            <span className="flex items-center gap-1 text-neutral-200">
+            <span className="flex items-center gap-1 text-neutral-200" title="Creatures vs winning-deck target">
               <span className="ms ms-creature text-sm text-neutral-300" />
               {mainCreatures}
               {build.deck_target
-                ? ` / ${build.deck_target.target_creatures_min}–${build.deck_target.target_creatures_max}`
+                ? `/${build.deck_target.target_creatures_min}–${build.deck_target.target_creatures_max}`
                 : ''}
             </span>
-            <span className="flex items-center gap-1 text-neutral-200">
+            <span className="flex items-center gap-1 text-neutral-200" title="Non-creature spells vs winning-deck target">
               <span className="ms ms-instant text-sm text-neutral-300" />
               {mainSpells}
               {build.deck_target
-                ? ` / ${build.deck_target.target_spells_min}–${build.deck_target.target_spells_max}`
+                ? `/${build.deck_target.target_spells_min}–${build.deck_target.target_spells_max}`
                 : ''}
             </span>
+
+            {/* Inline Lands stepper */}
+            <div
+              className="inline-flex items-center border border-white/15 bg-white/[0.03] rounded-none"
+              title="Adjust total land count (basic lands rebalance automatically)"
+            >
+              <span className="px-1.5 text-[11px] font-sans uppercase tracking-wider text-neutral-400">
+                Lands
+              </span>
+              <button
+                type="button"
+                onClick={() => setTargetLands((l) => Math.max(14, l - 1))}
+                className="px-1.5 py-0 border-l border-white/10 text-xs font-mono text-neutral-200 hover:bg-white/[0.08] cursor-pointer"
+              >
+                −
+              </button>
+              <span className="px-2 py-0 font-mono text-xs font-bold tabular-nums text-white">
+                {totalLandsLive}
+              </span>
+              <button
+                type="button"
+                onClick={() => setTargetLands((l) => Math.min(20, l + 1))}
+                className="px-1.5 py-0 border-l border-white/10 text-xs font-mono text-neutral-200 hover:bg-white/[0.08] cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+
+            {build.deck_style && (
+              <div
+                className="inline-flex items-center gap-1.5 flex-wrap cursor-help"
+                title={`${build.deck_style.style} (${build.deck_style.confidence}) — ${build.deck_style.summary}${
+                  extraThemes.length > 0
+                    ? ` · Also detected: ${extraThemes.map((t) => t.name).join(', ')}`
+                    : ''
+                }`}
+              >
+                <span className="text-white/15">|</span>
+                <span className="font-sans font-bold uppercase tracking-wider text-teal-300">
+                  {build.deck_style.style}
+                </span>
+                {visibleThemes.map((t) => (
+                  <span
+                    key={t.name}
+                    className="px-1.5 py-0 font-mono text-[10px] uppercase border border-white/20 bg-white/[0.05] text-neutral-200"
+                  >
+                    {t.name}
+                  </span>
+                ))}
+                {extraThemes.length > 0 && (
+                  <span className="font-mono text-[10px] text-neutral-400">
+                    +{extraThemes.length}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Pip-Weighted Basic Lands Strip */}
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
-              Suggested Basics:
-            </span>
+            <span
+              className="ms ms-land text-sm text-neutral-400"
+              title="Auto-calculated basic land split weighted by coloured mana pips (hybrid costs resolved to deck colours)"
+            />
             {liveBasicLands.map((bl) => (
               <span
                 key={bl.color}
                 title={`${bl.count}× ${bl.name} (${bl.pip_count} coloured pips in maindeck)`}
                 className="inline-flex items-center gap-1.5 px-2 py-0.5 border border-white/15 bg-white/[0.04] font-mono text-xs tabular-nums text-neutral-100"
               >
-                <ManaPip symbol={bl.color} size={14} />
+                <ManaPip symbol={bl.color} size={13} />
                 <strong className="text-white">{bl.count}×</strong>
                 <span>{bl.name}</span>
               </span>
             ))}
+            {!activeMatchesSuggestion && (
+              <span
+                className={`ml-auto font-mono text-xs font-bold tabular-nums ${winRateToneClass(
+                  build.estimated_win_rate
+                )}`}
+                title="Estimated deck strength for this custom pair"
+              >
+                ~{(build.estimated_win_rate * 100).toFixed(1)}% Est. WR
+              </span>
+            )}
           </div>
-
-          {/* Maindeck Style Estimate */}
-          {build.deck_style && (
-            <div className="flex items-center gap-2 flex-wrap text-xs">
-              <span className="font-sans font-bold uppercase tracking-wider text-teal-300">
-                {build.deck_style.style}
-              </span>
-              {(build.deck_style.themes || []).map((t) => (
-                <span
-                  key={t.name}
-                  className="px-1.5 py-0 font-mono text-[10px] uppercase border border-white/20 bg-white/[0.05] text-neutral-200"
-                >
-                  {t.name}
-                </span>
-              ))}
-              <span className="font-mono text-[10px] text-neutral-400 uppercase">
-                ({build.deck_style.confidence})
-              </span>
-            </div>
-          )}
         </div>
 
         {/* Live Maindeck Embossed Mana Curve */}
         <div className="space-y-1">
           <div className="flex items-center justify-between text-[11px] font-sans uppercase tracking-wider text-neutral-400">
-            <span>Maindeck Mana Curve</span>
-            {build.deck_target && (
-              <span className="font-mono normal-case text-neutral-400">
-                Dashed line = winning {build.deck_target.color_filter} target
-              </span>
-            )}
+            <span
+              className="cursor-help underline decoration-dotted decoration-white/25"
+              title={
+                build.deck_target
+                  ? `Maindeck spell curve. Dashed line marks winning ${build.deck_target.color_filter} deck target.`
+                  : 'Maindeck spell mana curve (hover bars for counts).'
+              }
+            >
+              Mana Curve
+            </span>
           </div>
           <DraftManaCurve
             curve={mainCurve}
@@ -792,12 +931,15 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
             : 'lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]'
         } gap-5 items-start`}
       >
-        {/* Left: Maindeck (wide canvas with Mana Value / Card Type / Colour / Rating switcher) */}
+        {/* Left: Maindeck */}
         <div className="min-w-0 space-y-2.5">
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10 flex-wrap">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="text-xs font-sans font-bold uppercase tracking-wider text-teal-300">
-                Maindeck ({mainNonlands.length} Spells + {totalLandsLive} Lands)
+              <span
+                className="text-xs font-sans font-bold uppercase tracking-wider text-teal-300 cursor-help"
+                title="Click any card below to cut 1 copy to Sideboard"
+              >
+                Maindeck
               </span>
               <div className="inline-flex items-center gap-1">
                 {GROUP_MODES.map((m) => {
@@ -819,7 +961,6 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
                 })}
               </div>
             </div>
-            <span className="text-xs font-mono text-neutral-400">Click card to cut 1 →</span>
           </div>
 
           <div className="grid grid-cols-[repeat(auto-fit,minmax(235px,1fr))] gap-x-5 gap-y-3.5 items-start">
@@ -895,7 +1036,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
               </div>
             ))}
 
-            {/* Lands bucket (drafted non-basics + auto-allocated basics) */}
+            {/* Lands bucket */}
             <div className="space-y-0.5 min-w-0">
               <div className="flex items-center justify-between pb-1 border-b border-white/10 text-xs font-mono font-bold text-neutral-200">
                 <span className="flex items-center gap-1.5">
@@ -950,10 +1091,12 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
         {/* Right: Compact Sideboard / Cuts Rail */}
         <div className="min-w-0 border-t lg:border-t-0 lg:border-l border-white/10 pt-3 lg:pt-0 lg:pl-4 space-y-1.5">
           <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
-            <span className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-300">
+            <span
+              className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-300 cursor-help"
+              title="Click any sideboard card to add 1 copy into your Maindeck"
+            >
               Sideboard ({sideboardCards.length})
             </span>
-            <span className="text-[11px] font-mono text-neutral-400">← Click to add</span>
           </div>
 
           {stackedSideboard.length === 0 ? (
@@ -961,7 +1104,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
               All drafted cards are currently in your Maindeck.
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.05] max-h-[420px] overflow-y-auto">
+            <div className="divide-y divide-white/[0.05] max-h-[460px] overflow-y-auto">
               {stackedSideboard.map((row) => {
                 const entry = row.representative;
                 return (

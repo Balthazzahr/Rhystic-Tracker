@@ -2148,6 +2148,28 @@ pub async fn evaluate_pack_from_db(
     )
 }
 
+/// Load cached 17Lands archetype win rates (per guild pair) for the resolved dataset format.
+pub(crate) async fn load_archetype_win_rates_from_db(
+    db: &DatabaseManager,
+    expansion: &str,
+    requested_format: &str,
+) -> HashMap<String, f64> {
+    let exp = expansion.trim().to_ascii_uppercase();
+    let Some((resolved_fmt, _, _)) = resolve_snapshot_format(db, &exp, requested_format).await
+    else {
+        return HashMap::new();
+    };
+    let mut archetype_wrs = HashMap::new();
+    for pair in GUILD_PAIRS {
+        if let Some(t) = load_deck_target(db, &exp, &resolved_fmt, pair).await {
+            if let Some(wr) = t.archetype_win_rate {
+                archetype_wrs.insert(pair.to_string(), wr);
+            }
+        }
+    }
+    archetype_wrs
+}
+
 /// Fetch cached 17Lands Limited ratings for a card (for `CardInspectorModal`).
 pub async fn get_card_draft_ratings(
     db: &DatabaseManager,

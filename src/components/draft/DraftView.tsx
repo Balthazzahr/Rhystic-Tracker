@@ -550,6 +550,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
       });
       setSimStatus(status);
       setDraftState(status.state);
+      setTestControlsExpanded(false);
       await refresh();
     } catch (err) {
       setErrorMsg(String(err));
@@ -661,6 +662,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
       const status = await invoke<DraftSimStatus>('draft_sim_reset');
       setSimStatus(status);
       setDraftState(status.state);
+      setTestControlsExpanded(false);
       await refresh();
     } catch (err) {
       setErrorMsg(String(err));
@@ -782,23 +784,53 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-hidden select-none">
-      {/* Page Header & Global Draft Toolbar */}
-      <div className="flex items-center justify-between gap-4 pb-2 border-b border-white/10 shrink-0 flex-wrap">
-        <div className="flex items-center gap-2.5">
+      {/* Page Header & Global Draft Toolbar (Data Source merged cleanly inline) */}
+      <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/10 shrink-0 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <span className="ms ms-conspiracy text-2xl" style={{ color: accentColor }} />
           <h1 className="text-[26px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
             DRAFT
           </h1>
-          <span className="text-xs text-neutral-400 font-sans ml-1">
-            Live Companion, Provenance &amp; Replay
+          {/* Compact inline Data Source indicator (replaces full-width Data Source bar) */}
+          <span
+            title={`Data Source: ${activeSource}${
+              activeSource === 'Memory' && !draftState?.memory_verified ? ' (Unverified)' : ''
+            } · Last Updated: ${formatTimestamp(draftState?.last_updated || null)}${
+              draftState?.fallback_reason ? ` · Fallback: ${draftState.fallback_reason}` : ''
+            }`}
+            className={`ml-1 inline-flex items-center gap-1.5 px-2 py-0.5 border rounded-none font-mono text-[11px] tabular-nums cursor-help ${
+              draftState?.fallback_reason
+                ? 'border-amber-400/45 bg-amber-500/10 text-amber-200'
+                : isIdle
+                ? 'border-white/15 bg-white/[0.03] text-neutral-400'
+                : activeSource === 'Memory'
+                ? 'border-amber-400/45 bg-amber-500/10 text-amber-200'
+                : 'border-teal-500/40 bg-teal-500/10 text-teal-200'
+            }`}
+          >
+            <span className="uppercase font-semibold">
+              {isIdle
+                ? 'Idle'
+                : activeSource === 'Memory'
+                ? `Memory${draftState?.memory_verified ? '' : ' (Unverified)'}`
+                : 'Log'}
+            </span>
+            {!isIdle && draftState?.last_updated && (
+              <span className="text-neutral-400">· {formatTimestamp(draftState.last_updated)}</span>
+            )}
+            {draftState?.fallback_reason && (
+              <span className="text-amber-300" aria-label="Fallback active">
+                !
+              </span>
+            )}
           </span>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-2 px-2.5 py-1.5 bg-neutral-950/85 border border-white/10 rounded-none">
-            <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
-              Ratings Dataset
-            </span>
+          <div
+            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-neutral-950/85 border border-white/10 rounded-none"
+            title="Cached 17Lands Public Dataset (CC BY 4.0)"
+          >
             {activeDataset ? (
               <span className="text-xs font-mono tabular-nums text-neutral-200 flex items-center gap-1.5">
                 <span>
@@ -817,7 +849,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
               </span>
             ) : (
               <span className="text-xs font-mono text-neutral-400">
-                No data loaded
+                No ratings cached
               </span>
             )}
           </div>
@@ -844,58 +876,31 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
       {/* Scrollable Workspace Body (fills full header width) */}
       <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-        <div className="w-full space-y-3 pb-4">
-          {/* 1. Data Source Status Strip (shows only the active source; "Idle" when idle) */}
-          <section className="bg-neutral-950/85 border border-white/10 rounded-none px-4 py-2.5">
-            <div className="flex items-center justify-between gap-4 flex-wrap text-[13px]">
-              <div className="flex items-center gap-4 flex-wrap">
-                <span className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-200">
-                  Data Source
-                </span>
-                {isIdle ? (
-                  <span className="font-mono text-xs text-neutral-200">Idle</span>
-                ) : activeSource === 'Memory' ? (
-                  <span className="font-mono text-xs text-amber-300">
-                    Memory {draftState?.memory_verified ? '' : '(Unverified)'}
-                  </span>
-                ) : (
-                  <span className="font-mono text-xs text-teal-300">Log</span>
-                )}
-                <span className="text-white/15">|</span>
-                <span className="font-mono text-xs tabular-nums text-neutral-400">
-                  Last Updated:{' '}
-                  <span className="text-neutral-200">
-                    {formatTimestamp(draftState?.last_updated || null)}
-                  </span>
-                </span>
-                <span className="text-white/15">|</span>
-                <span className="font-sans text-xs text-neutral-400">
-                  Fallback:{' '}
-                  <span
-                    className={
-                      draftState?.fallback_reason
-                        ? 'font-mono text-amber-300'
-                        : 'font-mono text-neutral-300'
-                    }
-                  >
-                    {draftState?.fallback_reason || '—'}
-                  </span>
-                </span>
+        <div className="w-full space-y-2.5 pb-4">
+          {/* Contextual notification banner (only shown when there is a status/error message) */}
+          {(ratingsMessage || errorMsg) && (
+            <div className="flex items-center justify-between gap-3 px-3 py-1.5 bg-neutral-950/90 border border-white/15 rounded-none text-xs font-mono">
+              <div className="flex items-center gap-3 flex-wrap">
+                {ratingsMessage && <span className="text-teal-300">{ratingsMessage}</span>}
+                {errorMsg && <span className="text-rose-400">{errorMsg}</span>}
               </div>
-              <div className="flex items-center gap-3">
-                {ratingsMessage && (
-                  <span className="font-mono text-xs text-teal-300">{ratingsMessage}</span>
-                )}
-                {errorMsg && (
-                  <span className="font-mono text-xs text-rose-400">{errorMsg}</span>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setRatingsMessage(null);
+                  setErrorMsg(null);
+                }}
+                className="text-neutral-400 hover:text-white px-1 cursor-pointer"
+                title="Dismiss"
+              >
+                ×
+              </button>
             </div>
-          </section>
+          )}
 
-          {/* 2. Compact Test Controls — STRICTLY Test Environment Only, collapsible above Current Draft */}
+          {/* 1. Compact Test Controls — STRICTLY Test Environment Only, auto-tucks to 1-line bar on Start */}
           {isTestEnv && (
-            <section className="bg-neutral-950/90 border border-purple-500/35 rounded-none px-4 py-2 space-y-2">
+            <section className="bg-neutral-950/90 border border-purple-500/35 rounded-none px-3.5 py-2 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
@@ -912,64 +917,23 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       Test Controls
                     </span>
                   </button>
-                  <span className="rounded-none border border-purple-400/40 bg-purple-500/15 px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-purple-200">
-                    Test Env Only
+                  <span className="rounded-none border border-purple-400/35 bg-purple-500/15 px-1.5 py-0 font-mono text-[10px] uppercase tracking-wider text-purple-200">
+                    {TEST_SCENARIOS.find((s) => s.id === selectedScenario)?.label || selectedScenario}
                   </span>
                   {simStatus?.running && (
-                    <span className="rounded-none border border-teal-500/40 bg-teal-500/10 px-1.5 py-0.5 font-mono text-[11px] uppercase text-teal-300">
-                      {simStatus.auto_playing ? 'Auto Running' : 'Step Mode'}
+                    <span className="rounded-none border border-teal-500/40 bg-teal-500/10 px-1.5 py-0 font-mono text-[10px] uppercase text-teal-300">
+                      {simStatus.auto_playing ? 'Auto' : 'Step'}
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-mono text-neutral-400 hidden xl:inline">
-                    Fake Player.log → Real Tailer &amp; Parser · Never touches real Player.log or rhystic.db
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setTestControlsExpanded((v) => !v)}
-                    className="text-[11px] font-mono uppercase tracking-wider text-neutral-400 hover:text-white cursor-pointer"
-                  >
-                    {testControlsExpanded ? 'Collapse' : 'Expand'}
-                  </button>
-                </div>
-              </div>
 
-              {testControlsExpanded && (
-                <>
-
-              {/* Row 1: Scenarios + Playback buttons */}
-              <div className="flex items-center justify-between gap-3 flex-wrap pt-1.5 border-t border-white/10">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400 mr-1">
-                    Scenario:
-                  </span>
-                  {TEST_SCENARIOS.map((sc) => {
-                    const active = sc.id === selectedScenario;
-                    return (
-                      <button
-                        key={sc.id}
-                        type="button"
-                        onClick={() => setSelectedScenario(sc.id)}
-                        title={sc.summary}
-                        className={`px-2.5 py-1 rounded-none border text-xs font-mono transition-colors cursor-pointer ${
-                          active
-                            ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
-                            : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200'
-                        }`}
-                      >
-                        {sc.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
+                {/* Single-line playback strip always available even when collapsed */}
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={handleStart}
-                    className="px-2.5 py-1 rounded-none border border-teal-500/50 bg-teal-500/15 hover:bg-teal-500/25 text-teal-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-40"
+                    className="px-2.5 py-0.5 rounded-none border border-teal-500/50 bg-teal-500/15 hover:bg-teal-500/25 text-teal-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-40"
                   >
                     Start
                   </button>
@@ -977,7 +941,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     type="button"
                     disabled={busy || !simStatus?.running || simStatus.auto_playing}
                     onClick={() => handlePick([])}
-                    className="px-2.5 py-1 rounded-none border border-white/25 bg-white/[0.06] hover:bg-white/[0.12] text-neutral-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-2.5 py-0.5 rounded-none border border-white/25 bg-white/[0.06] hover:bg-white/[0.12] text-neutral-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     Next Pick
                   </button>
@@ -985,7 +949,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     type="button"
                     disabled={busy || !simStatus?.running || simStatus.auto_playing}
                     onClick={() => handleSetAuto(true)}
-                    className="px-2.5 py-1 rounded-none border border-white/25 bg-white/[0.06] hover:bg-white/[0.12] text-neutral-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-2.5 py-0.5 rounded-none border border-white/25 bg-white/[0.06] hover:bg-white/[0.12] text-neutral-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     Auto
                   </button>
@@ -993,7 +957,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     type="button"
                     disabled={busy || !simStatus?.auto_playing}
                     onClick={() => handleSetAuto(false)}
-                    className="px-2.5 py-1 rounded-none border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-2.5 py-0.5 rounded-none border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     Pause
                   </button>
@@ -1001,66 +965,103 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={handleReset}
-                    className="px-2.5 py-1 rounded-none border border-white/20 bg-white/[0.03] hover:bg-white/[0.08] text-neutral-300 text-xs font-mono uppercase cursor-pointer disabled:opacity-40"
+                    className="px-2.5 py-0.5 rounded-none border border-white/20 bg-white/[0.03] hover:bg-white/[0.08] text-neutral-300 text-xs font-mono uppercase cursor-pointer disabled:opacity-40"
                   >
                     Reset
                   </button>
                   <button
                     type="button"
-                    disabled={refreshingRatings}
-                    onClick={handleSeedTestRatings}
-                    title="Load synthetic test ratings into rhystic_dev.db to test Stage C scoring offline"
-                    className="ml-1 px-2.5 py-1 rounded-none border border-purple-400/40 bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-40"
+                    onClick={() => setTestControlsExpanded((v) => !v)}
+                    className="ml-1 px-2 py-0.5 rounded-none border border-white/15 bg-white/[0.02] hover:bg-white/[0.07] text-[11px] font-mono uppercase tracking-wider text-neutral-300 hover:text-white cursor-pointer"
                   >
-                    Load Test Ratings
+                    {testControlsExpanded ? 'Hide Options' : 'Options ▾'}
                   </button>
                 </div>
               </div>
 
-              {/* Row 2: Memory Test Mode + Pack Source & Line Format Provenance */}
-              <div className="flex items-center justify-between gap-3 flex-wrap pt-1.5 border-t border-white/5 text-xs">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400 mr-0.5">
-                    Fake Memory:
-                  </span>
-                  {MEMORY_MODES.map((m) => {
-                    const active = m.id === selectedMemoryMode;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => handleMemoryModeChange(m.id)}
-                        title={m.detail}
-                        className={`px-2.5 py-0.5 rounded-none border text-xs font-mono transition-colors cursor-pointer ${
-                          active
-                            ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
-                            : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200'
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    );
-                  })}
-                  <span className="text-neutral-400 font-sans ml-1">
-                    {draftState?.winning_source_reason || activeMemoryModeMeta.detail}
-                  </span>
-                </div>
+              {testControlsExpanded && (
+                <>
+                  {/* Row 1: Scenarios + Test Ratings Seed */}
+                  <div className="flex items-center justify-between gap-3 flex-wrap pt-1.5 border-t border-white/10">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400 mr-1">
+                        Scenario:
+                      </span>
+                      {TEST_SCENARIOS.map((sc) => {
+                        const active = sc.id === selectedScenario;
+                        return (
+                          <button
+                            key={sc.id}
+                            type="button"
+                            onClick={() => setSelectedScenario(sc.id)}
+                            title={sc.summary}
+                            className={`px-2.5 py-0.5 rounded-none border text-xs font-mono transition-colors cursor-pointer ${
+                              active
+                                ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
+                                : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200'
+                            }`}
+                          >
+                            {sc.label}
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                <div className="flex items-center gap-2 font-mono flex-wrap">
-                  <span className="text-neutral-400">
-                    Pack Source:{' '}
-                    <span className="text-neutral-200">
-                      {simStatus?.pack_source || 'None'}
-                    </span>
-                  </span>
-                  <span className="border border-teal-500/40 bg-teal-500/10 px-1.5 py-0.5 text-[11px] text-teal-300 tabular-nums">
-                    fixture-verified: {simStatus?.fixture_verified_count ?? 0}
-                  </span>
-                  <span className="border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-300 tabular-nums">
-                    provisional: {simStatus?.provisional_count ?? 0}
-                  </span>
-                </div>
-              </div>
+                    <button
+                      type="button"
+                      disabled={refreshingRatings}
+                      onClick={handleSeedTestRatings}
+                      title="Load synthetic test ratings into rhystic_dev.db to test Stage C scoring offline"
+                      className="px-2.5 py-0.5 rounded-none border border-purple-400/40 bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 text-xs font-mono uppercase cursor-pointer disabled:opacity-40"
+                    >
+                      Load Test Ratings
+                    </button>
+                  </div>
+
+                  {/* Row 2: Memory Test Mode + Pack Source & Line Format Provenance */}
+                  <div className="flex items-center justify-between gap-3 flex-wrap pt-1.5 border-t border-white/5 text-xs">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400 mr-0.5">
+                        Fake Memory:
+                      </span>
+                      {MEMORY_MODES.map((m) => {
+                        const active = m.id === selectedMemoryMode;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => handleMemoryModeChange(m.id)}
+                            title={m.detail}
+                            className={`px-2.5 py-0.5 rounded-none border text-xs font-mono transition-colors cursor-pointer ${
+                              active
+                                ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
+                                : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        );
+                      })}
+                      <span className="text-neutral-400 font-sans ml-1">
+                        {draftState?.winning_source_reason || activeMemoryModeMeta.detail}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 font-mono flex-wrap">
+                      <span className="text-neutral-400">
+                        Source:{' '}
+                        <span className="text-neutral-200">
+                          {simStatus?.pack_source || 'None'}
+                        </span>
+                      </span>
+                      <span className="border border-teal-500/40 bg-teal-500/10 px-1.5 py-0 text-[11px] text-teal-300 tabular-nums">
+                        verified: {simStatus?.fixture_verified_count ?? 0}
+                      </span>
+                      <span className="border border-amber-400/35 bg-amber-500/10 px-1.5 py-0 text-[11px] text-amber-300 tabular-nums">
+                        provisional: {simStatus?.provisional_count ?? 0}
+                      </span>
+                    </div>
+                  </div>
                 </>
               )}
             </section>
@@ -1695,12 +1696,16 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   {/* Vertical Mana Curve histogram: contrasting embossed mana symbols inside the bars, counts on hover */}
                   <div className="pt-1 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px] font-sans uppercase tracking-wider text-neutral-400">
-                      <span>Mana Curve (Non-Land Spells)</span>
-                      {deckTarget && (
-                        <span className="font-mono normal-case text-neutral-400">
-                          Dashed line = winning {deckTarget.color_filter} target
-                        </span>
-                      )}
+                      <span
+                        className="cursor-help underline decoration-dotted decoration-white/25"
+                        title={
+                          deckTarget
+                            ? `Non-land spell curve. Dashed line marks winning ${deckTarget.color_filter} deck target.`
+                            : 'Non-land spell mana curve (hover bars for counts).'
+                        }
+                      >
+                        Mana Curve
+                      </span>
                     </div>
                     <DraftManaCurve
                       curve={poolCurve}
@@ -1716,12 +1721,16 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       const ds = evaluation.deck_style;
                       const meta = deckStyleMeta(ds.style);
                       const dir = ds.direction_cards?.[0] || null;
+                      const visibleThemes = (ds.themes || []).slice(0, 2);
+                      const extraThemes = (ds.themes || []).slice(2);
                       return (
                         <div
                           className={`px-3 py-1.5 border rounded-none space-y-1 cursor-help ${meta.border} ${meta.bg}`}
                           title={`Estimate from ${ds.nonland_count} non-land cards — ${ds.summary}.${
-                            dir ? ` Direction bomb: ${dir.card_name} (${dir.themes.join(', ')}).` : ''
-                          }`}
+                            extraThemes.length > 0
+                              ? ` Additional themes: ${extraThemes.map((t) => t.name).join(', ')}.`
+                              : ''
+                          }${dir ? ` Direction bomb: ${dir.card_name} (${dir.themes.join(', ')}).` : ''}`}
                         >
                           <div className="flex items-center justify-between gap-2 flex-wrap">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1729,7 +1738,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                               <span className={`text-xs font-sans font-bold uppercase tracking-wider ${meta.accent}`}>
                                 {ds.style}
                               </span>
-                              {(ds.themes || []).map((t) => (
+                              {visibleThemes.map((t) => (
                                 <span
                                   key={t.name}
                                   title={
@@ -1746,6 +1755,11 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                   {t.name}
                                 </span>
                               ))}
+                              {extraThemes.length > 0 && (
+                                <span className="font-mono text-[10px] text-neutral-400">
+                                  +{extraThemes.length}
+                                </span>
+                              )}
                               {ds.set_theme_hint && (
                                 <span
                                   title="Set signpost two-colour draft theme"
@@ -1754,8 +1768,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                   {ds.set_theme_hint}
                                 </span>
                               )}
-                              <span className="border border-white/15 bg-white/[0.04] px-1.5 py-0 font-mono text-[10px] uppercase tracking-wider text-neutral-400">
-                                {ds.confidence}
+                              <span className="font-mono text-[10px] uppercase text-neutral-400">
+                                · {ds.confidence}
                               </span>
                             </div>
                             <span className="text-xs font-mono tabular-nums text-neutral-300">
