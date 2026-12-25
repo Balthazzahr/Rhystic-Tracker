@@ -442,9 +442,9 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
         </div>
       </div>
 
-      {/* Scrollable Workspace Body (constrained max-width for ultrawide readability) */}
+      {/* Scrollable Workspace Body (fills full header width) */}
       <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-        <div className="max-w-[1380px] w-full space-y-3 pb-4">
+        <div className="w-full space-y-3 pb-4">
           {/* 1. Data Source Status Strip (shows only the active source; "Idle" when idle) */}
           <section className="bg-neutral-950/85 border border-white/10 rounded-none px-4 py-2">
             <div className="flex items-center justify-between gap-4 flex-wrap text-xs">
@@ -670,8 +670,8 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
               )}
             </div>
 
-            {/* Responsive split: stacks cleanly in narrow tiled windows, tight 2-column on wide/ultrawide */}
-            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+            {/* Responsive split: stacked in narrow tiled windows; comfortable fixed-range Current Pack + expansive multi-column Picked Pool on wide/ultrawide */}
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(480px,620px)_minmax(0,1fr)] gap-4 items-start">
               {/* Current Pack (compact single-line rows, fixed-width metric columns) */}
               <div className="min-w-0">
                 <div className="flex items-center justify-between pb-1 border-b border-white/10">
@@ -824,7 +824,7 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                     <p className="text-xs font-sans text-neutral-400">No cards picked yet.</p>
                   </div>
                 ) : (
-                  <div className="space-y-2.5 pt-2">
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-4 gap-y-3 pt-2 items-start">
                     {groupedPool.map((group) => (
                       <div key={group.key} className="space-y-0.5">
                         <div className="flex items-center justify-between pb-0.5 border-b border-white/10">

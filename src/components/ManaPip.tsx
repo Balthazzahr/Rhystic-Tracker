@@ -21,7 +21,7 @@ export const MANA_TEXT_COLORS: Record<string, string> = {
 export const MANA_GRAPHIC_COLORS: Record<string, string> = {
   W: '#E8E2CC', // Warm Ivory / Parchment
   U: '#4A7FA3', // Steel Sapphire Blue
-  B: '#374151', // Traditional Charcoal / Dark Slate
+  B: '#A39AA8', // Readable Swamp Slate-Grey (high contrast on dark panels)
   R: '#B8503A', // Brick / Ember Red
   G: '#4A7856', // Forest Moss Green
   C: '#94A3B8', // Colorless Slate
