@@ -78,19 +78,21 @@ struct SimSession {
     event_name: String,
     pack_source: String,
     fake_log_path: PathBuf,
-    /// Pre-built 3 packs of grpIds.
-    packs: Vec<Vec<u32>>,
-    /// 0-based current pack index (0..3).
+    /// Pre-built 3 rounds × 8 seats × 14-card packs (real rotating 8-seat pod).
+    rounds: Vec<Vec<Vec<u32>>>,
+    /// Active round's 8 rotating packs (seat 0 is always the human player).
+    table_packs: Vec<Vec<u32>>,
+    /// 0-based current pack round (0..3).
     pack_idx: usize,
-    /// 0-based current pick index within pack.
+    /// 0-based current pick index within the round.
     pick_idx: usize,
-    /// Cards currently remaining in the active pack on the simulator side.
+    /// Seat 0's currently visible pack (kept in sync with `table_packs[0]`).
     remaining_pack: Vec<u32>,
     /// Cards picked so far on the simulator side.
     picked_pool: Vec<u32>,
     /// Whether the active pack was withheld (Premier missing P1P1).
     p1p1_withheld: bool,
-    /// Backup pool for generating a mismatching fake memory card.
+    /// Backup card ID for generating a mismatching fake memory card.
     alternate_card_id: u32,
     completed: bool,
     tailer_stop: Arc<AtomicBool>,
@@ -233,7 +235,7 @@ impl DraftRuntime {
         self.reset().await;
         *self.memory_mode.lock().await = memory_mode;
 
-        let (set_code, pack_source, packs, alternate_card_id) = build_packs_from_db(&db).await;
+        let (set_code, pack_source, rounds, alternate_card_id) = build_pod_rounds_from_db(&db).await;
         let fake_log_path = Self::fake_log_path();
         // Truncate/create fresh fake log file.
         File::create(&fake_log_path)
@@ -249,11 +251,12 @@ impl DraftRuntime {
             SimScenario::PickTwo => format!("PickTwoDraft_{set_code}_20261225"),
         };
 
-        let mut first_pack = packs[0].clone();
+        let mut table_packs = rounds[0].clone();
         if scenario == SimScenario::UnknownGrpid {
-            // Inject an uncached grpId at index 0 alongside real cards.
-            first_pack[0] = 9_999_999;
+            // Inject an uncached grpId at index 0 of seat 0's P1P1 pack alongside real cards.
+            table_packs[0][0] = 9_999_999;
         }
+        let first_pack = table_packs[0].clone();
 
         let mut session = SimSession {
             scenario,
@@ -262,7 +265,8 @@ impl DraftRuntime {
             event_name: event_name.clone(),
             pack_source,
             fake_log_path: fake_log_path.clone(),
-            packs,
+            rounds,
+            table_packs,
             pack_idx: 0,
             pick_idx: 0,
             remaining_pack: first_pack,
@@ -528,24 +532,45 @@ async fn reconcile_fake_memory(
 }
 
 fn advance_session_after_pick(session: &mut SimSession, chosen: &[u32]) {
+    // 1. Seat 0 (the player) takes their chosen card(s) from seat 0's current pack.
     for id in chosen {
         session.picked_pool.push(*id);
-        if let Some(pos) = session.remaining_pack.iter().position(|x| x == id) {
-            session.remaining_pack.remove(pos);
+        if let Some(pos) = session.table_packs[0].iter().position(|x| x == id) {
+            session.table_packs[0].remove(pos);
         }
     }
-    // Simulate passing the pack: next pick receives a smaller pack (shrink by picks_per_step).
-    // Here we keep the remaining cards from the pack (already shrunk by `chosen.len()`).
-    if session.remaining_pack.is_empty() {
+
+    // 2. Seats 1..7 (the 7 other drafters at the table) each draft `picks_per_step`
+    //    card(s) from their own current pack (taking from the front — highest rarity first).
+    let bot_picks = session.scenario.picks_per_step() as usize;
+    for seat in 1..session.table_packs.len() {
+        let take = bot_picks.min(session.table_packs[seat].len());
+        session.table_packs[seat].drain(0..take);
+    }
+
+    // 3. Rotate all 8 packs around the table:
+    //    Pack 1 & Pack 3 pass LEFT (seat 0 receives from seat 7 -> rotate_right(1)),
+    //    Pack 2 passes RIGHT (seat 0 receives from seat 1 -> rotate_left(1)).
+    if session.pack_idx == 1 {
+        session.table_packs.rotate_left(1);
+    } else {
+        session.table_packs.rotate_right(1);
+    }
+
+    // 4. Advance to next pick, or open the next round of 8 fresh packs when empty.
+    if session.table_packs[0].is_empty() {
         session.pack_idx += 1;
         session.pick_idx = 0;
-        if session.pack_idx >= session.packs.len() {
+        if session.pack_idx >= session.rounds.len() {
             session.completed = true;
+            session.remaining_pack.clear();
         } else {
-            session.remaining_pack = session.packs[session.pack_idx].clone();
+            session.table_packs = session.rounds[session.pack_idx].clone();
+            session.remaining_pack = session.table_packs[0].clone();
         }
     } else {
         session.pick_idx += 1;
+        session.remaining_pack = session.table_packs[0].clone();
     }
 }
 
@@ -662,14 +687,17 @@ fn format_complete_line(s: &SimSession) -> String {
     }
 }
 
-/// Build 3 full-size 14-card draft packs from `cards_cache` (preferring TRK,
-/// falling back to the largest non-basic set in `cards_cache`). Returns
-/// `(set_code, pack_source_label, packs, alternate_card_id)`.
-async fn build_packs_from_db(db: &DatabaseManager) -> (String, String, Vec<Vec<u32>>, u32) {
+/// Build a full 8-seat rotating pod (3 rounds × 8 seats × 14-card packs) from
+/// `cards_cache` with realistic booster rarity collation (1 rare/mythic,
+/// 3 uncommons, 10 commons per pack). Returns `(set_code, pack_source_label,
+/// rounds, alternate_card_id)`.
+async fn build_pod_rounds_from_db(
+    db: &DatabaseManager,
+) -> (String, String, Vec<Vec<Vec<u32>>>, u32) {
+    const ROUNDS: usize = 3;
+    const SEATS: usize = 8;
     const PACK_SIZE: usize = 14;
-    const NEEDED_CARDS: usize = PACK_SIZE * 3 + 1; // 42 pack cards + 1 alternate for mismatch tests
 
-    // Prefer TRK first if present with enough non-basic cards.
     let target_set: String = match sqlx::query(
         "SELECT set_code, COUNT(*) AS cnt FROM cards_cache \
          WHERE set_code IS NOT NULL AND set_code != '' \
@@ -689,50 +717,100 @@ async fn build_packs_from_db(db: &DatabaseManager) -> (String, String, Vec<Vec<u
     };
 
     let rows = sqlx::query(
-        "SELECT grp_id FROM cards_cache \
+        "SELECT grp_id, rarity FROM cards_cache \
          WHERE UPPER(set_code) = ? \
            AND COALESCE(card_type, '') NOT LIKE '%Basic Land%' \
-         ORDER BY rarity DESC, grp_id ASC \
-         LIMIT 60",
+         ORDER BY grp_id ASC",
     )
     .bind(&target_set)
     .fetch_all(db.pool())
     .await
     .unwrap_or_default();
 
-    let mut ids: Vec<u32> = rows
-        .into_iter()
-        .map(|r| r.get::<i64, _>("grp_id") as u32)
-        .filter(|&id| id > 0)
-        .collect();
+    let mut rares_mythics: Vec<u32> = Vec::new();
+    let mut uncommons: Vec<u32> = Vec::new();
+    let mut commons: Vec<u32> = Vec::new();
+    let mut all_ids: Vec<u32> = Vec::new();
 
-    if ids.len() >= NEEDED_CARDS {
-        let alt = ids[PACK_SIZE * 3];
-        let packs = vec![
-            ids[0..PACK_SIZE].to_vec(),
-            ids[PACK_SIZE..PACK_SIZE * 2].to_vec(),
-            ids[PACK_SIZE * 2..PACK_SIZE * 3].to_vec(),
-        ];
-        return (
-            target_set.clone(),
-            format!("Bundled {target_set} fixture (cards_cache, 3×{PACK_SIZE} packs)"),
-            packs,
-            alt,
-        );
+    for r in rows {
+        let id = r.get::<i64, _>("grp_id") as u32;
+        let rarity = r.get::<i32, _>("rarity");
+        if id == 0 {
+            continue;
+        }
+        all_ids.push(id);
+        match rarity {
+            4 | 5 => rares_mythics.push(id),
+            3 => uncommons.push(id),
+            _ => commons.push(id),
+        }
     }
 
-    // Fallback for empty in-memory test DBs.
-    ids = (90_001u32..=(90_000 + NEEDED_CARDS as u32)).collect();
-    let alt = ids[PACK_SIZE * 3];
-    let packs = vec![
-        ids[0..PACK_SIZE].to_vec(),
-        ids[PACK_SIZE..PACK_SIZE * 2].to_vec(),
-        ids[PACK_SIZE * 2..PACK_SIZE * 3].to_vec(),
-    ];
-    (
-        "TRK".to_string(),
-        format!("Bundled fallback fixture (synthetic grpIds, 3×{PACK_SIZE} packs)"),
-        packs,
-        alt,
-    )
+    if all_ids.len() < PACK_SIZE + 1 {
+        all_ids = (90_001u32..=90_120u32).collect();
+        rares_mythics = all_ids[0..24].to_vec();
+        uncommons = all_ids[24..60].to_vec();
+        commons = all_ids[60..120].to_vec();
+    } else {
+        if rares_mythics.is_empty() {
+            rares_mythics = all_ids.clone();
+        }
+        if uncommons.is_empty() {
+            uncommons = all_ids.clone();
+        }
+        if commons.is_empty() {
+            commons = all_ids.clone();
+        }
+    }
+
+    // Deterministic LCG shuffle per round/seat so every pack in the 8-seat pod
+    // has distinct cards (1 rare/mythic + 3 uncommons + 10 commons, no dupes inside a pack).
+    let mut seed: u64 = 0x517cc1b727220a95;
+    let mut next_idx = |len: usize| -> usize {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((seed >> 33) as usize) % len
+    };
+
+    let mut rounds = Vec::with_capacity(ROUNDS);
+    for _round in 0..ROUNDS {
+        let mut seats = Vec::with_capacity(SEATS);
+        for _seat in 0..SEATS {
+            let mut pack: Vec<u32> = Vec::with_capacity(PACK_SIZE);
+            let mut push_unique = |pack: &mut Vec<u32>, pool: &[u32], count: usize| {
+                let mut attempts = 0;
+                let target = pack.len() + count;
+                while pack.len() < target && attempts < pool.len() * 4 + 16 {
+                    attempts += 1;
+                    let c = pool[next_idx(pool.len())];
+                    if !pack.contains(&c) {
+                        pack.push(c);
+                    }
+                }
+            };
+            push_unique(&mut pack, &rares_mythics, 1);
+            push_unique(&mut pack, &uncommons, 3);
+            push_unique(&mut pack, &commons, 10);
+            if pack.len() < PACK_SIZE {
+                let rem = PACK_SIZE - pack.len();
+                push_unique(&mut pack, &all_ids, rem);
+            }
+            seats.push(pack);
+        }
+        rounds.push(seats);
+    }
+
+    // Pick an alternate card not in seat 0's opening pack for mismatch tests.
+    let alt = all_ids
+        .iter()
+        .copied()
+        .find(|id| !rounds[0][0].contains(id))
+        .unwrap_or(all_ids[0]);
+
+    let source_label = if all_ids[0] >= 90_001 && all_ids[0] <= 90_120 && all_ids.len() == 120 {
+        format!("Bundled fallback fixture (8-seat rotating pod, {ROUNDS}×{PACK_SIZE})")
+    } else {
+        format!("Bundled {target_set} fixture (cards_cache, 8-seat rotating pod, {ROUNDS}×{PACK_SIZE})")
+    };
+
+    (target_set, source_label, rounds, alt)
 }

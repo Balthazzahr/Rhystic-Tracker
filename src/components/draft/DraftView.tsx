@@ -711,10 +711,10 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
               )}
             </div>
 
-            {/* Responsive split: stacked in narrow tiled windows; balanced ~48/52 split on wide/ultrawide so neither side looks cramped or empty */}
-            <div className="grid grid-cols-1 xl:grid-cols-[minmax(540px,48%)_minmax(0,1fr)] gap-5 items-start">
+            {/* Responsive split: stacked cleanly up to 2xl (1536px) to prevent any column overlap; balanced 48/52 split on wide/ultrawide */}
+            <div className="grid grid-cols-1 2xl:grid-cols-[minmax(600px,48%)_minmax(0,1fr)] gap-5 items-start">
               {/* Current Pack (aligned columns, card type icon on far left, rarity tint) */}
-              <div className="min-w-0">
+              <div className="min-w-0 overflow-x-auto">
                 <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
                   <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
                     Current Pack
@@ -726,9 +726,7 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
 
                 {/* Aligned column header */}
                 <div className="flex items-center gap-2.5 px-2 py-1.5 border-b border-white/10 text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-400">
-                  <div className="w-5 shrink-0 text-center" title="Card Type & Rarity">
-                    Type
-                  </div>
+                  <div className="w-6 shrink-0 text-center" title="Card Type & Rarity" aria-label="Card Type" />
                   <div className="flex-1 min-w-[140px] text-left">Card</div>
                   <div className="w-[74px] shrink-0 text-right">Cost</div>
                   <div className="w-[104px] 2xl:w-[136px] shrink-0 text-left hidden sm:block">
@@ -787,7 +785,7 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
                         >
                           {/* Card type icon on far left, tinted by rarity */}
                           <div
-                            className="w-5 shrink-0 flex items-center justify-center"
+                            className="w-6 shrink-0 flex items-center justify-center"
                             title={`${rName}${compactType ? ` · ${compactType}` : ''}`}
                           >
                             {card.known ? (
@@ -857,7 +855,7 @@ export const DraftView: React.FC<DraftViewProps> = ({ palette, isTestEnv = false
               </div>
 
               {/* Picked Pool — grouped by colour in balanced auto-fit columns, sorted by mana value */}
-              <div className="min-w-0 flex flex-col border-t xl:border-t-0 xl:border-l border-white/10 pt-3 xl:pt-0 xl:pl-5">
+              <div className="min-w-0 flex flex-col border-t 2xl:border-t-0 2xl:border-l border-white/10 pt-3 2xl:pt-0 2xl:pl-5">
                 <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
                   <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
                     Picked Pool
