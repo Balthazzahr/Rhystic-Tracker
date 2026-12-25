@@ -125,11 +125,13 @@ def parse_cards_csv(raw_bytes: bytes, target_expansion: str) -> dict[str, dict]:
 
 def aggregate_draft_csv(gz_bytes: bytes) -> dict[str, dict]:
     """
-    Compute ALSA (avg_seen) and ATA (avg_pick) per card name from
-    `draft_data_public.<SET>.<FORMAT>.csv.gz`.
+    Compute true ALSA (Average Last Seen At) and ATA (Average Taken At) per card
+    name from `draft_data_public.<SET>.<FORMAT>.csv.gz`.
+    Supports both 1-pick (`pick`) and Pick Two (`pick` + `pick_2`).
     """
+    # seen_last_sum, seen_last_count, taken_pick_sum, taken_count
     stats: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])
-    # [seen_pick_sum, seen_count, taken_pick_sum, taken_count]
+
     with gzip.GzipFile(fileobj=io.BytesIO(gz_bytes)) as gz:
         reader = csv.reader(io.TextIOWrapper(gz, encoding="utf-8", errors="replace"))
         header = next(reader, None)
@@ -138,6 +140,9 @@ def aggregate_draft_csv(gz_bytes: bytes) -> dict[str, dict]:
         col_idx = {h: i for i, h in enumerate(header)}
         pick_num_idx = col_idx.get("pick_number")
         pick_name_idx = col_idx.get("pick")
+        pick2_name_idx = col_idx.get("pick_2")
+        draft_id_idx = col_idx.get("draft_id")
+        pack_num_idx = col_idx.get("pack_number")
         if pick_num_idx is None or pick_name_idx is None:
             raise RuntimeError("draft_data_public missing pick_number or pick columns")
 
@@ -146,6 +151,20 @@ def aggregate_draft_csv(gz_bytes: bytes) -> dict[str, dict]:
             for i, h in enumerate(header)
             if h.startswith("pack_card_")
         ]
+        use_true_alsa = draft_id_idx is not None and pack_num_idx is not None
+
+        # When draft_id + pack_number are present (real 17Lands files), group rows
+        # by (draft_id, pack_number) and record each card's MAX pick_number seen
+        # in that pack so ALSA is true Average Last Seen At.
+        cur_group: tuple[str, str] | None = None
+        group_max_seen: dict[str, float] = {}
+
+        def flush_group() -> None:
+            for cname, max_p in group_max_seen.items():
+                st = stats[cname]
+                st[0] += max_p
+                st[1] += 1.0
+            group_max_seen.clear()
 
         for row in reader:
             if len(row) <= max(pick_num_idx, pick_name_idx):
@@ -155,16 +174,38 @@ def aggregate_draft_csv(gz_bytes: bytes) -> dict[str, dict]:
                 pick_no = float(row[pick_num_idx]) + 1.0
             except ValueError:
                 continue
+
+            if use_true_alsa:
+                gk = (row[draft_id_idx], row[pack_num_idx])
+                if gk != cur_group:
+                    flush_group()
+                    cur_group = gk
+
             picked_name = row[pick_name_idx].strip()
             if picked_name:
                 st = stats[picked_name]
                 st[2] += pick_no
                 st[3] += 1.0
+            if pick2_name_idx is not None and pick2_name_idx < len(row):
+                picked2 = row[pick2_name_idx].strip()
+                if picked2:
+                    st = stats[picked2]
+                    st[2] += pick_no
+                    st[3] += 1.0
+
             for idx, card_name in pack_cols:
                 if idx < len(row) and row[idx] and row[idx] != "0":
-                    st = stats[card_name]
-                    st[0] += pick_no
-                    st[1] += 1.0
+                    if use_true_alsa:
+                        prev = group_max_seen.get(card_name)
+                        if prev is None or pick_no > prev:
+                            group_max_seen[card_name] = pick_no
+                    else:
+                        st = stats[card_name]
+                        st[0] += pick_no
+                        st[1] += 1.0
+
+        if use_true_alsa:
+            flush_group()
 
     out: dict[str, dict] = {}
     for name, (s_sum, s_cnt, t_sum, t_cnt) in stats.items():
@@ -547,9 +588,9 @@ def main() -> int:
     fmt = args.fmt.strip()
     host = args.host.rstrip("/")
 
-    cards_url = f"{host}/cards.csv"
-    draft_url = f"{host}/draft_data_public.{exp}.{fmt}.csv.gz"
-    game_url = f"{host}/game_data_public.{exp}.{fmt}.csv.gz"
+    cards_url = f"{host}/analysis_data/cards/cards.csv"
+    draft_url = f"{host}/analysis_data/draft_data/draft_data_public.{exp}.{fmt}.csv.gz"
+    game_url = f"{host}/analysis_data/game_data/game_data_public.{exp}.{fmt}.csv.gz"
 
     print(f"Downloading cards metadata: {cards_url}")
     cards_bytes = download_bytes(cards_url)
