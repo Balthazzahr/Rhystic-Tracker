@@ -793,9 +793,16 @@ async fn build_pod_rounds_from_db(
         }
     }
 
-    // Deterministic LCG shuffle per round/seat so every pack in the 8-seat pod
-    // has distinct cards (1 rare/mythic + 3 uncommons + 10 commons, no dupes inside a pack).
-    let mut seed: u64 = 0x517cc1b727220a95;
+    // Fresh time-seeded LCG shuffle per draft run (SplitMix64 avalanche) so every
+    // Start deals a brand-new 8-seat pod of 24 packs (1 rare/mythic + 3 uncommons + 10 commons).
+    let now_nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0x517cc1b727220a95);
+    let mut seed: u64 = now_nanos ^ 0x9e3779b97f4a7c15;
+    seed = (seed ^ (seed >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    seed = (seed ^ (seed >> 27)).wrapping_mul(0x94d049bb133111eb);
+    seed ^= seed >> 31;
     let mut next_idx = |len: usize| -> usize {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         ((seed >> 33) as usize) % len
