@@ -830,8 +830,53 @@ pub fn evaluate_pack_pure(
     };
     let commitment = color_commitment_weight(pool.len());
 
+    // Precompute pool composition metrics (creature/spell counts + 6-bucket non-land curve)
+    // so "Best for your deck" weighs colours + mana curve holes + creature/spell needs.
+    let mut pool_creatures = 0usize;
+    let mut pool_spells = 0usize;
+    let mut pool_curve = [0usize; 6];
+    for c in pool {
+        let t = c.card_type.as_deref().unwrap_or("").to_ascii_lowercase();
+        if t.contains("land") {
+            continue;
+        }
+        if t.contains("creature") {
+            pool_creatures += 1;
+        } else {
+            pool_spells += 1;
+        }
+        let b = if c.cmc <= 1 {
+            0
+        } else if c.cmc >= 6 {
+            5
+        } else {
+            (c.cmc - 1) as usize
+        };
+        pool_curve[b] += 1;
+    }
+    let pool_nonlands = (pool_creatures + pool_spells).max(1) as f64;
+    let (tgt_c_mid, tgt_s_mid, tgt_curve_arr): (f64, f64, [f64; 6]) = match deck_target.as_ref() {
+        Some(t) => {
+            let mut arr = [2.0, 6.0, 5.5, 4.0, 3.0, 2.5];
+            for (i, v) in t.curve.iter().take(6).enumerate() {
+                arr[i] = *v;
+            }
+            (
+                (t.target_creatures_min + t.target_creatures_max) as f64 / 2.0,
+                (t.target_spells_min + t.target_spells_max) as f64 / 2.0,
+                arr,
+            )
+        }
+        None => (16.0, 7.0, [2.0, 6.0, 5.5, 4.0, 3.0, 2.5]),
+    };
+    let tgt_total_nonlands = (tgt_c_mid + tgt_s_mid).max(1.0);
+    let tgt_creature_ratio = tgt_c_mid / tgt_total_nonlands;
+    let cur_creature_ratio = pool_creatures as f64 / pool_nonlands;
+    let curve_sum: f64 = tgt_curve_arr.iter().sum::<f64>().max(1.0);
+
     // 2. Score every card in the current pack.
     let mut scored: Vec<ScoredPackCard> = Vec::with_capacity(pack.len());
+    let mut deck_reasons: HashMap<u32, Vec<String>> = HashMap::new();
     for card in pack {
         let all_r = all_ratings.get(&card.grp_id);
         let pair_r = if active_cf != "ALL" {
@@ -891,9 +936,11 @@ pub fn evaluate_pack_pure(
                 (None, None, 0, None, None, None, true, "unrated".to_string(), -2.5)
             };
 
+        let mut fit_reasons: Vec<String> = Vec::new();
         let (is_on_color, color_adj) = match target_pair.as_deref() {
             Some(pair) => {
                 if is_card_on_color_pair(card, pair) {
+                    fit_reasons.push(format!("fits {pair}"));
                     (true, 0.35 * commitment)
                 } else if is_card_splashable(card, pair) {
                     (false, -0.45 * commitment)
@@ -903,19 +950,66 @@ pub fn evaluate_pack_pure(
             }
             None => (true, 0.0),
         };
-        let color_score = overall_score + color_adj;
+
+        // Deck composition adjustment (curve holes + creature/spell balance), scaled by commitment.
+        let mut comp_adj = 0.0;
+        if pool.len() >= 3 && card.known {
+            let t = card.card_type.as_deref().unwrap_or("").to_ascii_lowercase();
+            let is_land = t.contains("land");
+            let is_creature = t.contains("creature");
+            if !is_land {
+                // 1. Creature vs non-creature spell balance
+                let creature_deficit = tgt_creature_ratio - cur_creature_ratio;
+                if is_creature && creature_deficit > 0.08 {
+                    comp_adj += (creature_deficit * 0.65).min(0.22) * commitment;
+                    fit_reasons.push(format!("fills creature need ({pool_creatures}/{:.0})", tgt_c_mid));
+                } else if !is_creature && creature_deficit < -0.08 {
+                    comp_adj += ((-creature_deficit) * 0.55).min(0.18) * commitment;
+                    fit_reasons.push(format!("adds needed spell ({pool_spells}/{:.0})", tgt_s_mid));
+                }
+
+                // 2. Mana curve hole fill (especially 2-3 drops)
+                let b = if card.cmc <= 1 {
+                    0
+                } else if card.cmc >= 6 {
+                    5
+                } else {
+                    (card.cmc - 1) as usize
+                };
+                let target_share = tgt_curve_arr[b] / curve_sum;
+                let cur_share = pool_curve[b] as f64 / pool_nonlands;
+                let curve_deficit = target_share - cur_share;
+                if curve_deficit > 0.05 && (pool_curve[b] as f64) < tgt_curve_arr[b] {
+                    let priority = if b == 1 || b == 2 { 1.25 } else { 0.85 };
+                    comp_adj += (curve_deficit * 0.9 * priority).min(0.22) * commitment;
+                    let mv_lbl = if b == 5 { "6+".to_string() } else { format!("{}", b + 1) };
+                    fit_reasons.push(format!("fills {mv_lbl}-drop curve slot"));
+                } else if (pool_curve[b] as f64) > tgt_curve_arr[b] + 2.0 {
+                    comp_adj -= 0.12 * commitment;
+                }
+            }
+        }
+
+        let color_score = overall_score + color_adj + comp_adj;
+        deck_reasons.insert(card.grp_id, fit_reasons.clone());
 
         let grade_txt = letter_grade.as_deref().unwrap_or("Low Sample");
         let wr_txt = gih_wr
             .map(|w| format!("{:.1}% GIH WR", w * 100.0))
             .or_else(|| ata.map(|a| format!("ATA {:.1}", a)))
             .unwrap_or_else(|| "Unrated".to_string());
-        let reason = match (target_pair.as_deref(), is_on_color, rank_method.as_str()) {
-            (Some(pair), true, "color_gih_wr") => format!("{grade_txt} ({wr_txt} in {pair}) — fits your colours"),
-            (Some(pair), true, "all_decks_gih_wr") => format!("{grade_txt} ({wr_txt}, All Decks fallback) — fits {pair}"),
-            (Some(pair), false, _) => format!("{grade_txt} ({wr_txt}) — off-colour for {pair}"),
-            (_, _, "ata") => format!("Low Sample ({wr_txt}) — ranked by average pick"),
-            _ => format!("{grade_txt} ({wr_txt})"),
+        let reason = if !fit_reasons.is_empty() {
+            format!("{grade_txt} ({wr_txt}) — {}", fit_reasons.join(", "))
+        } else if let Some(pair) = target_pair.as_deref() {
+            if !is_on_color {
+                format!("{grade_txt} ({wr_txt}) — off-colour for {pair}")
+            } else {
+                format!("{grade_txt} ({wr_txt})")
+            }
+        } else if rank_method == "ata" {
+            format!("Low Sample ({wr_txt}) — ranked by average pick")
+        } else {
+            format!("{grade_txt} ({wr_txt})")
         };
 
         scored.push(ScoredPackCard {
@@ -1002,18 +1096,14 @@ pub fn evaluate_pack_pure(
     });
 
     let best_for_colors = best_for_colors_card.map(|c| {
-        let reason = match target_pair.as_deref() {
-            Some(pair) if c.is_on_color => format!(
-                "{} — best fit for your {pair} pool (weight {:.0}%)",
-                c.letter_grade.as_deref().unwrap_or("Low Sample"),
-                commitment * 100.0
-            ),
-            Some(pair) => format!(
-                "{} — strongest even off-colour for {pair} (early commitment {:.0}%)",
-                c.letter_grade.as_deref().unwrap_or("Low Sample"),
-                commitment * 100.0
-            ),
-            None => "Open pool — matches Best Overall until colours commit".to_string(),
+        let reasons = deck_reasons.get(&c.grp_id).cloned().unwrap_or_default();
+        let grade = c.letter_grade.as_deref().unwrap_or("Low Sample");
+        let reason = if !reasons.is_empty() {
+            format!("{grade} — {} (deck weight {:.0}%)", reasons.join(" · "), commitment * 100.0)
+        } else if let Some(pair) = target_pair.as_deref() {
+            format!("{grade} — strongest pick even off-colour for {pair} (early weight {:.0}%)", commitment * 100.0)
+        } else {
+            "Open pool — matches Best Overall until colours & curve commit".to_string()
         };
         PickHighlight {
             grp_id: c.grp_id,

@@ -48,7 +48,7 @@ export const ManaPip: React.FC<ManaPipProps> = ({
     return () => window.removeEventListener('rhystic_settings_changed', handleSettingsChanged);
   }, []);
 
-  const isNumber = /^\d+$/.test(sym);
+  const isNumber = /^\d+\+?$/.test(sym);
   const isX = sym === 'X';
 
   const textColor = colorOverride || MANA_TEXT_COLORS[sym] || '#94A3B8';

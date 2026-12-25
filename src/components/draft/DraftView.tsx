@@ -1074,7 +1074,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   {evaluation.best_for_colors && (
                     <div className="px-3 py-2 bg-white/[0.03] border border-sky-500/35 rounded-none">
                       <div className="flex items-center justify-between gap-2 text-[10px] font-sans font-semibold uppercase tracking-wider text-sky-300">
-                        <span>Best For Your Colours</span>
+                        <span>Best For Your Deck</span>
                         <span className="font-mono">
                           {evaluation.best_for_colors.letter_grade || 'Low Sample'}
                           {evaluation.best_for_colors.gih_wr !== null
@@ -1221,12 +1221,15 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         : card.rarity === 3
                         ? 'Uncommon'
                         : 'Common';
+                      const isBothTopAndDeck = isBestOverall && isBestColors;
                       const rowBg = isSelected
                         ? 'rgba(20, 184, 166, 0.18)'
+                        : isBothTopAndDeck
+                        ? 'rgba(45, 212, 191, 0.10)'
                         : isBestOverall
                         ? 'rgba(20, 184, 166, 0.10)'
                         : isBestColors
-                        ? 'rgba(56, 189, 248, 0.08)'
+                        ? 'rgba(56, 189, 248, 0.09)'
                         : isPivot
                         ? 'rgba(251, 191, 36, 0.08)'
                         : !card.known
@@ -1241,12 +1244,30 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         : card.known && card.rarity >= 3
                         ? rColor
                         : 'rgba(148, 163, 184, 0.25)';
-                      const highlightOutline = isBestOverall
-                        ? 'ring-1 ring-inset ring-teal-400/75'
+                      // When a card is BOTH Best Overall and Best For Your Deck, draw an
+                      // alternating teal + sky-blue dashed border (solid teal base + dashed sky overlay).
+                      const highlightStyle: React.CSSProperties = isBothTopAndDeck
+                        ? {
+                            backgroundColor: rowBg,
+                            borderLeft: `3px solid ${leftAccent}`,
+                            borderTop: '1px solid rgba(45, 212, 191, 0.85)',
+                            borderRight: '1px solid rgba(45, 212, 191, 0.85)',
+                            borderBottom: '1px solid rgba(45, 212, 191, 0.85)',
+                            outline: '1px dashed rgba(56, 189, 248, 0.95)',
+                            outlineOffset: '-1px',
+                          }
+                        : {
+                            backgroundColor: rowBg,
+                            borderLeft: `3px solid ${leftAccent}`,
+                          };
+                      const highlightOutline = isBothTopAndDeck
+                        ? ''
+                        : isBestOverall
+                        ? 'ring-1 ring-inset ring-teal-400/80'
                         : isBestColors
-                        ? 'ring-1 ring-inset ring-sky-400/70'
+                        ? 'ring-1 ring-inset ring-sky-400/80'
                         : isPivot
-                        ? 'ring-1 ring-inset ring-amber-400/70'
+                        ? 'ring-1 ring-inset ring-amber-400/75'
                         : '';
 
                       return (
@@ -1256,10 +1277,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           onMouseEnter={(e) => showCardPreview(card, e)}
                           onMouseMove={(e) => moveCardPreview(card, e)}
                           onMouseLeave={() => setHoveredCard(null)}
-                          style={{
-                            backgroundColor: rowBg,
-                            borderLeft: `3px solid ${leftAccent}`,
-                          }}
+                          style={highlightStyle}
                           className={`flex items-center gap-1.5 px-2 py-1 text-xs transition-colors cursor-pointer hover:bg-white/[0.07] ${highlightOutline}`}
                         >
                           <div
@@ -1303,9 +1321,9 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                 Top
                               </span>
                             )}
-                            {isBestColors && !isBestOverall && (
+                            {isBestColors && (
                               <span className="shrink-0 border border-sky-400/60 bg-sky-500/20 px-1 py-0 text-[9px] font-mono font-bold uppercase text-sky-200">
-                                Colours
+                                Deck
                               </span>
                             )}
                             {isPivot && (
@@ -1483,7 +1501,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     {!deckTarget && <NotBuiltBadge stage="No Data" />}
                   </div>
 
-                  {/* Vertical Mana Curve histogram (non-land cards vs winning-deck target) */}
+                  {/* Vertical Mana Curve histogram: generic mana pips ABOVE, counts in hover tooltip */}
                   <div className="pt-1 space-y-1">
                     <div className="flex items-center justify-between text-[10px] font-sans uppercase tracking-wider text-neutral-500">
                       <span>Mana Curve (Non-Land Spells)</span>
@@ -1509,17 +1527,15 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           return (
                             <div
                               key={label}
-                              className="flex flex-col items-center"
+                              className="flex flex-col items-center gap-1"
                               title={
                                 tgt !== undefined
-                                  ? `${label} Mana Value: you have ${cur} card(s), winning ${deckTarget?.color_filter} decks average ${tgt.toFixed(1)}`
-                                  : `${label} Mana Value: ${cur} card(s)`
+                                  ? `${label} Mana: ${cur} card(s) in pool (winning ${deckTarget?.color_filter} target: ${tgt.toFixed(1)})`
+                                  : `${label} Mana: ${cur} card(s) in pool`
                               }
                             >
-                              <div className="text-[10px] font-mono tabular-nums text-neutral-200 mb-0.5 leading-none">
-                                {cur}
-                              </div>
-                              <div className="relative w-full h-14 bg-white/[0.03] border border-white/10 flex items-end">
+                              <ManaPip symbol={label} size={16} />
+                              <div className="relative w-full h-14 bg-white/[0.03] border border-white/10 flex items-end cursor-help">
                                 {cur > 0 && (
                                   <div
                                     className="w-full bg-teal-500/55 border-t border-teal-300/70 transition-all"
@@ -1532,9 +1548,6 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                     style={{ bottom: `${tgtPct}%` }}
                                   />
                                 )}
-                              </div>
-                              <div className="text-[10px] font-mono text-neutral-400 mt-1 leading-none">
-                                {label} MV
                               </div>
                             </div>
                           );
