@@ -1561,6 +1561,48 @@ pub fn evaluate_pack_pure(
     let cur_creature_ratio = pool_creatures as f64 / pool_nonlands;
     let curve_sum: f64 = tgt_curve_arr.iter().sum::<f64>().max(1.0);
 
+    // Compute Deck Style, detected themes, Tribal signals, and Direction Bombs BEFORE
+    // scoring the pack so "Best For Your Deck" actively builds around your deck's themes!
+    let deck_style = estimate_deck_style(
+        pool,
+        all_ratings,
+        set_code_hint.as_deref(),
+        target_pair.as_deref(),
+    );
+
+    let mut active_themes: HashMap<String, bool> = HashMap::new();
+    let mut active_tribes: Vec<(String, bool)> = Vec::new();
+    let mut active_macro_style: Option<String> = None;
+    let mut macro_ready = false;
+    if let Some(ref ds) = deck_style {
+        active_macro_style = Some(ds.style.clone());
+        macro_ready = ds.nonland_count >= 6;
+        for t in &ds.themes {
+            let entry = active_themes.entry(t.name.clone()).or_insert(false);
+            *entry = *entry || t.has_anchor;
+            if let Some(tribe) = t.name.strip_suffix(" Tribal") {
+                if !active_tribes.iter().any(|(tr, _)| tr.eq_ignore_ascii_case(tribe)) {
+                    active_tribes.push((tribe.to_string(), t.has_anchor));
+                }
+            }
+        }
+        for dir in &ds.direction_cards {
+            for tname in &dir.themes {
+                active_themes.insert(tname.clone(), true);
+                if let Some(tribe) = tname.strip_suffix(" Tribal") {
+                    if let Some(existing) = active_tribes
+                        .iter_mut()
+                        .find(|(tr, _)| tr.eq_ignore_ascii_case(tribe))
+                    {
+                        existing.1 = true;
+                    } else {
+                        active_tribes.push((tribe.to_string(), true));
+                    }
+                }
+            }
+        }
+    }
+
     // 2. Score every card in the current pack.
     let mut scored: Vec<ScoredPackCard> = Vec::with_capacity(pack.len());
     let mut deck_reasons: HashMap<u32, Vec<String>> = HashMap::new();
@@ -1677,7 +1719,116 @@ pub fn evaluate_pack_pure(
             }
         }
 
-        let color_score = overall_score + color_adj + comp_adj;
+        // Theme, Tribal, Direction-Bomb & Macro-Style synergy adjustment so
+        // "Best For Your Deck" actively builds around your emerging archetype.
+        let mut synergy_adj = 0.0;
+        if card.known && (!active_themes.is_empty() || !active_tribes.is_empty() || macro_ready) {
+            let syn_scale = 0.65 + 0.35 * commitment;
+            let mut card_signals = card_theme_signals(card);
+            let has_tempo_sig = card_signals.iter().any(|x| x == "_tempo");
+            card_signals.retain(|x| x != "_tempo");
+
+            let t = card.card_type.as_deref().unwrap_or("").to_ascii_lowercase();
+            let rules_l = card.rules_text.as_deref().unwrap_or("").to_ascii_lowercase();
+            let is_land = t.contains("land");
+            let is_creature = t.contains("creature");
+
+            // Non-basic lands naturally support Landfall/Lands and Multicolor/Splash fixing.
+            if is_land && !t.contains("basic") {
+                if active_themes.contains_key("Landfall / Lands")
+                    && !card_signals.iter().any(|x| x == "Landfall / Lands")
+                {
+                    card_signals.push("Landfall / Lands".to_string());
+                }
+                if active_themes.contains_key("Multicolor / Splash")
+                    && !card_signals.iter().any(|x| x == "Multicolor / Splash")
+                {
+                    card_signals.push("Multicolor / Splash".to_string());
+                }
+            }
+
+            let mut matched_theme_names: Vec<String> = Vec::new();
+            for sig in &card_signals {
+                if let Some(&is_anchored) = active_themes.get(sig) {
+                    let boost = if matched_theme_names.is_empty() {
+                        if is_anchored { 0.32 } else { 0.22 }
+                    } else {
+                        0.14
+                    };
+                    synergy_adj += boost * syn_scale;
+                    if !matched_theme_names.contains(sig) {
+                        matched_theme_names.push(sig.clone());
+                    }
+                }
+            }
+
+            // Tribal match (subtype match or explicit tribal payoff in rules text)
+            let card_subs = creature_subtypes(card);
+            for (tribe, is_anchored) in &active_tribes {
+                let tl = tribe.to_ascii_lowercase();
+                let matches_sub = card_subs.iter().any(|s| s.eq_ignore_ascii_case(tribe));
+                let matches_rules = rules_l.contains(&format!("{tl}s"))
+                    || rules_l.contains(&format!(" {tl} "));
+                if matches_sub || matches_rules {
+                    let label = format!("{tribe} Tribal");
+                    synergy_adj += (if *is_anchored { 0.28 } else { 0.20 }) * syn_scale;
+                    if !matched_theme_names.contains(&label) {
+                        matched_theme_names.push(label);
+                    }
+                    break;
+                }
+            }
+
+            synergy_adj = synergy_adj.min(0.46);
+            if !matched_theme_names.is_empty() {
+                matched_theme_names.truncate(2);
+                fit_reasons.push(format!("synergizes with {}", matched_theme_names.join(" & ")));
+            }
+
+            // Macro style alignment once pool has 6+ non-land cards
+            if macro_ready && !is_land {
+                match active_macro_style.as_deref() {
+                    Some("Aggro") => {
+                        if is_creature && card.cmc <= 2 {
+                            synergy_adj += 0.16 * commitment;
+                            fit_reasons.push("fits Aggro curve".to_string());
+                        } else if card.cmc >= 5 {
+                            synergy_adj -= 0.14 * commitment;
+                        }
+                    }
+                    Some("Tempo") => {
+                        if has_tempo_sig
+                            || ((t.contains("instant") || t.contains("sorcery")) && card.cmc <= 3)
+                        {
+                            synergy_adj += 0.16 * commitment;
+                            fit_reasons.push("fits Tempo plan".to_string());
+                        }
+                    }
+                    Some("Ramp") => {
+                        if card_signals.iter().any(|s| s == "Ramp")
+                            || (card.cmc >= 5 && overall_score >= 0.0)
+                        {
+                            synergy_adj += 0.16 * commitment;
+                            fit_reasons.push("fits Ramp plan".to_string());
+                        }
+                    }
+                    Some("Control") => {
+                        if t.contains("instant")
+                            || t.contains("sorcery")
+                            || rules_l.contains("destroy target")
+                            || rules_l.contains("exile target")
+                            || rules_l.contains("draw ")
+                        {
+                            synergy_adj += 0.14 * commitment;
+                            fit_reasons.push("fits Control plan".to_string());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        let color_score = overall_score + color_adj + comp_adj + synergy_adj;
         deck_reasons.insert(card.grp_id, fit_reasons.clone());
 
         let grade_txt = letter_grade.as_deref().unwrap_or("Low Sample");
@@ -1800,13 +1951,6 @@ pub fn evaluate_pack_pure(
             reason,
         }
     });
-
-    let deck_style = estimate_deck_style(
-        pool,
-        all_ratings,
-        set_code_hint.as_deref(),
-        target_pair.as_deref(),
-    );
 
     PackEvaluationView {
         has_data: true,
@@ -2216,5 +2360,82 @@ mod tests {
         let control = estimate_deck_style(&control_pool, &empty, Some("TRK"), None).unwrap();
         assert_eq!(control.style, "Control");
         assert!(control.suggested_lands >= 17);
+    }
+
+    #[test]
+    fn best_for_your_deck_boosts_cards_synergizing_with_direction_bomb() {
+        // Pool has a Landfall + Lifegain direction bomb (like Jake Sisko)
+        let pool = vec![DraftCardInfo {
+            grp_id: 200,
+            name: "Jake Sisko, War Correspondent".into(),
+            mana_cost: Some("o1oG".into()),
+            cmc: 2,
+            card_type: Some("Legendary Creature".into()),
+            subtypes: Some("Human".into()),
+            rules_text: Some("Whenever a land you control enters, you gain 2 life.".into()),
+            colors: "G".into(),
+            set_code: Some("TRK".into()),
+            rarity: 4,
+            owned_count: 0,
+            known: true,
+        }];
+
+        // Pack has a slightly higher raw-WR generic card vs an on-theme Landfall card
+        let pack = vec![
+            DraftCardInfo {
+                grp_id: 201,
+                name: "Generic Green Hill Giant".into(),
+                mana_cost: Some("o3oG".into()),
+                cmc: 4,
+                card_type: Some("Creature".into()),
+                subtypes: Some("Giant".into()),
+                rules_text: Some("Trample".into()),
+                colors: "G".into(),
+                set_code: Some("TRK".into()),
+                rarity: 2,
+                owned_count: 0,
+                known: true,
+            },
+            DraftCardInfo {
+                grp_id: 202,
+                name: "Landfall Scout".into(),
+                mana_cost: Some("o2oG".into()),
+                cmc: 3,
+                card_type: Some("Creature".into()),
+                subtypes: Some("Scout".into()),
+                rules_text: Some("Landfall — Whenever a land you control enters, put a +1/+1 counter on this creature.".into()),
+                colors: "G".into(),
+                set_code: Some("TRK".into()),
+                rarity: 2,
+                owned_count: 0,
+                known: true,
+            },
+        ];
+
+        let mut all = HashMap::new();
+        all.insert(201, mk_rating(201, "Generic Green Hill Giant", Some(0.562), 1500, Some(5.0), Some("C+"), 0.25, "all_decks_gih_wr"));
+        all.insert(202, mk_rating(202, "Landfall Scout", Some(0.555), 1500, Some(5.5), Some("C+"), 0.15, "all_decks_gih_wr"));
+
+        let ds = DraftRatingsDatasetSummary {
+            expansion: "TRK".into(),
+            format: "PremierDraftCombined".into(),
+            dataset_date: "2026-12-25".into(),
+            fetched_at: "2026-12-25T00:00:00Z".into(),
+            card_count: 2,
+            is_test_fixture: false,
+            fallback_label: None,
+        };
+
+        let eval = evaluate_pack_pure(&pack, &pool, 1, "ALL", &all, &HashMap::new(), &HashMap::new(), Some(ds), None);
+        // Best Overall stays raw 17Lands power (Hill Giant)
+        assert_eq!(eval.best_overall.as_ref().unwrap().grp_id, 201);
+        // Best For Your Deck picks Landfall Scout and explains the Landfall synergy!
+        let best_deck = eval.best_for_colors.as_ref().unwrap();
+        assert_eq!(best_deck.grp_id, 202);
+        assert!(
+            best_deck.reason.contains("synergizes with Landfall / Lands"),
+            "expected synergy reason, got: {}",
+            best_deck.reason
+        );
     }
 }
