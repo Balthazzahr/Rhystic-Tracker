@@ -330,6 +330,14 @@ export const DraftOverlayView: React.FC = () => {
   }, [evaluation?.cards]);
 
   const rawPack = draftState?.current_pack || [];
+  const packByGrp = useMemo(() => {
+    const m = new Map<number, DraftCardInfo>();
+    for (const c of rawPack) {
+      m.set(c.grp_id, c);
+    }
+    return m;
+  }, [rawPack]);
+
   const pack = useMemo(() => {
     return [...rawPack].sort((a, b) => {
       const bucketDiff = packRaritySortBucket(a) - packRaritySortBucket(b);
@@ -499,55 +507,226 @@ export const DraftOverlayView: React.FC = () => {
         )}
       </div>
 
-      {/* Compact Pick Highlights (same engine as DraftView) */}
+      {/* Visual Pick Spotlights with Cropped Card Art (instant recognition in Arena) */}
       {pack.length > 0 && evaluation?.has_data && (
-        <div className="px-3 py-2 border-b border-white/10 space-y-1.5 shrink-0 bg-neutral-950">
-          {evaluation.best_overall && (
-            <div className="px-2.5 py-1.5 border border-teal-500/40 bg-teal-500/[0.07] rounded-none">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-sans font-bold uppercase tracking-wider text-teal-300 text-[11px]">
-                  Best Overall
+        (() => {
+          const bestOv = evaluation.best_overall;
+          const bestDk = evaluation.best_for_colors;
+          const pivot = evaluation.pivot_flag;
+          const samePick = Boolean(bestOv && bestDk && bestOv.grp_id === bestDk.grp_id);
+
+          const renderGradeWr = (hl: PickHighlight) => (
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold tabular-nums shrink-0">
+              <span className={gradeToneClass(hl.letter_grade)}>
+                {hl.letter_grade || 'Low'}
+              </span>
+              {hl.gih_wr !== null && (
+                <span className={winRateToneClass(hl.gih_wr)}>
+                  {(hl.gih_wr * 100).toFixed(1)}%
                 </span>
-                <span className="font-sans text-[13px] text-white font-semibold truncate">
-                  {evaluation.best_overall.card_name}
-                </span>
+              )}
+            </span>
+          );
+
+          const renderSplitCard = (
+            hl: PickHighlight,
+            label: string,
+            tone: 'teal' | 'sky'
+          ) => {
+            const cardInfo = packByGrp.get(hl.grp_id);
+            const borderCls =
+              tone === 'teal'
+                ? 'border-teal-500/50 bg-teal-500/[0.06]'
+                : 'border-sky-500/50 bg-sky-500/[0.06]';
+            const labelCls = tone === 'teal' ? 'text-teal-300' : 'text-sky-300';
+            return (
+              <div
+                onMouseEnter={(e) =>
+                  cardInfo?.known && setHoveredCard({ card: cardInfo, x: e.clientX, y: e.clientY })
+                }
+                onMouseMove={(e) =>
+                  cardInfo?.known && setHoveredCard({ card: cardInfo, x: e.clientX, y: e.clientY })
+                }
+                onMouseLeave={() => setHoveredCard(null)}
+                title={`${hl.card_name} — ${hl.reason}`}
+                className={`border ${borderCls} rounded-none overflow-hidden min-w-0 flex flex-col cursor-pointer hover:brightness-110 transition-all`}
+              >
+                {/* Header strip above art */}
+                <div className="flex items-center justify-between gap-1.5 px-2 py-1 bg-neutral-950/75">
+                  <span
+                    className={`font-sans font-bold uppercase tracking-wider text-[10px] truncate ${labelCls}`}
+                  >
+                    {label}
+                  </span>
+                  {renderGradeWr(hl)}
+                </div>
+
+                {/* Landscape cropped card art */}
+                <div className="w-full h-[76px] border-y border-white/10 bg-neutral-900 overflow-hidden shrink-0">
+                  <CardImage
+                    name={hl.card_name}
+                    version="art_crop"
+                    printing={
+                      cardInfo?.set_code ? { setCode: cardInfo.set_code } : undefined
+                    }
+                    className="w-full h-full"
+                  />
+                </div>
+
+                {/* Card name + mana cost + short reason below art */}
+                <div className="px-2 py-1.5 space-y-0.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1.5 min-w-0">
+                    <span className="font-sans text-[12px] font-semibold text-white truncate">
+                      {hl.card_name}
+                    </span>
+                    {cardInfo?.known && cardInfo.mana_cost && (
+                      <span className="shrink-0">
+                        <RenderManaCost costStr={cardInfo.mana_cost} size={12} />
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] font-sans text-neutral-300 truncate">
+                    {hl.reason}
+                  </div>
+                </div>
               </div>
-              <div className="text-xs font-sans text-neutral-300 truncate mt-0.5">
-                {evaluation.best_overall.reason}
-              </div>
+            );
+          };
+
+          return (
+            <div className="px-3 py-2 border-b border-white/10 space-y-2 shrink-0 bg-neutral-950">
+              {samePick && bestOv ? (
+                (() => {
+                  const cardInfo = packByGrp.get(bestOv.grp_id);
+                  const reasonText =
+                    bestDk && bestDk.reason !== bestOv.reason
+                      ? bestDk.reason
+                      : bestOv.reason;
+                  return (
+                    <div
+                      onMouseEnter={(e) =>
+                        cardInfo?.known &&
+                        setHoveredCard({ card: cardInfo, x: e.clientX, y: e.clientY })
+                      }
+                      onMouseMove={(e) =>
+                        cardInfo?.known &&
+                        setHoveredCard({ card: cardInfo, x: e.clientX, y: e.clientY })
+                      }
+                      onMouseLeave={() => setHoveredCard(null)}
+                      title={`${bestOv.card_name} — ${reasonText}`}
+                      style={{
+                        border: '1px solid rgba(45, 212, 191, 0.65)',
+                        backgroundImage:
+                          'linear-gradient(90deg, rgba(20, 184, 166, 0.11) 0%, rgba(56, 189, 248, 0.09) 100%)',
+                      }}
+                      className="rounded-none p-2 flex items-stretch gap-2.5 cursor-pointer hover:brightness-110 transition-all"
+                    >
+                      <div className="w-[112px] h-[78px] shrink-0 border border-white/15 bg-neutral-900 overflow-hidden">
+                        <CardImage
+                          name={bestOv.card_name}
+                          version="art_crop"
+                          printing={
+                            cardInfo?.set_code ? { setCode: cardInfo.set_code } : undefined
+                          }
+                          className="w-full h-full"
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-sans font-bold uppercase tracking-wider text-[10px] text-teal-300">
+                              Best Overall
+                            </span>
+                            <span className="text-white/25 text-[10px]">·</span>
+                            <span className="font-sans font-bold uppercase tracking-wider text-[10px] text-sky-300 truncate">
+                              Best For Deck
+                            </span>
+                          </div>
+                          {renderGradeWr(bestOv)}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <span className="font-sans text-[13px] font-bold text-white truncate">
+                            {bestOv.card_name}
+                          </span>
+                          {cardInfo?.known && cardInfo.mana_cost && (
+                            <span className="shrink-0">
+                              <RenderManaCost costStr={cardInfo.mana_cost} size={13} />
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-[11px] font-sans text-neutral-200 leading-snug line-clamp-2">
+                          {reasonText}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                <div
+                  className={`grid gap-2 ${
+                    bestOv && bestDk ? 'grid-cols-2' : 'grid-cols-1'
+                  }`}
+                >
+                  {bestOv && renderSplitCard(bestOv, 'Best Overall', 'teal')}
+                  {bestDk && renderSplitCard(bestDk, 'Best For Deck', 'sky')}
+                </div>
+              )}
+
+              {pivot && (() => {
+                const pivotInfo = packByGrp.get(pivot.grp_id);
+                return (
+                  <div
+                    onMouseEnter={(e) =>
+                      pivotInfo?.known &&
+                      setHoveredCard({ card: pivotInfo, x: e.clientX, y: e.clientY })
+                    }
+                    onMouseMove={(e) =>
+                      pivotInfo?.known &&
+                      setHoveredCard({ card: pivotInfo, x: e.clientX, y: e.clientY })
+                    }
+                    onMouseLeave={() => setHoveredCard(null)}
+                    title={`${pivot.card_name} — ${pivot.reason}`}
+                    className="px-2 py-1.5 border border-amber-400/50 bg-amber-500/[0.08] rounded-none flex items-center gap-2 cursor-pointer hover:brightness-110"
+                  >
+                    <div className="w-[52px] h-[38px] shrink-0 border border-amber-400/35 bg-neutral-900 overflow-hidden">
+                      <CardImage
+                        name={pivot.card_name}
+                        version="art_crop"
+                        printing={
+                          pivotInfo?.set_code ? { setCode: pivotInfo.set_code } : undefined
+                        }
+                        className="w-full h-full"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-sans font-bold uppercase tracking-wider text-amber-300 text-[10px]">
+                          Worth Switching For
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {pivotInfo?.known && pivotInfo.mana_cost && (
+                            <RenderManaCost costStr={pivotInfo.mana_cost} size={11} />
+                          )}
+                          {renderGradeWr(pivot)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-sans text-[12px] text-white font-semibold truncate">
+                          {pivot.card_name}
+                        </span>
+                        <span className="text-[11px] font-sans text-amber-200/80 truncate">
+                          — {pivot.reason}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
-          )}
-          {evaluation.best_for_colors && (
-            <div className="px-2.5 py-1.5 border border-sky-500/40 bg-sky-500/[0.07] rounded-none">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-sans font-bold uppercase tracking-wider text-sky-300 text-[11px]">
-                  Best For Your Deck
-                </span>
-                <span className="font-sans text-[13px] text-white font-semibold truncate">
-                  {evaluation.best_for_colors.card_name}
-                </span>
-              </div>
-              <div className="text-xs font-sans text-neutral-300 truncate mt-0.5">
-                {evaluation.best_for_colors.reason}
-              </div>
-            </div>
-          )}
-          {evaluation.pivot_flag && (
-            <div className="px-2.5 py-1.5 border border-amber-400/50 bg-amber-500/[0.08] rounded-none">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-sans font-bold uppercase tracking-wider text-amber-300 text-[11px]">
-                  Worth Switching For
-                </span>
-                <span className="font-sans text-[13px] text-white font-semibold truncate">
-                  {evaluation.pivot_flag.card_name}
-                </span>
-              </div>
-              <div className="text-xs font-sans text-amber-200/85 truncate mt-0.5">
-                {evaluation.pivot_flag.reason}
-              </div>
-            </div>
-          )}
-        </div>
+          );
+        })()
       )}
 
       {/* Pack Table Header */}
@@ -829,7 +1008,9 @@ export const DraftOverlayView: React.FC = () => {
               >
                 <CardImage
                   name={hoveredCard.card.name}
-                  setCode={hoveredCard.card.set_code || undefined}
+                  printing={
+                    hoveredCard.card.set_code ? { setCode: hoveredCard.card.set_code } : undefined
+                  }
                   version="normal"
                   className="w-full h-auto block"
                 />
