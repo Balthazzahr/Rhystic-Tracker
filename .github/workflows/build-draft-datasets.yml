@@ -4,19 +4,23 @@ on:
   workflow_dispatch:
     inputs:
       expansion:
-        description: "MTGA set code (e.g. TRK)"
+        description: "MTGA set code (e.g. TRK) or ALL to sync top recent sets from 17Lands catalog"
         required: true
-        default: "TRK"
+        default: "ALL"
       format:
-        description: "17Lands format (e.g. PremierDraftCombined, PremierDraft, QuickDraft)"
-        required: true
+        description: "17Lands format when syncing a single set (ignored when expansion=ALL)"
+        required: false
         default: "PremierDraftCombined"
+      max_sets:
+        description: "Number of recent sets to sync when expansion=ALL"
+        required: false
+        default: "10"
       dataset_host:
         description: "Public dataset host (configurable)"
         required: false
         default: "https://data.17landscapes.com"
   schedule:
-    # Weekly refresh on Mondays at 06:00 UTC
+    # Weekly refresh on Mondays at 06:00 UTC (auto-discovers newly published sets)
     - cron: "0 6 * * 1"
 
 permissions:
@@ -45,18 +49,27 @@ jobs:
             git archive datasets | tar -x -C datasets_out
           fi
 
-      - name: Download & aggregate 17Lands CC BY 4.0 public dataset (fails loudly on error)
+      - name: Download & aggregate 17Lands CC BY 4.0 public datasets (fails loudly on error)
         env:
-          EXPANSION: ${{ github.event.inputs.expansion || 'TRK' }}
+          EXPANSION: ${{ github.event.inputs.expansion || 'ALL' }}
           FORMAT: ${{ github.event.inputs.format || 'PremierDraftCombined' }}
+          MAX_SETS: ${{ github.event.inputs.max_sets || '10' }}
           RHYSTIC_17LANDS_HOST: ${{ github.event.inputs.dataset_host || 'https://data.17landscapes.com' }}
         run: |
           set -euo pipefail
-          python3 scripts/aggregate_17lands_public.py \
-            --set "$EXPANSION" \
-            --format "$FORMAT" \
-            --host "$RHYSTIC_17LANDS_HOST" \
-            --out-dir datasets_out
+          if [ "$EXPANSION" = "ALL" ]; then
+            python3 scripts/aggregate_17lands_public.py \
+              --sync-catalog \
+              --max-sets "$MAX_SETS" \
+              --host "$RHYSTIC_17LANDS_HOST" \
+              --out-dir datasets_out
+          else
+            python3 scripts/aggregate_17lands_public.py \
+              --set "$EXPANSION" \
+              --format "$FORMAT" \
+              --host "$RHYSTIC_17LANDS_HOST" \
+              --out-dir datasets_out
+          fi
 
       - name: Publish compact JSON to datasets branch
         run: |

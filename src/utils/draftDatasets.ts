@@ -93,3 +93,64 @@ export async function refreshDraftRatingsFromDatasetsBranch(
       .join(', ')}).`,
   };
 }
+
+const AUTO_CHECK_COOLDOWN_MS = 15 * 60 * 1000; // 15 min per-set session cooldown
+const STALE_TTL_MS = 24 * 60 * 60 * 1000; // 24h stale-while-revalidate TTL
+const lastAutoCheckByKey = new Map<string, number>();
+const inFlightAutoFetch = new Map<string, Promise<RefreshDatasetsResult | null>>();
+
+/**
+ * Automatic stale-while-revalidate ratings check.
+ * Silently fetches & caches 17Lands CC BY 4.0 datasets from the `datasets`
+ * branch when the requested set (or any set on first launch) is missing or
+ * older than 24 hours — so users never have to click Refresh Ratings manually.
+ */
+export async function ensureFreshDraftRatings(
+  preferredSet?: string | null,
+  baseUrl: string = DEFAULT_DATASETS_BASE_URL
+): Promise<RefreshDatasetsResult | null> {
+  const key = (preferredSet || '__DEFAULT__').trim().toUpperCase();
+  const now = Date.now();
+  const lastCheck = lastAutoCheckByKey.get(key) || 0;
+  if (now - lastCheck < AUTO_CHECK_COOLDOWN_MS) {
+    return null;
+  }
+  const existing = inFlightAutoFetch.get(key);
+  if (existing) {
+    return existing;
+  }
+
+  const task = (async (): Promise<RefreshDatasetsResult | null> => {
+    try {
+      const cached = await invoke<DraftRatingsDatasetSummary[]>('get_draft_datasets_status');
+      const realCached = (cached || []).filter((d) => !d.is_test_fixture);
+      const targetSet = preferredSet?.trim().toUpperCase() || null;
+
+      const matching = targetSet
+        ? realCached.filter((d) => d.expansion.toUpperCase() === targetSet)
+        : realCached;
+
+      const hasFresh = matching.some((d) => {
+        const ts = Date.parse(d.fetched_at);
+        return Number.isFinite(ts) && now - ts < STALE_TTL_MS;
+      });
+
+      lastAutoCheckByKey.set(key, Date.now());
+      if (hasFresh) {
+        return null;
+      }
+
+      return await refreshDraftRatingsFromDatasetsBranch(targetSet, baseUrl);
+    } catch (err) {
+      // Non-fatal background check; retry allowed after cooldown
+      lastAutoCheckByKey.set(key, Date.now());
+      console.warn('Background draft ratings auto-fetch skipped:', err);
+      return null;
+    } finally {
+      inFlightAutoFetch.delete(key);
+    }
+  })();
+
+  inFlightAutoFetch.set(key, task);
+  return task;
+}

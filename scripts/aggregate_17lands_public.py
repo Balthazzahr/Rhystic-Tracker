@@ -39,6 +39,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DEFAULT_HOST = "https://data.17landscapes.com"
+DEFAULT_CATALOG_URL = "https://www.17lands.com/api/public_datasets"
 MIN_SAMPLE_GAMES = 500
 GUILD_PAIRS = ("WU", "UB", "BR", "RG", "GW", "WB", "UR", "BG", "RW", "GU")
 ATTRIBUTION_TEXT = (
@@ -558,6 +559,107 @@ def run_self_test() -> int:
     return 0
 
 
+def sync_from_catalog(
+    out_dir: Path,
+    catalog_url: str,
+    host: str,
+    max_sets: int = 8,
+    include_trad: bool = False,
+) -> int:
+    """
+    Discover the most recent MTGA draft sets from 17Lands' official public
+    dataset catalog, skip any (expansion, format) already up-to-date in
+    manifest.json, and aggregate missing/updated datasets into out_dir.
+    """
+    print(f"Fetching 17Lands public dataset catalog: {catalog_url}")
+    raw_catalog = download_bytes(catalog_url, timeout=60)
+    catalog = json.loads(raw_catalog.decode("utf-8"))
+    if not isinstance(catalog, list) or not catalog:
+        raise RuntimeError("17Lands public dataset catalog returned empty or non-list payload")
+
+    # Group valid draft entries by expansion in catalog order (newest first).
+    by_exp: dict[str, list[dict]] = {}
+    exp_order: list[str] = []
+    for item in catalog:
+        if not isinstance(item, dict):
+            continue
+        exp = str(item.get("expansion") or "").strip().upper()
+        # Keep clean MTGA expansion codes (e.g. TRK, FRA, HOB, FDN), skip cubes/spaces.
+        if not exp or not exp.isalnum() or len(exp) > 6:
+            continue
+        ev = str(item.get("event_type") or "").strip()
+        urls = item.get("urls") or {}
+        if not urls.get("draft") or not urls.get("game"):
+            continue
+        if ev not in ("PremierDraftCombined", "PremierDraft", "QuickDraft", "PickTwoDraft", "TradDraft"):
+            continue
+        if exp not in by_exp:
+            by_exp[exp] = []
+            exp_order.append(exp)
+        by_exp[exp].append(item)
+
+    target_exps = exp_order[: max(1, max_sets)]
+
+    # Load existing manifest to skip unchanged (expansion, format) pairs.
+    existing_dates: dict[tuple[str, str], str] = {}
+    manifest_path = out_dir / "manifest.json"
+    if manifest_path.is_file():
+        try:
+            m = json.loads(manifest_path.read_text(encoding="utf-8"))
+            for d in m.get("datasets", []):
+                existing_dates[(d["expansion"].upper(), d["format"])] = str(d.get("dataset_date", ""))
+        except Exception:
+            pass
+
+    plan: list[tuple[str, str, str, str, str]] = []
+    for exp in target_exps:
+        entries = {e["event_type"]: e for e in by_exp[exp]}
+        chosen_formats: list[str] = []
+        if "PremierDraftCombined" in entries:
+            chosen_formats.append("PremierDraftCombined")
+        elif "PremierDraft" in entries:
+            chosen_formats.append("PremierDraft")
+        if "QuickDraft" in entries:
+            chosen_formats.append("QuickDraft")
+        if "PickTwoDraft" in entries:
+            chosen_formats.append("PickTwoDraft")
+        if include_trad and "TradDraft" in entries:
+            chosen_formats.append("TradDraft")
+        if not chosen_formats and "TradDraft" in entries:
+            chosen_formats.append("TradDraft")
+
+        for fmt in chosen_formats:
+            e = entries[fmt]
+            last_upd = str(e.get("last_updated") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+            cur_date = existing_dates.get((exp, fmt), "")
+            if cur_date and cur_date >= last_upd and (out_dir / f"{exp}_{fmt}.json").is_file():
+                print(f"  [skip] {exp} {fmt} already up to date ({cur_date} >= {last_upd})")
+                continue
+            urls = e["urls"]
+            plan.append((exp, fmt, last_upd, urls["draft"], urls["game"]))
+
+    if not plan:
+        print(f"All top {len(target_exps)} sets in manifest are already up to date.")
+        return 0
+
+    cards_url = f"{host.rstrip('/')}/analysis_data/cards/cards.csv"
+    print(f"Downloading shared cards metadata once: {cards_url}")
+    cards_bytes = download_bytes(cards_url)
+
+    for exp, fmt, last_upd, draft_url, game_url in plan:
+        print(f"Syncing {exp} {fmt} (updated {last_upd})...")
+        draft_bytes = download_bytes(draft_url, timeout=240)
+        game_bytes = download_bytes(game_url, timeout=240)
+        meta = parse_cards_csv(cards_bytes, exp)
+        d_stats = aggregate_draft_csv(draft_bytes)
+        g_stats, targets, total_games = aggregate_game_csv(game_bytes, meta)
+        payload = build_dataset_json(exp, fmt, meta, d_stats, g_stats, targets, total_games, last_upd)
+        out_file = write_dataset_and_manifest(out_dir, payload)
+        print(f"  -> Wrote {out_file} ({total_games:,} games, {len(payload['filters']['ALL']['cards'])} cards)")
+
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Aggregate 17Lands CC BY 4.0 Public Data Sets into compact JSON."
@@ -574,6 +676,27 @@ def main() -> int:
         default=os.environ.get("RHYSTIC_17LANDS_HOST", DEFAULT_HOST),
         help=f"Configurable public dataset host (default: {DEFAULT_HOST})",
     )
+    parser.add_argument(
+        "--sync-catalog",
+        action="store_true",
+        help="Auto-discover and sync the latest active MTGA draft sets from 17Lands' public catalog",
+    )
+    parser.add_argument(
+        "--catalog-url",
+        default=os.environ.get("RHYSTIC_17LANDS_CATALOG_URL", DEFAULT_CATALOG_URL),
+        help=f"Public dataset catalog URL (default: {DEFAULT_CATALOG_URL})",
+    )
+    parser.add_argument(
+        "--max-sets",
+        type=int,
+        default=8,
+        help="Maximum number of recent sets to sync in --sync-catalog mode (default: 8)",
+    )
+    parser.add_argument(
+        "--include-trad",
+        action="store_true",
+        help="Also sync TradDraft alongside Premier/Quick/PickTwo in --sync-catalog mode",
+    )
     parser.add_argument("--out-dir", default="datasets", help="Output directory for JSON + manifest.json")
     parser.add_argument("--self-test", action="store_true", help="Run offline unit self-test")
     args = parser.parse_args()
@@ -581,8 +704,17 @@ def main() -> int:
     if args.self_test:
         return run_self_test()
 
+    if args.sync_catalog:
+        return sync_from_catalog(
+            Path(args.out_dir),
+            args.catalog_url,
+            args.host,
+            max_sets=args.max_sets,
+            include_trad=args.include_trad,
+        )
+
     if not args.expansion:
-        parser.error("--set is required (or pass --self-test)")
+        parser.error("--set or --sync-catalog is required (or pass --self-test)")
 
     exp = args.expansion.strip().upper()
     fmt = args.fmt.strip()

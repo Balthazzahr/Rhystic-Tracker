@@ -11,6 +11,7 @@ export interface GeneralTabProps {
   matchAutoSwitch: boolean;
   matchAlwaysOnTop: boolean;
   matchAutoOpenDeckTracker?: boolean;
+  matchAutoOpenDraftOverlay?: boolean;
   matchAudioCues: boolean;
   matchExcludeSparky: boolean;
   matchConfirmDelete: boolean;
@@ -26,6 +27,7 @@ export interface GeneralTabProps {
   liveHudAlwaysOnTop: boolean;
   autoOpenDeckTracker?: boolean;
   rememberDeckTrackerPosition?: boolean;
+  autoOpenDraftOverlay?: boolean;
   excludeSparkyMatches: boolean;
   enableAudioCues: boolean;
   confirmDeckDelete: boolean;
@@ -45,6 +47,7 @@ export interface GeneralTabProps {
   onToggleAlwaysOnTop: (val: boolean) => void;
   onToggleAutoOpenDeckTracker?: (val: boolean) => void;
   onToggleRememberDeckTrackerPosition?: (val: boolean) => void;
+  onToggleAutoOpenDraftOverlay?: (val: boolean) => void;
   onToggleExcludeSparky: (val: boolean) => void;
   onToggleAudioCues: (val: boolean) => void;
   onToggleConfirmDeckDelete: (val: boolean) => void;
@@ -63,6 +66,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   matchAutoSwitch,
   matchAlwaysOnTop,
   matchAutoOpenDeckTracker,
+  matchAutoOpenDraftOverlay,
   matchAudioCues,
   matchExcludeSparky,
   matchConfirmDelete,
@@ -76,6 +80,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   liveHudAlwaysOnTop,
   autoOpenDeckTracker,
   rememberDeckTrackerPosition,
+  autoOpenDraftOverlay,
   excludeSparkyMatches,
   enableAudioCues,
   confirmDeckDelete,
@@ -91,6 +96,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   onToggleAlwaysOnTop,
   onToggleAutoOpenDeckTracker,
   onToggleRememberDeckTrackerPosition,
+  onToggleAutoOpenDraftOverlay,
   onToggleExcludeSparky,
   onToggleAudioCues,
   onToggleConfirmDeckDelete,
@@ -104,7 +110,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Application Behavior Sub-section */}
-      {(matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAutoOpenDeckTracker || matchAudioCues || matchExcludeSparky || matchConfirmDelete || matchAllowDelete || !isSearching) && (
+      {(matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAutoOpenDeckTracker || matchAutoOpenDraftOverlay || matchAudioCues || matchExcludeSparky || matchConfirmDelete || matchAllowDelete || !isSearching) && (
         <div className="space-y-3">
           <div className="border-b border-white/10 pb-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
@@ -265,6 +271,37 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
                     style={rememberDeckTrackerPosition ? { backgroundColor: MTG_COLORS.green.base } : undefined}
                     className={`inline-block h-3.5 w-3.5 transform transition-transform ${
                       rememberDeckTrackerPosition ? 'translate-x-5' : 'translate-x-0.5 bg-neutral-500'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
+
+            {/* Auto Open Live Draft Overlay */}
+            {(matchAutoOpenDraftOverlay || !isSearching) && (
+              <div className="flex items-center justify-between py-3">
+                <div className="space-y-0.5 pr-4">
+                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                    Auto-Open Live Draft Overlay
+                  </p>
+                  <p className="text-xs font-sans text-neutral-400">
+                    Automatically open the floating Live Draft Helper overlay when you enter a draft in MTG Arena. Closing it dismisses it for the rest of that draft.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoOpenDraftOverlay}
+                  onClick={() => onToggleAutoOpenDraftOverlay?.(!autoOpenDraftOverlay)}
+                  style={autoOpenDraftOverlay ? { backgroundColor: MTG_COLORS.green.bg, borderColor: MTG_COLORS.green.border } : undefined}
+                  className={`relative inline-flex items-center h-5 w-10 shrink-0 cursor-pointer border transition-colors ${
+                    autoOpenDraftOverlay ? '' : 'bg-white/[0.04] border-white/15'
+                  }`}
+                >
+                  <span
+                    style={autoOpenDraftOverlay ? { backgroundColor: MTG_COLORS.green.base } : undefined}
+                    className={`inline-block h-3.5 w-3.5 transform transition-transform ${
+                      autoOpenDraftOverlay ? 'translate-x-5' : 'translate-x-0.5 bg-neutral-500'
                     }`}
                   />
                 </button>

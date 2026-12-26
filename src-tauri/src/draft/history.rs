@@ -28,6 +28,11 @@ pub struct DraftSessionSummary {
     pub matched_deck_count: i64,
     /// Average (picked_gih_wr - top_gih_wr) across rated picks (<= 0; closer to 0 = less value left on table).
     pub avg_wr_delta: Option<f64>,
+    /// Linked Draft matches played after this real draft started (0 for simulated drafts).
+    pub match_wins: i64,
+    pub match_losses: i64,
+    /// True on a completed trophy run (7 wins in Bo1 Draft, or 3–0 in Traditional Draft).
+    pub is_trophy: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -287,11 +292,86 @@ pub async fn list_draft_history(
     .await
     .map_err(|e| e.to_string())?;
 
+    // Pre-compute next real draft timestamp per session so real Draft matches are
+    // bounded cleanly to each draft's active window without double-counting.
+    let real_started_times: Vec<String> = sessions
+        .iter()
+        .filter(|r| r.get::<i64, _>("is_simulated") == 0)
+        .map(|r| r.get::<String, _>("started_at"))
+        .collect();
+
     let mut out = Vec::with_capacity(sessions.len());
     for row in sessions {
         let draft_id: String = row.get("draft_id");
+        let is_simulated = row.get::<i64, _>("is_simulated") != 0;
+        let started_at: String = row.get("started_at");
+        let format: String = row.get("format");
         let pool_json: String = row.get("picked_pool_json");
         let pool_ids: Vec<u32> = serde_json::from_str(&pool_json).unwrap_or_default();
+
+        // Link real (non-simulated) draft sessions to Draft matches played in their time window.
+        let (match_wins, match_losses, is_trophy) = if is_simulated {
+            (0, 0, false)
+        } else {
+            let next_real_start = real_started_times
+                .iter()
+                .filter(|t| t.as_str() > started_at.as_str())
+                .min()
+                .cloned();
+
+            let match_rows = if let Some(ref end_ts) = next_real_start {
+                sqlx::query(
+                    "SELECT result FROM matches \
+                     WHERE lower(format) LIKE '%draft%' \
+                       AND timestamp >= ? AND timestamp < ? \
+                     ORDER BY timestamp ASC \
+                     LIMIT 10",
+                )
+                .bind(&started_at)
+                .bind(end_ts)
+                .fetch_all(db.pool())
+                .await
+                .unwrap_or_default()
+            } else {
+                sqlx::query(
+                    "SELECT result FROM matches \
+                     WHERE lower(format) LIKE '%draft%' \
+                       AND timestamp >= ? \
+                     ORDER BY timestamp ASC \
+                     LIMIT 10",
+                )
+                .bind(&started_at)
+                .fetch_all(db.pool())
+                .await
+                .unwrap_or_default()
+            };
+
+            let is_trad = format.to_ascii_lowercase().contains("trad");
+            let mut wins = 0i64;
+            let mut losses = 0i64;
+            for mr in match_rows {
+                let res: String = mr.get("result");
+                let r_low = res.to_ascii_lowercase();
+                if r_low.contains("win") || r_low == "victory" {
+                    wins += 1;
+                } else if r_low.contains("loss") || r_low == "defeat" {
+                    losses += 1;
+                }
+                if is_trad {
+                    if wins + losses >= 3 {
+                        break;
+                    }
+                } else if wins >= 7 || losses >= 3 {
+                    break;
+                }
+            }
+            let trophy = if is_trad {
+                wins >= 3 && losses == 0
+            } else {
+                wins >= 7
+            };
+            (wins, losses, trophy)
+        };
 
         let pick_rows = sqlx::query(
             "SELECT picked_grp_ids_json, top_rated_grp_id, best_deck_grp_id, top_gih_wr, picked_gih_wr \
@@ -338,11 +418,11 @@ pub async fn list_draft_history(
             draft_id,
             event_name: row.get("event_name"),
             set_code: row.get("set_code"),
-            format: row.get("format"),
+            format,
             picks_per_step: row.get::<i32, _>("picks_per_step").max(1) as u8,
             source: row.get("source"),
-            is_simulated: row.get::<i64, _>("is_simulated") != 0,
-            started_at: row.get("started_at"),
+            is_simulated,
+            started_at,
             completed_at: row.get("completed_at"),
             pick_count,
             pool_count: pool_ids.len(),
@@ -354,6 +434,9 @@ pub async fn list_draft_history(
             } else {
                 None
             },
+            match_wins,
+            match_losses,
+            is_trophy,
         });
     }
     Ok(out)
@@ -603,5 +686,54 @@ mod tests {
         delete_draft_session(&db, &draft_id).await.unwrap();
         let after = list_draft_history(&db, 50).await.unwrap();
         assert!(!after.iter().any(|s| s.draft_id == draft_id));
+    }
+
+    #[tokio::test]
+    async fn links_real_draft_to_draft_matches_and_detects_trophy() {
+        let db = DatabaseManager::init().await.unwrap();
+        let draft_id = format!("real-draft-trophy-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(2));
+        upsert_draft_session_start(
+            &db,
+            &draft_id,
+            "PremierDraft_TRK",
+            "TRK",
+            "Premier Draft",
+            1,
+            "Log",
+            false,
+        )
+        .await
+        .unwrap();
+
+        // Set deterministic draft start timestamp before 8 linked matches (7 wins, 1 loss).
+        sqlx::query("UPDATE draft_sessions SET started_at = '2026-12-25T10:00:00Z' WHERE draft_id = ?")
+            .bind(&draft_id)
+            .execute(db.pool())
+            .await
+            .unwrap();
+
+        for i in 0..8 {
+            let mid = format!("draft-match-link-{draft_id}-{i}");
+            let ts = format!("2026-12-25T10:{:02}:00Z", 10 + i * 5);
+            let res = if i == 2 { "LOSS" } else { "WIN" };
+            sqlx::query(
+                "INSERT INTO matches (id, timestamp, date_str, format, result, duration_seconds, turns, going_first) \
+                 VALUES (?, ?, '2026-12-25', 'Premier Draft', ?, 300, 7, 1)",
+            )
+            .bind(&mid)
+            .bind(&ts)
+            .bind(res)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        }
+
+        let history = list_draft_history(&db, 50).await.unwrap();
+        let entry = history.iter().find(|s| s.draft_id == draft_id).unwrap();
+        assert_eq!(entry.match_wins, 7);
+        assert_eq!(entry.match_losses, 1);
+        assert!(entry.is_trophy, "7-1 Bo1 Premier Draft must be flagged as a trophy");
+
+        delete_draft_session(&db, &draft_id).await.unwrap();
     }
 }

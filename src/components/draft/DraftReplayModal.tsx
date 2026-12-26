@@ -32,6 +32,9 @@ export interface DraftSessionSummary {
   matched_top_count: number;
   matched_deck_count: number;
   avg_wr_delta: number | null;
+  match_wins: number;
+  match_losses: number;
+  is_trophy: boolean;
 }
 
 interface ReplayCardInfo {

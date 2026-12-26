@@ -27,6 +27,7 @@ import { RankedLadderView } from './components/RankedLadderView';
 import { DeckLibraryView } from './components/DeckLibraryView';
 import { LiveHUDView } from './components/LiveHUDView';
 import { DraftView } from './components/draft/DraftView';
+import { ensureFreshDraftRatings } from './utils/draftDatasets';
 import { CardInspectorModal } from './components/CardInspectorModal';
 import { FirstTimeSetupWizard } from './components/FirstTimeSetupWizard';
 import { AvatarOnboardingModal } from './components/AvatarOnboardingModal';
@@ -204,6 +205,47 @@ export default function App() {
       setActiveTab('draft');
     });
     return () => {
+      unlistenPromise.then((fn) => fn());
+    };
+  }, []);
+
+  // Auto-open Live Draft Overlay once per real MTGA draft + auto-fetch 17Lands ratings for the active set
+  const autoOpenedDraftIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    let mounted = true;
+    const handleDraftUpdate = async () => {
+      try {
+        const state = await invoke<{
+          phase: string;
+          draft_id: string | null;
+          set_code: string | null;
+        }>('get_draft_state');
+        if (!mounted || !state) return;
+        if (state.set_code) {
+          ensureFreshDraftRatings(state.set_code).catch(() => {});
+        }
+        const isRealLiveDraft =
+          state.phase === 'drafting' &&
+          Boolean(state.draft_id) &&
+          !state.draft_id!.startsWith('sim-');
+        if (
+          isRealLiveDraft &&
+          state.draft_id &&
+          !autoOpenedDraftIdsRef.current.has(state.draft_id) &&
+          localStorage.getItem('autoOpenDraftOverlay') !== 'false'
+        ) {
+          autoOpenedDraftIdsRef.current.add(state.draft_id);
+          invoke('open_draft_overlay_window').catch(console.error);
+        }
+      } catch {
+        // Ignore transient IPC errors on startup
+      }
+    };
+    const unlistenPromise = listen('draft-state-updated', () => {
+      handleDraftUpdate();
+    });
+    return () => {
+      mounted = false;
       unlistenPromise.then((fn) => fn());
     };
   }, []);

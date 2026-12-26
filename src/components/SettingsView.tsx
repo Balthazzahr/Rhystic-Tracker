@@ -61,6 +61,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [rememberDeckTrackerPosition, setRememberDeckTrackerPosition] = useState(() => {
     return localStorage.getItem('rememberDeckTrackerPosition') !== 'false';
   });
+  const [autoOpenDraftOverlay, setAutoOpenDraftOverlay] = useState(() => {
+    return localStorage.getItem('autoOpenDraftOverlay') !== 'false';
+  });
   const [enableAudioCues, setEnableAudioCues] = useState(() => {
     return localStorage.getItem('enableAudioCues') !== 'false';
   });
@@ -339,6 +342,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       });
       localStorage.removeItem('deckTrackerSavedPosition');
     }
+  };
+
+  const handleToggleAutoOpenDraftOverlay = (val: boolean) => {
+    setAutoOpenDraftOverlay(val);
+    localStorage.setItem('autoOpenDraftOverlay', String(val));
   };
 
   const handleToggleAudioCues = (val: boolean) => {
@@ -774,6 +782,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const matchAutoSwitch = matchesSearch(['auto-switch', 'auto switch', 'live match', 'live hud', 'game start', 'automatic', 'tab switch']);
   const matchAlwaysOnTop = matchesSearch(['always on top', 'pin window', 'floating', 'overlay', 'window pin', 'hud pin', 'borderless']);
   const matchAutoOpenDeckTracker = matchesSearch(['deck tracker', 'live deck tracker', 'overlay', 'auto open', 'remember position', 'screen position', 'pop up', 'floating deck']);
+  const matchAutoOpenDraftOverlay = matchesSearch(['draft', 'draft helper', 'draft overlay', 'live draft', 'auto open', 'pop up', '17lands']);
   const matchAudioCues = matchesSearch(['audio', 'sound', 'cues', 'sound effects', 'alerts', 'notifications', 'victory fanfare', 'chime']);
   const matchExcludeSparky = matchesSearch(['sparky', 'bot', 'tutorial', 'color challenge', 'exclude bot', 'practice', 'filter bot']);
   const matchAutoExport = matchesSearch(['auto-export', 'export', 'csv', 'json', 'spreadsheet', 'match archive', 'dump']);
@@ -941,7 +950,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* ========================================================================= */}
           {/* SECTION: GENERAL & BEHAVIOR                                              */}
           {/* ========================================================================= */}
-          {(!isSearching ? activeTab === 'general' : (matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAutoOpenDeckTracker || matchAudioCues || matchExcludeSparky || matchAutoExport || matchConfirmDelete || matchAllowDelete || matchStartupTab || matchPersistDashboardPage || matchSetupWizard)) && (
+          {(!isSearching ? activeTab === 'general' : (matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAutoOpenDeckTracker || matchAutoOpenDraftOverlay || matchAudioCues || matchExcludeSparky || matchAutoExport || matchConfirmDelete || matchAllowDelete || matchStartupTab || matchPersistDashboardPage || matchSetupWizard)) && (
             <GeneralTab
               palette={palette}
               isSearching={isSearching}
@@ -949,6 +958,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               matchAutoSwitch={matchAutoSwitch}
               matchAlwaysOnTop={matchAlwaysOnTop}
               matchAutoOpenDeckTracker={matchAutoOpenDeckTracker}
+              matchAutoOpenDraftOverlay={matchAutoOpenDraftOverlay}
               matchAudioCues={matchAudioCues}
               matchExcludeSparky={matchExcludeSparky}
               matchConfirmDelete={matchConfirmDelete}
@@ -962,6 +972,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               liveHudAlwaysOnTop={liveHudAlwaysOnTop}
               autoOpenDeckTracker={autoOpenDeckTracker}
               rememberDeckTrackerPosition={rememberDeckTrackerPosition}
+              autoOpenDraftOverlay={autoOpenDraftOverlay}
               excludeSparkyMatches={excludeSparkyMatches}
               enableAudioCues={enableAudioCues}
               confirmDeckDelete={confirmDeckDelete}
@@ -977,6 +988,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
               onToggleAutoOpenDeckTracker={handleToggleAutoOpenDeckTracker}
               onToggleRememberDeckTrackerPosition={handleToggleRememberDeckTrackerPosition}
+              onToggleAutoOpenDraftOverlay={handleToggleAutoOpenDraftOverlay}
               onToggleExcludeSparky={handleToggleExcludeSparky}
               onToggleAudioCues={handleToggleAudioCues}
               onToggleConfirmDeckDelete={handleToggleConfirmDeckDelete}

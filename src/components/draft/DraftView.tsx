@@ -8,6 +8,7 @@ import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
 import {
   refreshDraftRatingsFromDatasetsBranch,
+  ensureFreshDraftRatings,
   DraftRatingsDatasetSummary,
 } from '../../utils/draftDatasets';
 import { DraftReplayModal, DraftSessionSummary } from './DraftReplayModal';
@@ -481,6 +482,22 @@ export const DraftView: React.FC<DraftViewProps> = ({
       unlistenPromise.then((fn) => fn());
     };
   }, [refresh]);
+
+  // Automatic stale-while-revalidate ratings fetch: quietly loads 17Lands ratings
+  // on first open or whenever entering a new draft set (zero manual Refresh clicks needed).
+  useEffect(() => {
+    let cancelled = false;
+    ensureFreshDraftRatings(draftState?.set_code)
+      .then((res) => {
+        if (!cancelled && res && res.loaded.length > 0) {
+          refresh();
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [draftState?.set_code, refresh]);
 
   useEffect(() => {
     setPendingPicks([]);
@@ -2074,6 +2091,27 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       </div>
 
                       <div className="col-span-3 text-center font-mono text-xs tabular-nums text-neutral-200 flex items-center justify-center gap-2 flex-wrap">
+                        {(item.match_wins > 0 || item.match_losses > 0) && (
+                          <span
+                            title={
+                              item.is_trophy
+                                ? `Trophy run! ${item.match_wins}–${item.match_losses} in linked Draft matches`
+                                : `${item.match_wins}–${item.match_losses} in linked Draft matches`
+                            }
+                            className={`px-1.5 py-0 border font-bold ${
+                              item.is_trophy
+                                ? 'border-yellow-400/75 bg-yellow-500/20 text-yellow-200'
+                                : item.match_wins > item.match_losses
+                                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
+                                : item.match_wins < item.match_losses
+                                ? 'border-rose-400/50 bg-rose-500/15 text-rose-300'
+                                : 'border-white/20 bg-white/[0.05] text-neutral-200'
+                            }`}
+                          >
+                            {item.match_wins}–{item.match_losses}
+                            {item.is_trophy ? ' ★' : ''}
+                          </span>
+                        )}
                         <span>
                           {item.pick_count}p / {item.pool_count}c
                         </span>
