@@ -6,7 +6,7 @@ import { ManaPip } from '../ManaPip';
 import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
 import { DraftManaCurve } from './DraftManaCurve';
-import { DraftGradeBadge } from './DraftGradeBadge';
+import { DraftGradeBadge, mtgRarityColor } from './DraftGradeBadge';
 
 interface BuilderCardInfo {
   grp_id: number;
@@ -215,18 +215,7 @@ const cardTypeIconClass = (cardType: string | null): string => {
   return 'ms-multiple';
 };
 
-const rarityColor = (rarity: number): string => {
-  switch (rarity) {
-    case 5:
-      return '#F97316';
-    case 4:
-      return '#FBBF24';
-    case 3:
-      return '#38BDF8';
-    default:
-      return '#94A3B8';
-  }
-};
+const rarityColor = (rarity: number): string => mtgRarityColor(rarity);
 
 const gradeToneClass = (grade: string | null): string => {
   if (!grade) return 'text-amber-300';
@@ -965,10 +954,64 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
           </div>
 
           <div className="grid grid-cols-[repeat(auto-fit,minmax(235px,1fr))] gap-x-5 gap-y-3.5 items-start">
-            {groupedMain.map((group) => (
+            {groupedMain.map((group) => {
+              const renderGroupHeader = () => {
+                if (groupMode === 'mv') {
+                  const isSixPlus = group.label.startsWith('6');
+                  const sym = isSixPlus ? '6' : group.label.split(' ')[0];
+                  return (
+                    <span
+                      className="inline-flex items-center gap-1"
+                      title={`${group.label} (${group.total} ${group.total === 1 ? 'card' : 'cards'})`}
+                    >
+                      <ManaPip symbol={sym} size={18} />
+                      {isSixPlus && (
+                        <span className="font-mono text-xs font-bold text-neutral-200">+</span>
+                      )}
+                      <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400 ml-0.5">
+                        Mana
+                      </span>
+                    </span>
+                  );
+                }
+                if (groupMode === 'type') {
+                  return (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className={`ms ${cardTypeIconClass(group.label)} text-sm text-neutral-300`}
+                      />
+                      <span>{group.label}</span>
+                    </span>
+                  );
+                }
+                if (groupMode === 'color') {
+                  const symMap: Record<string, string> = {
+                    White: 'W',
+                    Blue: 'U',
+                    Black: 'B',
+                    Red: 'R',
+                    Green: 'G',
+                    Colorless: 'C',
+                  };
+                  const sym = symMap[group.label];
+                  return (
+                    <span className="inline-flex items-center gap-1.5">
+                      {sym ? (
+                        <ManaPip symbol={sym} size={14} />
+                      ) : (
+                        <span className="ms ms-multicolor text-sm text-amber-300" />
+                      )}
+                      <span>{group.label}</span>
+                    </span>
+                  );
+                }
+                return <span>{group.label}</span>;
+              };
+
+              return (
               <div key={group.label} className="space-y-0.5 min-w-0">
-                <div className="flex items-center justify-between pb-1 border-b border-white/10 text-xs font-mono font-bold text-neutral-200">
-                  <span>{group.label}</span>
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/10 text-xs font-mono font-bold text-neutral-200">
+                  {renderGroupHeader()}
                   <span className="text-neutral-400 tabular-nums">{group.total}</span>
                 </div>
                 <div className="divide-y divide-white/[0.04]">
@@ -1029,7 +1072,8 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
                   })}
                 </div>
               </div>
-            ))}
+              );
+            })}
 
             {/* Lands bucket */}
             <div className="space-y-0.5 min-w-0">

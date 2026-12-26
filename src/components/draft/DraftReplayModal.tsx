@@ -8,6 +8,12 @@ import { RenderManaCost } from '../../utils/manaUtils';
 import { useModalEscape } from '../../utils/modalStack';
 import { DraftManaCurve } from './DraftManaCurve';
 import { DraftDeckBuilder } from './DraftDeckBuilder';
+import {
+  DraftGradeBadge,
+  DraftRaritySymbol,
+  alsaToneClass,
+  mtgRarityColor,
+} from './DraftGradeBadge';
 
 export interface DraftSessionSummary {
   draft_id: string;
@@ -134,18 +140,7 @@ const cardTypeIconClass = (cardType: string | null): string => {
   return 'ms-multiple';
 };
 
-const rarityColor = (rarity: number): string => {
-  switch (rarity) {
-    case 5:
-      return '#F97316';
-    case 4:
-      return '#FBBF24';
-    case 3:
-      return '#38BDF8';
-    default:
-      return '#94A3B8';
-  }
-};
+const rarityColor = (rarity: number): string => mtgRarityColor(rarity);
 
 const rarityShort = (rarity: number): string => {
   switch (rarity) {
@@ -810,7 +805,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                               {card.known ? (
                                 <span
                                   className={`ms ${cardTypeIconClass(card.card_type)} text-[14px]`}
-                                  style={{ color: rarityColor(card.rarity) }}
+                                  style={{ color: card.rarity >= 4 ? rarityColor(card.rarity) : '#94A3B8' }}
                                   title={shortCardType(card.card_type)}
                                 />
                               ) : (
@@ -819,16 +814,12 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                             </div>
 
                             <div className="w-[22px] shrink-0 flex items-center justify-center">
-                              <span
-                                className="inline-block w-[18px] text-center py-0 font-mono text-[10px] font-bold border"
-                                style={{
-                                  color: rarityColor(card.rarity),
-                                  borderColor: `${rarityColor(card.rarity)}55`,
-                                  backgroundColor: `${rarityColor(card.rarity)}14`,
-                                }}
-                              >
-                                {rarityShort(card.rarity)}
-                              </span>
+                              <DraftRaritySymbol
+                                setCode={card.set_code || detail?.session.set_code}
+                                rarity={card.rarity}
+                                known={card.known}
+                                sizeClass="text-[16px]"
+                              />
                             </div>
 
                             <div className="flex-1 min-w-0 flex items-center gap-1.5">
@@ -873,15 +864,11 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                               )}
                             </div>
 
-                            <div className="w-[46px] shrink-0 text-center font-mono text-xs font-bold tabular-nums">
-                              {entry.letter_grade ? (
-                                <span className={gradeToneClass(entry.letter_grade)}>
-                                  {entry.letter_grade}
-                                </span>
-                              ) : entry.gih_games > 0 ? (
-                                <span className="text-amber-300 text-[11px]">Low</span>
+                            <div className="w-[46px] shrink-0 flex items-center justify-center">
+                              {entry.letter_grade || entry.gih_games > 0 ? (
+                                <DraftGradeBadge grade={entry.letter_grade} size="sm" />
                               ) : (
-                                <span className="text-neutral-600">—</span>
+                                <span className="text-neutral-600 font-mono text-xs">—</span>
                               )}
                             </div>
 
@@ -901,11 +888,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
 
                             <div className="w-[44px] shrink-0 text-center font-mono text-xs tabular-nums hidden sm:block">
                               {entry.alsa !== null ? (
-                                <span
-                                  className={
-                                    entry.alsa >= 6.5 ? 'text-amber-300' : 'text-neutral-300'
-                                  }
-                                >
+                                <span className={alsaToneClass(entry.alsa)}>
                                   {entry.alsa.toFixed(1)}
                                 </span>
                               ) : (

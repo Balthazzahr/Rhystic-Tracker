@@ -13,7 +13,14 @@ import {
 import { DraftReplayModal, DraftSessionSummary } from './DraftReplayModal';
 import { DraftManaCurve } from './DraftManaCurve';
 import { DraftDeckBuilder } from './DraftDeckBuilder';
-import { DraftGradeBadge, DraftReasonText } from './DraftGradeBadge';
+import {
+  DraftGradeBadge,
+  DraftReasonText,
+  DraftRaritySymbol,
+  alsaToneClass,
+  mtgRarityColor,
+} from './DraftGradeBadge';
+import { SetSymbol } from '../common/SetSymbol';
 
 interface DraftViewProps {
   palette?: {
@@ -219,8 +226,24 @@ const NotBuiltBadge: React.FC<{ stage?: string }> = ({ stage }) => (
   </span>
 );
 
-const renderOwnedDiamonds = (count: number) => {
+const renderOwnedDiamonds = (count: number, rarity: number = 0) => {
   const clamped = Math.max(0, Math.min(4, count));
+  const isUnownedRare = rarity >= 4 && clamped === 0;
+  if (isUnownedRare) {
+    const isMythic = rarity >= 5;
+    return (
+      <span
+        className={`inline-flex items-center justify-center px-1 py-0.5 border rounded-none font-mono text-xs tracking-tight whitespace-nowrap ${
+          isMythic
+            ? 'border-orange-500/80 bg-orange-500/15 text-orange-300'
+            : 'border-amber-400/75 bg-amber-500/15 text-amber-300'
+        }`}
+        title={`Unowned ${isMythic ? 'Mythic Rare' : 'Rare'} — 0 of 4 in your collection`}
+      >
+        ◇◇◇◇
+      </span>
+    );
+  }
   return (
     <span className="font-mono text-xs tracking-tight whitespace-nowrap" title={`${clamped} of 4 owned`}>
       {[0, 1, 2, 3].map((i) => (
@@ -260,18 +283,7 @@ const cardTypeIconClass = (cardType: string | null): string => {
   return 'ms-multiple';
 };
 
-const rarityColor = (rarity: number): string => {
-  switch (rarity) {
-    case 5:
-      return '#F97316';
-    case 4:
-      return '#FBBF24';
-    case 3:
-      return '#38BDF8';
-    default:
-      return '#94A3B8';
-  }
-};
+const rarityColor = (rarity: number): string => mtgRarityColor(rarity);
 
 const rarityShort = (rarity: number): string => {
   switch (rarity) {
@@ -1411,12 +1423,11 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       const isBestColors = evaluation?.best_for_colors?.grp_id === card.grp_id;
                       const isPivot = evaluation?.pivot_flag?.grp_id === card.grp_id;
                       const compactType = shortCardType(card.card_type);
-                      const rColor = card.known ? rarityColor(card.rarity) : '#FB7185';
-                      const rShort = card.known ? rarityShort(card.rarity) : '?';
+                      const rColor = card.known ? mtgRarityColor(card.rarity) : '#FB7185';
                       const rFull = !card.known
                         ? 'Unknown'
                         : card.rarity >= 5
-                        ? 'Mythic'
+                        ? 'Mythic Rare'
                         : card.rarity === 4
                         ? 'Rare'
                         : card.rarity === 3
@@ -1442,9 +1453,9 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         : undefined;
                       const leftAccent = isSelected
                         ? '#2DD4BF'
-                        : card.known && card.rarity >= 3
+                        : card.known && card.rarity >= 4
                         ? rColor
-                        : 'rgba(148, 163, 184, 0.25)';
+                        : 'rgba(255, 255, 255, 0.06)';
                       // When a card is BOTH Best Overall and Best For Your Deck, draw a bold 2px
                       // alternating teal + sky-blue dashed border and subtle diagonal stripe fill.
                       const highlightStyle: React.CSSProperties = isBothTopAndDeck
@@ -1489,7 +1500,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                             {card.known ? (
                               <span
                                 className={`ms ${cardTypeIconClass(card.card_type)} text-[14px] leading-none`}
-                                style={{ color: rColor }}
+                                style={{ color: card.rarity >= 4 ? rColor : '#94A3B8' }}
                               />
                             ) : (
                               <span className="font-mono text-xs text-rose-400">?</span>
@@ -1497,17 +1508,12 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           </div>
 
                           <div className="w-6 shrink-0 flex items-center justify-center">
-                            <span
-                              title={rFull}
-                              className="inline-flex items-center justify-center w-5 h-[18px] rounded-none border font-mono text-[11px] font-bold leading-none"
-                              style={{
-                                backgroundColor: `${rColor}22`,
-                                borderColor: `${rColor}66`,
-                                color: rColor,
-                              }}
-                            >
-                              {rShort}
-                            </span>
+                            <DraftRaritySymbol
+                              setCode={card.set_code || draftState?.set_code}
+                              rarity={card.rarity}
+                              known={card.known}
+                              sizeClass="text-[17px]"
+                            />
                           </div>
 
                           <div className="flex-1 min-w-[120px] flex items-center gap-1.5 overflow-hidden">
@@ -1605,7 +1611,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           {/* ALSA */}
                           <div className="w-[44px] shrink-0 text-center font-mono text-xs tabular-nums hidden md:block">
                             {score?.alsa !== null && score?.alsa !== undefined ? (
-                              <span className={score.alsa >= 6.5 ? 'text-amber-300' : 'text-neutral-300'}>
+                              <span className={alsaToneClass(score.alsa)}>
                                 {score.alsa.toFixed(1)}
                               </span>
                             ) : (
@@ -1635,7 +1641,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
                           <div className="w-[56px] shrink-0 text-center">
                             {card.known ? (
-                              renderOwnedDiamonds(card.owned_count)
+                              renderOwnedDiamonds(card.owned_count, card.rarity)
                             ) : (
                               <span className="text-neutral-600 font-mono">—</span>
                             )}
@@ -1951,9 +1957,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       </div>
 
                       <div className="col-span-1 flex items-center justify-center gap-1.5 font-mono text-xs font-semibold text-neutral-100">
-                        <span
-                          className={`ss ss-${item.set_code.toLowerCase()} text-base text-neutral-300`}
-                        />
+                        <SetSymbol setCode={item.set_code} className="text-base text-neutral-300" />
                         <span>{item.set_code}</span>
                       </div>
 

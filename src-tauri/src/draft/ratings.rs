@@ -2163,10 +2163,15 @@ pub fn evaluate_pack_pure(
     let best_for_colors = best_for_colors_card.map(|c| {
         let reasons = deck_reasons.get(&c.grp_id).cloned().unwrap_or_default();
         let grade = c.letter_grade.as_deref().unwrap_or("Low Sample");
+        let flex_suffix = if commitment < 0.40 {
+            " · staying flexible early"
+        } else {
+            ""
+        };
         let reason = if !reasons.is_empty() {
-            format!("{grade} — {} (deck weight {:.0}%)", reasons.join(" · "), commitment * 100.0)
+            format!("{grade} — {}{flex_suffix}", reasons.join(" · "))
         } else if let Some(pair) = target_pair.as_deref() {
-            format!("{grade} — strongest pick even off-colour for {pair} (early weight {:.0}%)", commitment * 100.0)
+            format!("{grade} — Strongest pick even off-colour for {pair} (still open early)")
         } else {
             "Open pool — matches Best Overall until colours & curve commit".to_string()
         };

@@ -808,6 +808,72 @@ fn build_single_deck(
     }
 }
 
+fn guild_or_tri_name(color_pair: &str, splash_colors: &[String]) -> String {
+    let mut cols: HashSet<char> = color_pair.chars().collect();
+    for s in splash_colors {
+        for ch in s.chars() {
+            cols.insert(ch);
+        }
+    }
+    let has = |c: char| cols.contains(&c);
+    if cols.len() == 3 {
+        if has('W') && has('U') && has('G') {
+            return "Bant".to_string();
+        }
+        if has('W') && has('U') && has('B') {
+            return "Esper".to_string();
+        }
+        if has('U') && has('B') && has('R') {
+            return "Grixis".to_string();
+        }
+        if has('B') && has('R') && has('G') {
+            return "Jund".to_string();
+        }
+        if has('R') && has('G') && has('W') {
+            return "Naya".to_string();
+        }
+        if has('W') && has('B') && has('G') {
+            return "Abzan".to_string();
+        }
+        if has('U') && has('R') && has('W') {
+            return "Jeskai".to_string();
+        }
+        if has('B') && has('G') && has('U') {
+            return "Sultai".to_string();
+        }
+        if has('R') && has('W') && has('B') {
+            return "Mardu".to_string();
+        }
+        if has('G') && has('U') && has('R') {
+            return "Temur".to_string();
+        }
+    }
+    match color_pair {
+        "WU" | "UW" => "Azorius".to_string(),
+        "UB" | "BU" => "Dimir".to_string(),
+        "BR" | "RB" => "Rakdos".to_string(),
+        "RG" | "GR" => "Gruul".to_string(),
+        "GW" | "WG" => "Selesnya".to_string(),
+        "WB" | "BW" => "Orzhov".to_string(),
+        "UR" | "RU" => "Izzet".to_string(),
+        "BG" | "GB" => "Golgari".to_string(),
+        "RW" | "WR" => "Boros".to_string(),
+        "GU" | "UG" => "Simic".to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn short_theme_label(theme: &str) -> &str {
+    match theme {
+        "Landfall / Lands" => "Landfall",
+        "Tokens (Go-Wide)" => "Tokens",
+        "Reanimator / Graveyard" => "Graveyard",
+        "Auras / Voltron" => "Auras",
+        "Multicolor / Splash" => "Multicolor",
+        other => other,
+    }
+}
+
 fn to_suggested_option(out: &SingleBuildOutput) -> SuggestedDeckOption {
     let style = out
         .deck_style
@@ -820,22 +886,18 @@ fn to_suggested_option(out: &SingleBuildOutput) -> SuggestedDeckOption {
         .and_then(|s| s.themes.first())
         .map(|t| t.name.clone());
 
-    let color_label = if out.splash_colors.is_empty() {
-        out.color_pair.clone()
-    } else {
-        let splash_lower: String = out
-            .splash_colors
-            .iter()
-            .map(|c| c.to_ascii_lowercase())
-            .collect();
-        format!("{}+{}", out.color_pair, splash_lower)
-    };
+    let color_title = guild_or_tri_name(&out.color_pair, &out.splash_colors);
     let id = if out.splash_colors.is_empty() {
         out.color_pair.clone()
     } else {
         format!("{}+{}", out.color_pair, out.splash_colors.join(""))
     };
-    let name = format!("{color_label} {style} ({}L)", out.total_lands);
+    let name = match primary_theme.as_deref().map(short_theme_label) {
+        Some(theme) if !theme.eq_ignore_ascii_case(&style) && theme != "Multicolor" => {
+            format!("{color_title} {style} ({theme})")
+        }
+        _ => format!("{color_title} {style}"),
+    };
 
     let summary = if !out.splashed_names.is_empty() {
         let first = &out.splashed_names[0];

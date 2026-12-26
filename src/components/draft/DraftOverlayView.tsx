@@ -12,7 +12,13 @@ import {
   useOverlayBoundsPersistence,
 } from '../../hooks/useOverlayWindowBounds';
 import { DraftManaCurve } from './DraftManaCurve';
-import { DraftGradeBadge, DraftReasonText } from './DraftGradeBadge';
+import {
+  DraftGradeBadge,
+  DraftReasonText,
+  DraftRaritySymbol,
+  alsaToneClass,
+  mtgRarityColor,
+} from './DraftGradeBadge';
 
 interface DraftCardInfo {
   grp_id: number;
@@ -980,8 +986,10 @@ export const DraftOverlayView: React.FC = () => {
                 const isBestDeck = evaluation?.best_for_colors?.grp_id === card.grp_id;
                 const isPivot = evaluation?.pivot_flag?.grp_id === card.grp_id;
                 const isBoth = isBestOverall && isBestDeck;
-                const rColor = card.known ? rarityColor(card.rarity) : '#FB7185';
-                const leftAccent = card.known && card.rarity >= 3 ? rColor : 'rgba(148,163,184,0.25)';
+                const rColor = card.known ? mtgRarityColor(card.rarity) : '#FB7185';
+                const leftAccent =
+                  card.known && card.rarity >= 4 ? rColor : 'rgba(255,255,255,0.06)';
+                const isUnownedRare = card.known && card.rarity >= 4 && card.owned_count === 0;
 
                 const rowStyle: React.CSSProperties = isBoth
                   ? {
@@ -1034,23 +1042,19 @@ export const DraftOverlayView: React.FC = () => {
                       {card.known ? (
                         <span
                           className={`ms ${cardTypeIconClass(card.card_type)} text-[13px] leading-none`}
-                          style={{ color: rColor }}
+                          style={{ color: card.rarity >= 4 ? rColor : '#94A3B8' }}
                         />
                       ) : (
                         <span className="font-mono text-xs text-rose-400">?</span>
                       )}
                     </div>
                     <div className="w-5 shrink-0 flex items-center justify-center">
-                      <span
-                        className="inline-flex items-center justify-center w-5 h-[18px] rounded-none border font-mono text-[10px] font-bold leading-none"
-                        style={{
-                          backgroundColor: `${rColor}22`,
-                          borderColor: `${rColor}66`,
-                          color: rColor,
-                        }}
-                      >
-                        {card.known ? rarityShort(card.rarity) : '?'}
-                      </span>
+                      <DraftRaritySymbol
+                        setCode={card.set_code || draftState?.set_code}
+                        rarity={card.rarity}
+                        known={card.known}
+                        sizeClass="text-[16px]"
+                      />
                     </div>
                     <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-hidden">
                       <span
@@ -1060,6 +1064,18 @@ export const DraftOverlayView: React.FC = () => {
                       >
                         {card.name}
                       </span>
+                      {isUnownedRare && (
+                        <span
+                          title={`Unowned ${card.rarity >= 5 ? 'Mythic Rare' : 'Rare'} (0 of 4 in collection)`}
+                          className={`shrink-0 border px-1 text-[9px] font-mono font-bold uppercase ${
+                            card.rarity >= 5
+                              ? 'border-orange-500/80 bg-orange-500/15 text-orange-300'
+                              : 'border-amber-400/75 bg-amber-500/15 text-amber-300'
+                          }`}
+                        >
+                          0/4
+                        </span>
+                      )}
                       {isBestOverall && (
                         <span className="shrink-0 border border-teal-400/60 bg-teal-500/20 px-1 text-[9px] font-mono font-bold uppercase text-teal-200">
                           Top
@@ -1105,7 +1121,7 @@ export const DraftOverlayView: React.FC = () => {
                     </div>
                     <div className="w-[38px] shrink-0 text-center font-mono text-xs tabular-nums">
                       {score?.alsa !== null && score?.alsa !== undefined ? (
-                        <span className={score.alsa >= 6.5 ? 'text-amber-300' : 'text-neutral-300'}>
+                        <span className={alsaToneClass(score.alsa)}>
                           {score.alsa.toFixed(1)}
                         </span>
                       ) : (
