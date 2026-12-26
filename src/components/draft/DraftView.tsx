@@ -1238,6 +1238,45 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     scoreByGrp,
                     evaluation.best_for_colors?.grp_id
                   );
+                  const packByGrp = new Map<number, DraftCardInfo>();
+                  for (const c of pack) packByGrp.set(c.grp_id, c);
+
+                  const renderCardIdentityRow = (grpId: number, fallbackName: string) => {
+                    const cardInfo = packByGrp.get(grpId);
+                    const rColor = cardInfo?.known ? mtgRarityColor(cardInfo.rarity) : '#94A3B8';
+                    return (
+                      <div className="flex items-center justify-between gap-2 mt-1 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {cardInfo?.known && (
+                            <span
+                              className={`ms ${cardTypeIconClass(cardInfo.card_type)} text-[14px] leading-none shrink-0`}
+                              style={{ color: cardInfo.rarity >= 4 ? rColor : '#94A3B8' }}
+                              title={shortCardType(cardInfo.card_type) || undefined}
+                            />
+                          )}
+                          {cardInfo && (
+                            <span className="shrink-0 flex items-center">
+                              <DraftRaritySymbol
+                                setCode={cardInfo.set_code || draftState?.set_code}
+                                rarity={cardInfo.rarity}
+                                known={cardInfo.known}
+                                sizeClass="text-[16px]"
+                              />
+                            </span>
+                          )}
+                          <span className="text-[14px] font-sans font-semibold text-white truncate">
+                            {fallbackName}
+                          </span>
+                        </div>
+                        {cardInfo?.known && cardInfo.mana_cost && (
+                          <span className="shrink-0 inline-flex items-center">
+                            <RenderManaCost costStr={cardInfo.mana_cost} size={14} />
+                          </span>
+                        )}
+                      </div>
+                    );
+                  };
+
                   const visibleCards =
                     (evaluation.best_overall ? 1 : 0) +
                     (evaluation.best_for_colors ? 1 : 0) +
@@ -1251,8 +1290,15 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       : 'grid-cols-1 md:grid-cols-2';
                   return (
                 <div className={`grid ${gridCols} gap-2.5`}>
-                  {evaluation.best_overall && (
-                    <div className="px-3.5 py-2.5 bg-white/[0.03] border border-teal-500/35 rounded-none">
+                  {evaluation.best_overall && (() => {
+                    const cardInfo = packByGrp.get(evaluation.best_overall!.grp_id);
+                    return (
+                    <div
+                      onClick={() => cardInfo && handlePackCardClick(cardInfo)}
+                      onMouseEnter={(e) => cardInfo && showCardPreview(cardInfo, e)}
+                      onMouseLeave={() => setHoveredCard(null)}
+                      className="px-3.5 py-2.5 bg-white/[0.03] hover:bg-white/[0.06] border border-teal-500/35 rounded-none cursor-pointer transition-colors"
+                    >
                       <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-teal-300">
                         <span>Best Overall</span>
                         <span className="inline-flex items-center gap-1.5 font-mono">
@@ -1264,17 +1310,23 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           )}
                         </span>
                       </div>
-                      <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
-                        {evaluation.best_overall.card_name}
-                      </div>
-                      <div className="text-xs font-sans text-neutral-300 leading-snug mt-0.5">
+                      {renderCardIdentityRow(evaluation.best_overall.grp_id, evaluation.best_overall.card_name)}
+                      <div className="text-xs font-sans text-neutral-300 leading-snug mt-1">
                         <DraftReasonText text={evaluation.best_overall.reason} stripLeadingGrade pipSize={12} />
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
-                  {evaluation.best_for_colors && (
-                    <div className="px-3.5 py-2.5 bg-white/[0.03] border border-sky-500/35 rounded-none">
+                  {evaluation.best_for_colors && (() => {
+                    const cardInfo = packByGrp.get(evaluation.best_for_colors!.grp_id);
+                    return (
+                    <div
+                      onClick={() => cardInfo && handlePackCardClick(cardInfo)}
+                      onMouseEnter={(e) => cardInfo && showCardPreview(cardInfo, e)}
+                      onMouseLeave={() => setHoveredCard(null)}
+                      className="px-3.5 py-2.5 bg-white/[0.03] hover:bg-white/[0.06] border border-sky-500/35 rounded-none cursor-pointer transition-colors"
+                    >
                       <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-sky-300">
                         <span>Best For Your Deck</span>
                         <span className="inline-flex items-center gap-1.5 font-mono">
@@ -1286,17 +1338,23 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           )}
                         </span>
                       </div>
-                      <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
-                        {evaluation.best_for_colors.card_name}
-                      </div>
-                      <div className="text-xs font-sans text-neutral-300 leading-snug mt-0.5">
+                      {renderCardIdentityRow(evaluation.best_for_colors.grp_id, evaluation.best_for_colors.card_name)}
+                      <div className="text-xs font-sans text-neutral-300 leading-snug mt-1">
                         <DraftReasonText text={evaluation.best_for_colors.reason} stripLeadingGrade pipSize={12} />
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
-                  {evaluation.pivot_flag && (
-                    <div className="px-3.5 py-2.5 bg-amber-500/[0.08] border border-amber-400/50 rounded-none">
+                  {evaluation.pivot_flag && (() => {
+                    const cardInfo = packByGrp.get(evaluation.pivot_flag!.grp_id);
+                    return (
+                    <div
+                      onClick={() => cardInfo && handlePackCardClick(cardInfo)}
+                      onMouseEnter={(e) => cardInfo && showCardPreview(cardInfo, e)}
+                      onMouseLeave={() => setHoveredCard(null)}
+                      className="px-3.5 py-2.5 bg-amber-500/[0.08] hover:bg-amber-500/[0.12] border border-amber-400/50 rounded-none cursor-pointer transition-colors"
+                    >
                       <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-amber-300">
                         <span>Worth Switching For</span>
                         <span className="inline-flex items-center gap-1.5 font-mono">
@@ -1308,26 +1366,25 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           )}
                         </span>
                       </div>
-                      <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
-                        {evaluation.pivot_flag.card_name}
-                      </div>
-                      <div className="text-xs font-sans text-amber-100/90 leading-snug mt-0.5">
+                      {renderCardIdentityRow(evaluation.pivot_flag.grp_id, evaluation.pivot_flag.card_name)}
+                      <div className="text-xs font-sans text-amber-100/90 leading-snug mt-1">
                         <DraftReasonText text={evaluation.pivot_flag.reason} pipSize={12} />
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
-                  {rareDraft && (
-                    <div className="px-3.5 py-2.5 bg-purple-500/[0.10] border border-purple-400/60 rounded-none">
+                  {rareDraft && (() => {
+                    const cardInfo = packByGrp.get(rareDraft.grp_id);
+                    return (
+                    <div
+                      onClick={() => cardInfo && handlePackCardClick(cardInfo)}
+                      onMouseEnter={(e) => cardInfo && showCardPreview(cardInfo, e)}
+                      onMouseLeave={() => setHoveredCard(null)}
+                      className="px-3.5 py-2.5 bg-purple-500/[0.10] hover:bg-purple-500/[0.14] border border-purple-400/60 rounded-none cursor-pointer transition-colors"
+                    >
                       <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-purple-300">
-                        <span className="inline-flex items-center gap-1.5">
-                          <DraftRaritySymbol
-                            setCode={rareDraft.set_code || draftState?.set_code}
-                            rarity={rareDraft.rarity}
-                            sizeClass="text-[14px]"
-                          />
-                          <span>{rareDraft.headline}</span>
-                        </span>
+                        <span>{rareDraft.headline}</span>
                         <span className="inline-flex items-center gap-1.5 font-mono">
                           <DraftGradeBadge grade={rareDraft.letter_grade} size="sm" />
                           {rareDraft.gih_wr !== null && (
@@ -1337,14 +1394,13 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           )}
                         </span>
                       </div>
-                      <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
-                        {rareDraft.name}
-                      </div>
-                      <div className="text-xs font-sans text-purple-100/90 leading-snug mt-0.5">
+                      {renderCardIdentityRow(rareDraft.grp_id, rareDraft.name)}
+                      <div className="text-xs font-sans text-purple-100/90 leading-snug mt-1">
                         {rareDraft.cheeky_line}
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
                   );
                 })()
