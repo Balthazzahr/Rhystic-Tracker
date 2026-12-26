@@ -128,7 +128,7 @@ export function alsaToneClass(alsa: number): string {
 
 /**
  * Authentic MTG metallic rarity colours (Mythic burnt-orange, Rare gold,
- * Uncommon silver, Common muted slate-iron).
+ * Uncommon bright silver, Common pure black with white outline).
  */
 export function mtgRarityColor(rarity: number): string {
   switch (rarity) {
@@ -137,9 +137,9 @@ export function mtgRarityColor(rarity: number): string {
     case 4:
       return '#FACC15'; // Rare gold
     case 3:
-      return '#CBD5E1'; // Uncommon silver
+      return '#E2E8F0'; // Uncommon bright metallic silver
     default:
-      return '#6B7280'; // Common iron-slate
+      return '#94A3B8'; // Common neutral slate for type icons (DraftRaritySymbol uses black + white outline)
   }
 }
 
@@ -167,7 +167,11 @@ interface DraftRaritySymbolProps {
 
 /**
  * Renders the card's actual set symbol (e.g. TRK Star Trek Delta or any MTG set
- * icon via Keyrune/Scryfall SVG) tinted with authentic MTG metallic rarity colour.
+ * icon via Keyrune/Scryfall SVG) tinted with authentic MTG metallic rarity styling:
+ * - Mythic: burnt orange with dark edge
+ * - Rare: metallic gold with dark edge
+ * - Uncommon: bright metallic silver with dark edge
+ * - Common: authentic MTG pure black fill with crisp white outline
  */
 export const DraftRaritySymbol: React.FC<DraftRaritySymbolProps> = ({
   setCode,
@@ -185,10 +189,14 @@ export const DraftRaritySymbol: React.FC<DraftRaritySymbolProps> = ({
       </span>
     );
   }
-  const color = mtgRarityColor(rarity);
+  const isCommon = rarity <= 2;
+  const color = isCommon ? '#09090b' : mtgRarityColor(rarity);
   const label = mtgRarityLabel(rarity);
   const resolvedSet = (setCode || 'TRK').trim().toUpperCase();
-  const isHighRarity = rarity >= 4;
+
+  const filter = isCommon
+    ? 'drop-shadow(0.95px 0 0 rgba(248,250,252,0.95)) drop-shadow(-0.95px 0 0 rgba(248,250,252,0.95)) drop-shadow(0 0.95px 0 rgba(248,250,252,0.95)) drop-shadow(0 -0.95px 0 rgba(248,250,252,0.95))'
+    : 'drop-shadow(0 0 2px rgba(0,0,0,0.95))';
 
   return (
     <span
@@ -196,13 +204,95 @@ export const DraftRaritySymbol: React.FC<DraftRaritySymbolProps> = ({
       className={`inline-flex items-center justify-center leading-none ${sizeClass}`}
       style={{
         color,
-        filter: isHighRarity ? 'drop-shadow(0 0 2px rgba(0,0,0,0.9))' : undefined,
+        filter,
       }}
     >
       <SetSymbol setCode={resolvedSet} />
     </span>
   );
 };
+
+export interface RareDraftCandidate {
+  grp_id: number;
+  name: string;
+  rarity: number;
+  mana_cost: string | null;
+  set_code: string | null;
+  letter_grade: string | null;
+  gih_wr: number | null;
+  extra_count: number;
+  headline: string;
+  cheeky_line: string;
+}
+
+/**
+ * Finds the most tempting unowned Rare/Mythic (0/4 owned) in the current pack
+ * and returns a cheeky purple "Rare-Draft" spotlight payload.
+ */
+export function findCheekyRareDraft<
+  T extends {
+    grp_id: number;
+    name: string;
+    rarity: number;
+    owned_count: number;
+    known: boolean;
+    mana_cost: string | null;
+    set_code: string | null;
+  }
+>(
+  pack: T[],
+  scoreByGrp: Map<number, { letter_grade: string | null; gih_wr: number | null; overall_score: number }>,
+  bestDeckGrpId?: number | null
+): RareDraftCandidate | null {
+  const unowned = pack.filter((c) => c.known && c.rarity >= 4 && c.owned_count === 0);
+  if (unowned.length === 0) return null;
+
+  unowned.sort((a, b) => {
+    if (b.rarity !== a.rarity) return b.rarity - a.rarity;
+    const sa = scoreByGrp.get(a.grp_id)?.overall_score ?? -99;
+    const sb = scoreByGrp.get(b.grp_id)?.overall_score ?? -99;
+    return sb - sa;
+  });
+
+  const pick = unowned[0];
+  const score = scoreByGrp.get(pick.grp_id);
+  const rarityWord = pick.rarity >= 5 ? 'Mythic' : 'Rare';
+  const extraPart =
+    unowned.length > 1 ? ` (+${unowned.length - 1} more unowned in pack)` : '';
+
+  const isAlreadyBestDeck = bestDeckGrpId === pick.grp_id;
+  const gihWr = score?.gih_wr ?? null;
+  const grade = score?.letter_grade ?? null;
+  const isStrong =
+    (gihWr !== null && gihWr >= 0.555) ||
+    Boolean(grade && (grade.startsWith('A') || grade === 'B+' || grade === 'B'));
+
+  let headline: string;
+  let cheeky_line: string;
+  if (isAlreadyBestDeck) {
+    headline = 'Guilt-Free Rare-Draft';
+    cheeky_line = `0/4 owned ${rarityWord} — shiny AND already the best pick for your deck!${extraPart}`;
+  } else if (isStrong) {
+    headline = 'Rare-Draft Temptation';
+    cheeky_line = `0/4 owned ${rarityWord} — questionable for your colours, fantastic for your binder.${extraPart}`;
+  } else {
+    headline = 'Rare-Draft Greed';
+    cheeky_line = `0/4 owned ${rarityWord} — terrible for your win rate, irresistible for your collection. We won't judge.${extraPart}`;
+  }
+
+  return {
+    grp_id: pick.grp_id,
+    name: pick.name,
+    rarity: pick.rarity,
+    mana_cost: pick.mana_cost,
+    set_code: pick.set_code,
+    letter_grade: grade,
+    gih_wr: gihWr,
+    extra_count: unowned.length - 1,
+    headline,
+    cheeky_line,
+  };
+}
 
 const GUILD_PAIR_RE = /\b(WU|UB|BR|RG|GW|WB|UR|BG|RW|GU)\b/g;
 

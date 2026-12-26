@@ -18,6 +18,7 @@ import {
   DraftRaritySymbol,
   alsaToneClass,
   mtgRarityColor,
+  findCheekyRareDraft,
 } from './DraftGradeBadge';
 
 interface DraftCardInfo {
@@ -589,6 +590,7 @@ export const DraftOverlayView: React.FC = () => {
           const bestOv = evaluation.best_overall;
           const bestDk = evaluation.best_for_colors;
           const pivot = evaluation.pivot_flag;
+          const rareDraft = findCheekyRareDraft(pack, scoreByGrp, bestDk?.grp_id);
           const samePick = Boolean(bestOv && bestDk && bestOv.grp_id === bestDk.grp_id);
 
           const renderGradeWr = (hl: PickHighlight) => (
@@ -800,6 +802,76 @@ export const DraftOverlayView: React.FC = () => {
                   </div>
                 );
               })()}
+
+              {/* Cheeky Purple Rare-Draft Spotlight (0/4 owned Rare or Mythic in pack) */}
+              {rareDraft && (
+                <div
+                  onMouseEnter={(e) =>
+                    setHoveredCard({
+                      name: rareDraft.name,
+                      set_code: rareDraft.set_code,
+                      x: e.clientX,
+                      y: e.clientY,
+                    })
+                  }
+                  onMouseMove={(e) =>
+                    setHoveredCard({
+                      name: rareDraft.name,
+                      set_code: rareDraft.set_code,
+                      x: e.clientX,
+                      y: e.clientY,
+                    })
+                  }
+                  onMouseLeave={() => setHoveredCard(null)}
+                  className="p-2 border border-purple-400/65 bg-purple-500/[0.11] rounded-none space-y-1 cursor-pointer hover:brightness-110"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-sans font-bold uppercase tracking-wider text-purple-300 text-[10px]">
+                      <DraftRaritySymbol
+                        setCode={rareDraft.set_code || draftState?.set_code}
+                        rarity={rareDraft.rarity}
+                        sizeClass="text-[13px]"
+                      />
+                      <span>{rareDraft.headline}</span>
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {rareDraft.mana_cost && (
+                        <RenderManaCost costStr={rareDraft.mana_cost} size={11} />
+                      )}
+                      <DraftGradeBadge grade={rareDraft.letter_grade} size="sm" />
+                      {rareDraft.gih_wr !== null && (
+                        <span
+                          className={`font-mono text-[11px] font-bold tabular-nums ${winRateToneClass(
+                            rareDraft.gih_wr
+                          )}`}
+                        >
+                          {(rareDraft.gih_wr * 100).toFixed(1)}%
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-[62px] h-[46px] shrink-0 border border-purple-400/45 bg-neutral-900 overflow-hidden mt-0.5">
+                      <CardImage
+                        name={rareDraft.name}
+                        version="art_crop"
+                        printing={
+                          rareDraft.set_code ? { setCode: rareDraft.set_code } : undefined
+                        }
+                        className="w-full h-full"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-0.5">
+                      <div className="font-sans text-[12px] text-white font-bold leading-tight truncate">
+                        {rareDraft.name}
+                      </div>
+                      <div className="text-[11px] font-sans text-purple-100/90 leading-snug">
+                        {rareDraft.cheeky_line}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })()
@@ -1067,13 +1139,9 @@ export const DraftOverlayView: React.FC = () => {
                       {isUnownedRare && (
                         <span
                           title={`Unowned ${card.rarity >= 5 ? 'Mythic Rare' : 'Rare'} (0 of 4 in collection)`}
-                          className={`shrink-0 border px-1 text-[9px] font-mono font-bold uppercase ${
-                            card.rarity >= 5
-                              ? 'border-orange-500/80 bg-orange-500/15 text-orange-300'
-                              : 'border-amber-400/75 bg-amber-500/15 text-amber-300'
-                          }`}
+                          className="shrink-0 border border-purple-400/70 bg-purple-500/20 px-1 text-[9px] font-mono font-bold uppercase text-purple-200"
                         >
-                          0/4
+                          Shiny
                         </span>
                       )}
                       {isBestOverall && (

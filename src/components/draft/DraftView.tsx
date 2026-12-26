@@ -19,6 +19,7 @@ import {
   DraftRaritySymbol,
   alsaToneClass,
   mtgRarityColor,
+  findCheekyRareDraft,
 } from './DraftGradeBadge';
 import { SetSymbol } from '../common/SetSymbol';
 
@@ -226,24 +227,8 @@ const NotBuiltBadge: React.FC<{ stage?: string }> = ({ stage }) => (
   </span>
 );
 
-const renderOwnedDiamonds = (count: number, rarity: number = 0) => {
+const renderOwnedDiamonds = (count: number) => {
   const clamped = Math.max(0, Math.min(4, count));
-  const isUnownedRare = rarity >= 4 && clamped === 0;
-  if (isUnownedRare) {
-    const isMythic = rarity >= 5;
-    return (
-      <span
-        className={`inline-flex items-center justify-center px-1 py-0.5 border rounded-none font-mono text-xs tracking-tight whitespace-nowrap ${
-          isMythic
-            ? 'border-orange-500/80 bg-orange-500/15 text-orange-300'
-            : 'border-amber-400/75 bg-amber-500/15 text-amber-300'
-        }`}
-        title={`Unowned ${isMythic ? 'Mythic Rare' : 'Rare'} — 0 of 4 in your collection`}
-      >
-        ◇◇◇◇
-      </span>
-    );
-  }
   return (
     <span className="font-mono text-xs tracking-tight whitespace-nowrap" title={`${clamped} of 4 owned`}>
       {[0, 1, 2, 3].map((i) => (
@@ -1251,10 +1236,28 @@ export const DraftView: React.FC<DraftViewProps> = ({
               </div>
             )}
 
-            {/* Stage C Pick Highlights: Best Overall + Best For Your Deck + Pivot Flag */}
+            {/* Stage C Pick Highlights: Best Overall + Best For Your Deck + Pivot Flag + Cheeky Purple Rare-Draft */}
             {pack.length > 0 && evaluation && (
               evaluation.has_data ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                (() => {
+                  const rareDraft = findCheekyRareDraft(
+                    pack,
+                    scoreByGrp,
+                    evaluation.best_for_colors?.grp_id
+                  );
+                  const visibleCards =
+                    (evaluation.best_overall ? 1 : 0) +
+                    (evaluation.best_for_colors ? 1 : 0) +
+                    (evaluation.pivot_flag ? 1 : 0) +
+                    (rareDraft ? 1 : 0);
+                  const gridCols =
+                    visibleCards >= 4
+                      ? 'grid-cols-1 md:grid-cols-2 2xl:grid-cols-4'
+                      : visibleCards === 3
+                      ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
+                      : 'grid-cols-1 md:grid-cols-2';
+                  return (
+                <div className={`grid ${gridCols} gap-2.5`}>
                   {evaluation.best_overall && (
                     <div className="px-3.5 py-2.5 bg-white/[0.03] border border-teal-500/35 rounded-none">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-teal-300">
@@ -1320,7 +1323,38 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       </div>
                     </div>
                   )}
+
+                  {rareDraft && (
+                    <div className="px-3.5 py-2.5 bg-purple-500/[0.10] border border-purple-400/60 rounded-none">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-purple-300">
+                        <span className="inline-flex items-center gap-1.5">
+                          <DraftRaritySymbol
+                            setCode={rareDraft.set_code || draftState?.set_code}
+                            rarity={rareDraft.rarity}
+                            sizeClass="text-[14px]"
+                          />
+                          <span>{rareDraft.headline}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 font-mono">
+                          <DraftGradeBadge grade={rareDraft.letter_grade} size="sm" />
+                          {rareDraft.gih_wr !== null && (
+                            <span className={winRateToneClass(rareDraft.gih_wr)}>
+                              {(rareDraft.gih_wr * 100).toFixed(1)}%
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
+                        {rareDraft.name}
+                      </div>
+                      <div className="text-xs font-sans text-purple-100/90 leading-snug mt-0.5">
+                        {rareDraft.cheeky_line}
+                      </div>
+                    </div>
+                  )}
                 </div>
+                  );
+                })()
               ) : (
                 <div className="px-3 py-2 bg-white/[0.02] border border-white/10 rounded-none flex items-center justify-between gap-3 flex-wrap text-xs">
                   <span className="font-sans text-neutral-300">
@@ -1539,6 +1573,14 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                 Switch?
                               </span>
                             )}
+                            {card.known && card.rarity >= 4 && card.owned_count === 0 && (
+                              <span
+                                title={`Unowned ${card.rarity >= 5 ? 'Mythic Rare' : 'Rare'} (0 of 4 in collection)`}
+                                className="shrink-0 border border-purple-400/70 bg-purple-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-purple-200"
+                              >
+                                Shiny
+                              </span>
+                            )}
                             {!card.known && (
                               <span className="shrink-0 border border-rose-400/40 bg-rose-500/15 px-1 py-0 text-[10px] font-mono uppercase text-rose-300">
                                 Unknown
@@ -1641,7 +1683,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
                           <div className="w-[56px] shrink-0 text-center">
                             {card.known ? (
-                              renderOwnedDiamonds(card.owned_count, card.rarity)
+                              renderOwnedDiamonds(card.owned_count)
                             ) : (
                               <span className="text-neutral-600 font-mono">—</span>
                             )}
