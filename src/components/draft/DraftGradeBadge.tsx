@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ManaPip } from '../ManaPip';
 import { SetSymbol } from '../common/SetSymbol';
+import { CardImage } from '../CardImage';
 
 interface DraftGradeBadgeProps {
   grade: string | null;
@@ -98,7 +100,7 @@ export const DraftGradeBadge: React.FC<DraftGradeBadgeProps> = ({
   return (
     <span
       title={title}
-      className={`relative inline-flex items-center justify-center rounded-full border-[1.5px] font-display font-bold tracking-tight leading-none shrink-0 select-none shadow-[0_1px_4px_rgba(0,0,0,0.85)] ${dims} ${palette}`}
+      className={`relative inline-flex items-center justify-center rounded-full border-[1.5px] ring-1 ring-black/85 font-display font-bold tracking-tight leading-none shrink-0 select-none ${dims} ${palette}`}
     >
       <span>{grade}</span>
       {lowSample && (
@@ -194,20 +196,16 @@ export const DraftRaritySymbol: React.FC<DraftRaritySymbolProps> = ({
   const label = mtgRarityLabel(rarity);
   const resolvedSet = (setCode || 'TRK').trim().toUpperCase();
 
-  const filter = isCommon
-    ? 'drop-shadow(0.95px 0 0 rgba(248,250,252,0.95)) drop-shadow(-0.95px 0 0 rgba(248,250,252,0.95)) drop-shadow(0 0.95px 0 rgba(248,250,252,0.95)) drop-shadow(0 -0.95px 0 rgba(248,250,252,0.95))'
-    : 'drop-shadow(0 0 2px rgba(0,0,0,0.95))';
-
   return (
     <span
       title={`${label} (${resolvedSet})`}
       className={`inline-flex items-center justify-center leading-none ${sizeClass}`}
-      style={{
-        color,
-        filter,
-      }}
+      style={{ color }}
     >
-      <SetSymbol setCode={resolvedSet} />
+      <SetSymbol
+        setCode={resolvedSet}
+        outlineColor={isCommon ? '#F8FAFC' : undefined}
+      />
     </span>
   );
 };
@@ -359,4 +357,79 @@ export const DraftReasonText: React.FC<DraftReasonTextProps> = ({
   }
 
   return <span className={className}>{parts}</span>;
+};
+
+export interface HoveredCardPreviewData {
+  name: string;
+  set_code?: string | null;
+  x: number;
+  y: number;
+}
+
+interface DraftCardHoverPreviewProps {
+  card: HoveredCardPreviewData | null;
+  /** Preview width in px (default 308 for main window, 248 for overlay). */
+  width?: number;
+}
+
+/**
+ * Zero-rerender floating card art preview.
+ * Positions itself directly via a DOM ref on `window` mousemove so hovering
+ * across card rows never triggers React re-renders of the parent Draft view
+ * (critical for smooth performance under Linux WebKitGTK).
+ */
+export const DraftCardHoverPreview: React.FC<DraftCardHoverPreviewProps> = ({
+  card,
+  width = 308,
+}) => {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+
+  const computePos = (clientX: number, clientY: number) => {
+    const clampedW = Math.min(width, Math.max(180, window.innerWidth - 16));
+    const approxH = Math.round(clampedW * 1.4);
+    const pad = 12;
+    const gap = 16;
+    const nearRight = clientX + gap + clampedW > window.innerWidth - pad;
+    const left = nearRight
+      ? Math.max(pad, clientX - clampedW - gap)
+      : Math.min(clientX + gap, Math.max(pad, window.innerWidth - clampedW - pad));
+    const top = Math.min(
+      Math.max(pad, clientY - 40),
+      Math.max(pad, window.innerHeight - approxH - pad)
+    );
+    return { left, top, clampedW };
+  };
+
+  useEffect(() => {
+    if (!card) return;
+    const onMove = (e: MouseEvent) => {
+      const el = boxRef.current;
+      if (!el) return;
+      const { left, top } = computePos(e.clientX, e.clientY);
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+    };
+    window.addEventListener('mousemove', onMove, { passive: true });
+    return () => window.removeEventListener('mousemove', onMove);
+  }, [card, width]);
+
+  if (!card) return null;
+
+  const { left, top, clampedW } = computePos(card.x, card.y);
+
+  return createPortal(
+    <div
+      ref={boxRef}
+      style={{ left: `${left}px`, top: `${top}px`, width: `${clampedW}px` }}
+      className="fixed z-[9999] pointer-events-none bg-neutral-950 border border-white/25 p-1.5 rounded-none"
+    >
+      <CardImage
+        name={card.name}
+        printing={card.set_code ? { setCode: card.set_code } : undefined}
+        version="normal"
+        className="w-full h-auto block"
+      />
+    </div>,
+    document.body
+  );
 };

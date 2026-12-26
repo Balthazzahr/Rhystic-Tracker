@@ -6,7 +6,12 @@ import { ManaPip } from '../ManaPip';
 import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
 import { DraftManaCurve } from './DraftManaCurve';
-import { DraftGradeBadge, mtgRarityColor } from './DraftGradeBadge';
+import {
+  DraftGradeBadge,
+  DraftCardHoverPreview,
+  HoveredCardPreviewData,
+  mtgRarityColor,
+} from './DraftGradeBadge';
 
 interface BuilderCardInfo {
   grp_id: number;
@@ -403,11 +408,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [hoveredCard, setHoveredCard] = useState<{
-    card: BuilderCardInfo;
-    x: number;
-    y: number;
-  } | null>(null);
+  const [hoveredCard, setHoveredCard] = useState<HoveredCardPreviewData | null>(null);
 
   const runAutoBuild = useCallback(
     async (pair: string | null, splash: boolean, lands: number | null) => {
@@ -1023,11 +1024,12 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
                         onClick={() => toggleCardZone(row.instanceIds[row.instanceIds.length - 1])}
                         onMouseEnter={(e) =>
                           entry.card.known &&
-                          setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
-                        }
-                        onMouseMove={(e) =>
-                          entry.card.known &&
-                          setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
+                          setHoveredCard({
+                            name: entry.card.name,
+                            set_code: entry.card.set_code,
+                            x: e.clientX,
+                            y: e.clientY,
+                          })
                         }
                         onMouseLeave={() => setHoveredCard(null)}
                         title={`Click to cut 1 copy to Sideboard · ${entry.role_note}${
@@ -1091,7 +1093,12 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
                     onClick={() => toggleCardZone(entry.instance_id)}
                     onMouseEnter={(e) =>
                       entry.card.known &&
-                      setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
+                      setHoveredCard({
+                        name: entry.card.name,
+                        set_code: entry.card.set_code,
+                        x: e.clientX,
+                        y: e.clientY,
+                      })
                     }
                     onMouseLeave={() => setHoveredCard(null)}
                     title="Click to cut non-basic land to Sideboard"
@@ -1152,11 +1159,12 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
                     onClick={() => toggleCardZone(row.instanceIds[0])}
                     onMouseEnter={(e) =>
                       entry.card.known &&
-                      setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
-                    }
-                    onMouseMove={(e) =>
-                      entry.card.known &&
-                      setHoveredCard({ card: entry.card, x: e.clientX, y: e.clientY })
+                      setHoveredCard({
+                        name: entry.card.name,
+                        set_code: entry.card.set_code,
+                        x: e.clientX,
+                        y: e.clientY,
+                      })
                     }
                     onMouseLeave={() => setHoveredCard(null)}
                     title={`Click to add 1 copy to Maindeck · ${entry.role_note}${
@@ -1213,36 +1221,8 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
         </div>
       </div>
 
-      {/* Hover Card Art Preview */}
-      {hoveredCard &&
-        createPortal(
-          (() => {
-            const previewW = 236;
-            const previewH = 335;
-            const nearRight = hoveredCard.x + 18 + previewW > window.innerWidth - 12;
-            const left = nearRight
-              ? Math.max(12, hoveredCard.x - previewW - 18)
-              : hoveredCard.x + 18;
-            const top = Math.min(
-              Math.max(12, hoveredCard.y - 36),
-              Math.max(12, window.innerHeight - previewH - 12)
-            );
-            return (
-              <div
-                style={{ left: `${left}px`, top: `${top}px`, width: `${previewW}px` }}
-                className="fixed z-[9999] pointer-events-none bg-neutral-950 border border-white/25 p-1.5 rounded-none"
-              >
-                <CardImage
-                  name={hoveredCard.card.name}
-                  setCode={hoveredCard.card.set_code || undefined}
-                  version="normal"
-                  className="w-full h-auto block"
-                />
-              </div>
-            );
-          })(),
-          document.body
-        )}
+      {/* Zero-rerender Floating Card Art Hover Preview (+30% larger) */}
+      <DraftCardHoverPreview card={hoveredCard} width={308} />
     </div>
   );
 };

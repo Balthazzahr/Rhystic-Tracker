@@ -17,6 +17,8 @@ import {
   DraftGradeBadge,
   DraftReasonText,
   DraftRaritySymbol,
+  DraftCardHoverPreview,
+  HoveredCardPreviewData,
   alsaToneClass,
   mtgRarityColor,
   findCheekyRareDraft,
@@ -436,11 +438,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [hoveredCard, setHoveredCard] = useState<{
-    card: DraftCardInfo;
-    x: number;
-    y: number;
-  } | null>(null);
+  const [hoveredCard, setHoveredCard] = useState<HoveredCardPreviewData | null>(null);
 
   const effectiveColorFilter = pinnedPair || colorFilter;
 
@@ -772,12 +770,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
       setHoveredCard(null);
       return;
     }
-    setHoveredCard({ card, x: e.clientX, y: e.clientY });
-  };
-
-  const moveCardPreview = (card: DraftCardInfo, e: React.MouseEvent) => {
-    if (!card.known) return;
-    setHoveredCard({ card, x: e.clientX, y: e.clientY });
+    setHoveredCard({ name: card.name, set_code: card.set_code, x: e.clientX, y: e.clientY });
   };
 
   return (
@@ -1522,7 +1515,6 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           key={`${card.grp_id}-${idx}`}
                           onClick={() => handlePackCardClick(card)}
                           onMouseEnter={(e) => showCardPreview(card, e)}
-                          onMouseMove={(e) => moveCardPreview(card, e)}
                           onMouseLeave={() => setHoveredCard(null)}
                           style={highlightStyle}
                           className={`flex items-center gap-1.5 px-2 py-1.5 text-[13px] transition-colors cursor-pointer hover:bg-white/[0.07] ${highlightOutline}`}
@@ -1865,7 +1857,6 @@ export const DraftView: React.FC<DraftViewProps> = ({
                               key={card.grp_id}
                               onClick={() => handlePoolCardClick(card)}
                               onMouseEnter={(e) => showCardPreview(card, e)}
-                              onMouseMove={(e) => moveCardPreview(card, e)}
                               onMouseLeave={() => setHoveredCard(null)}
                               className="flex items-center justify-between gap-2 py-1.5 px-1 text-[13px] cursor-pointer hover:bg-white/[0.05] transition-colors"
                             >
@@ -2175,36 +2166,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
         onShowCard={onShowCard}
       />
 
-      {/* Floating Card Art Hover Preview (portal so never clipped) */}
-      {hoveredCard &&
-        createPortal(
-          (() => {
-            const previewW = 236;
-            const previewH = 335;
-            const nearRight = hoveredCard.x + 18 + previewW > window.innerWidth - 12;
-            const left = nearRight
-              ? Math.max(12, hoveredCard.x - previewW - 18)
-              : hoveredCard.x + 18;
-            const top = Math.min(
-              Math.max(12, hoveredCard.y - 36),
-              Math.max(12, window.innerHeight - previewH - 12)
-            );
-            return (
-              <div
-                style={{ left: `${left}px`, top: `${top}px`, width: `${previewW}px` }}
-                className="fixed z-[9999] pointer-events-none bg-neutral-950 border border-white/25 p-1.5 rounded-none"
-              >
-                <CardImage
-                  name={hoveredCard.card.name}
-                  setCode={hoveredCard.card.set_code || undefined}
-                  version="normal"
-                  className="w-full h-auto block"
-                />
-              </div>
-            );
-          })(),
-          document.body
-        )}
+      {/* Zero-rerender Floating Card Art Hover Preview (+30% larger) */}
+      <DraftCardHoverPreview card={hoveredCard} width={308} />
     </div>
   );
 };

@@ -11,6 +11,7 @@ import { DraftDeckBuilder } from './DraftDeckBuilder';
 import {
   DraftGradeBadge,
   DraftRaritySymbol,
+  DraftCardHoverPreview,
   alsaToneClass,
   mtgRarityColor,
 } from './DraftGradeBadge';
@@ -734,7 +735,6 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                             key={c.grp_id}
                             onClick={() => inspectCard(c)}
                             onMouseEnter={(e) => showPreview(c, e)}
-                            onMouseMove={(e) => showPreview(c, e)}
                             onMouseLeave={() => setHoveredCard(null)}
                             className="flex items-center justify-between gap-2 px-2 py-1 border border-purple-400/60 bg-purple-500/15 cursor-pointer hover:bg-purple-500/25"
                           >
@@ -797,7 +797,6 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                             style={dualRecStyle}
                             onClick={() => inspectCard(card)}
                             onMouseEnter={(e) => showPreview(card, e)}
-                            onMouseMove={(e) => showPreview(card, e)}
                             onMouseLeave={() => setHoveredCard(null)}
                             className={`flex items-center gap-2 px-1.5 py-1.5 text-[13px] transition-colors cursor-pointer ${rowClass}`}
                           >
@@ -1053,7 +1052,6 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                               key={card.grp_id}
                               onClick={() => inspectCard(card)}
                               onMouseEnter={(e) => showPreview(card, e)}
-                              onMouseMove={(e) => showPreview(card, e)}
                               onMouseLeave={() => setHoveredCard(null)}
                               className="flex items-center justify-between gap-2 py-1.5 px-1 text-[13px] cursor-pointer hover:bg-white/[0.05]"
                             >
@@ -1095,36 +1093,20 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
         )}
       </div>
 
-      {/* Floating Card Art Hover Preview */}
-      {hoveredCard &&
-        createPortal(
-          (() => {
-            const previewW = 236;
-            const previewH = 335;
-            const nearRight = hoveredCard.x + 18 + previewW > window.innerWidth - 12;
-            const left = nearRight
-              ? Math.max(12, hoveredCard.x - previewW - 18)
-              : hoveredCard.x + 18;
-            const top = Math.min(
-              Math.max(12, hoveredCard.y - 36),
-              Math.max(12, window.innerHeight - previewH - 12)
-            );
-            return (
-              <div
-                style={{ left: `${left}px`, top: `${top}px`, width: `${previewW}px` }}
-                className="fixed z-[9999] pointer-events-none bg-neutral-950 border border-white/25 p-1.5 rounded-none"
-              >
-                <CardImage
-                  name={hoveredCard.card.name}
-                  setCode={hoveredCard.card.set_code || undefined}
-                  version="normal"
-                  className="w-full h-auto block"
-                />
-              </div>
-            );
-          })(),
-          document.body
-        )}
+      {/* Zero-rerender Floating Card Art Hover Preview (+30% larger) */}
+      <DraftCardHoverPreview
+        card={
+          hoveredCard
+            ? {
+                name: hoveredCard.card.name,
+                set_code: hoveredCard.card.set_code,
+                x: hoveredCard.x,
+                y: hoveredCard.y,
+              }
+            : null
+        }
+        width={308}
+      />
     </div>,
     document.body
   );

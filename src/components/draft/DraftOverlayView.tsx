@@ -16,6 +16,8 @@ import {
   DraftGradeBadge,
   DraftReasonText,
   DraftRaritySymbol,
+  DraftCardHoverPreview,
+  HoveredCardPreviewData,
   alsaToneClass,
   mtgRarityColor,
   findCheekyRareDraft,
@@ -314,12 +316,7 @@ export const DraftOverlayView: React.FC = () => {
   const [colorFilter, setColorFilter] = useState<string>('ALL');
   const [pinnedPair, setPinnedPair] = useState<string | null>(null);
   const [showAllPairsPicker, setShowAllPairsPicker] = useState<boolean>(false);
-  const [hoveredCard, setHoveredCard] = useState<{
-    name: string;
-    set_code: string | null;
-    x: number;
-    y: number;
-  } | null>(null);
+  const [hoveredCard, setHoveredCard] = useState<HoveredCardPreviewData | null>(null);
 
   const effectiveColorFilter = pinnedPair || colorFilter;
 
@@ -621,10 +618,6 @@ export const DraftOverlayView: React.FC = () => {
                   cardInfo?.known &&
                   setHoveredCard({ name: cardInfo.name, set_code: cardInfo.set_code, x: e.clientX, y: e.clientY })
                 }
-                onMouseMove={(e) =>
-                  cardInfo?.known &&
-                  setHoveredCard({ name: cardInfo.name, set_code: cardInfo.set_code, x: e.clientX, y: e.clientY })
-                }
                 onMouseLeave={() => setHoveredCard(null)}
                 title={`${hl.card_name} — ${hl.reason}`}
                 className={`border ${borderCls} rounded-none overflow-hidden min-w-0 flex flex-col cursor-pointer hover:brightness-110 transition-all`}
@@ -683,10 +676,6 @@ export const DraftOverlayView: React.FC = () => {
                   return (
                     <div
                       onMouseEnter={(e) =>
-                        cardInfo?.known &&
-                        setHoveredCard({ name: cardInfo.name, set_code: cardInfo.set_code, x: e.clientX, y: e.clientY })
-                      }
-                      onMouseMove={(e) =>
                         cardInfo?.known &&
                         setHoveredCard({ name: cardInfo.name, set_code: cardInfo.set_code, x: e.clientX, y: e.clientY })
                       }
@@ -761,10 +750,6 @@ export const DraftOverlayView: React.FC = () => {
                       pivotInfo?.known &&
                       setHoveredCard({ name: pivotInfo.name, set_code: pivotInfo.set_code, x: e.clientX, y: e.clientY })
                     }
-                    onMouseMove={(e) =>
-                      pivotInfo?.known &&
-                      setHoveredCard({ name: pivotInfo.name, set_code: pivotInfo.set_code, x: e.clientX, y: e.clientY })
-                    }
                     onMouseLeave={() => setHoveredCard(null)}
                     className="p-2.5 border border-amber-400/60 bg-amber-500/[0.10] rounded-none space-y-1.5 cursor-pointer hover:brightness-110"
                   >
@@ -807,14 +792,6 @@ export const DraftOverlayView: React.FC = () => {
               {rareDraft && (
                 <div
                   onMouseEnter={(e) =>
-                    setHoveredCard({
-                      name: rareDraft.name,
-                      set_code: rareDraft.set_code,
-                      x: e.clientX,
-                      y: e.clientY,
-                    })
-                  }
-                  onMouseMove={(e) =>
                     setHoveredCard({
                       name: rareDraft.name,
                       set_code: rareDraft.set_code,
@@ -965,14 +942,6 @@ export const DraftOverlayView: React.FC = () => {
                                 y: e.clientY,
                               })
                             }
-                            onMouseMove={(e) =>
-                              setHoveredCard({
-                                name: tc.name,
-                                set_code: tc.set_code,
-                                x: e.clientX,
-                                y: e.clientY,
-                              })
-                            }
                             onMouseLeave={() => setHoveredCard(null)}
                             title={`${tc.name}${
                               tc.gih_wr !== null ? ` · ${(tc.gih_wr * 100).toFixed(1)}% WR` : ''
@@ -1099,10 +1068,6 @@ export const DraftOverlayView: React.FC = () => {
                   <div
                     key={`${card.grp_id}-${idx}`}
                     onMouseEnter={(e) =>
-                      card.known &&
-                      setHoveredCard({ name: card.name, set_code: card.set_code, x: e.clientX, y: e.clientY })
-                    }
-                    onMouseMove={(e) =>
                       card.known &&
                       setHoveredCard({ name: card.name, set_code: card.set_code, x: e.clientX, y: e.clientY })
                     }
@@ -1297,38 +1262,8 @@ export const DraftOverlayView: React.FC = () => {
         }}
       />
 
-      {/* Hover Card Art Preview */}
-      {hoveredCard &&
-        createPortal(
-          (() => {
-            const previewW = 190;
-            const previewH = 270;
-            const nearRight = hoveredCard.x + 14 + previewW > window.innerWidth - 8;
-            const left = nearRight
-              ? Math.max(8, hoveredCard.x - previewW - 14)
-              : hoveredCard.x + 14;
-            const top = Math.min(
-              Math.max(8, hoveredCard.y - 24),
-              Math.max(8, window.innerHeight - previewH - 8)
-            );
-            return (
-              <div
-                style={{ left: `${left}px`, top: `${top}px`, width: `${previewW}px` }}
-                className="fixed z-[9999] pointer-events-none bg-neutral-950 border border-white/25 p-1 rounded-none"
-              >
-                <CardImage
-                  name={hoveredCard.name}
-                  printing={
-                    hoveredCard.set_code ? { setCode: hoveredCard.set_code } : undefined
-                  }
-                  version="normal"
-                  className="w-full h-auto block"
-                />
-              </div>
-            );
-          })(),
-          document.body
-        )}
+      {/* Zero-rerender Floating Card Art Hover Preview (+30% larger) */}
+      <DraftCardHoverPreview card={hoveredCard} width={248} />
     </div>
   );
 };

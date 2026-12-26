@@ -10,6 +10,8 @@ interface SetSymbolProps {
   setCode: string;
   className?: string;
   style?: React.CSSProperties;
+  /** Optional stroke/outline colour (e.g. crisp white outline on black Common set icons) rendered with zero CSS filters. */
+  outlineColor?: string;
 }
 
 const BUNDLED_TRK_PATH =
@@ -22,7 +24,12 @@ const BUNDLED_TRK_PATH =
  *    future set like Noctis without requiring an app update).
  * 3. Bundled offline SVG fallback for TRK, or Keyrune fallback if offline.
  */
-export const SetSymbol: React.FC<SetSymbolProps> = ({ setCode, className = "", style }) => {
+export const SetSymbol: React.FC<SetSymbolProps> = ({
+  setCode,
+  className = "",
+  style,
+  outlineColor,
+}) => {
   const upper = setCode.trim().toUpperCase();
   const inKeyrune = hasKeyruneGlyph(upper);
 
@@ -54,10 +61,59 @@ export const SetSymbol: React.FC<SetSymbolProps> = ({ setCode, className = "", s
 
   if (inKeyrune) {
     const keyruneCode = resolveKeyruneCode(upper);
-    return <i className={`ss ss-${keyruneCode} ${className}`} style={style} />;
+    const outlineStyle: React.CSSProperties = outlineColor
+      ? {
+          WebkitTextStroke: `1.1px ${outlineColor}`,
+          paintOrder: "stroke fill",
+        }
+      : {};
+    return (
+      <i
+        className={`ss ss-${keyruneCode} ${className}`}
+        style={{ ...outlineStyle, ...style }}
+      />
+    );
   }
 
   if (svgDataUrl) {
+    const maskStyle: React.CSSProperties = {
+      maskImage: `url("${svgDataUrl}")`,
+      WebkitMaskImage: `url("${svgDataUrl}")`,
+      maskSize: "contain",
+      WebkitMaskSize: "contain",
+      maskRepeat: "no-repeat",
+      WebkitMaskRepeat: "no-repeat",
+      maskPosition: "center",
+      WebkitMaskPosition: "center",
+    };
+
+    if (outlineColor) {
+      return (
+        <span
+          aria-hidden="true"
+          className={`relative inline-block shrink-0 ${className}`}
+          style={{ width: "1em", height: "1em", ...style }}
+        >
+          <span
+            className="absolute inset-0 block"
+            style={{
+              ...maskStyle,
+              backgroundColor: outlineColor,
+              transform: "scale(1.18)",
+            }}
+          />
+          <span
+            className="absolute inset-0 block"
+            style={{
+              ...maskStyle,
+              backgroundColor: "currentColor",
+              transform: "scale(0.94)",
+            }}
+          />
+        </span>
+      );
+    }
+
     return (
       <span
         aria-hidden="true"
@@ -66,14 +122,7 @@ export const SetSymbol: React.FC<SetSymbolProps> = ({ setCode, className = "", s
           width: "1em",
           height: "1em",
           backgroundColor: "currentColor",
-          maskImage: `url("${svgDataUrl}")`,
-          WebkitMaskImage: `url("${svgDataUrl}")`,
-          maskSize: "contain",
-          WebkitMaskSize: "contain",
-          maskRepeat: "no-repeat",
-          WebkitMaskRepeat: "no-repeat",
-          maskPosition: "center",
-          WebkitMaskPosition: "center",
+          ...maskStyle,
           ...style,
         }}
       />
@@ -84,7 +133,7 @@ export const SetSymbol: React.FC<SetSymbolProps> = ({ setCode, className = "", s
     return (
       <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 924 893"
+        viewBox="-45 -45 1014 983"
         width="1em"
         height="1em"
         fill="currentColor"
@@ -92,7 +141,13 @@ export const SetSymbol: React.FC<SetSymbolProps> = ({ setCode, className = "", s
         className={`inline-block shrink-0 ${className}`}
         style={style}
       >
-        <path d={BUNDLED_TRK_PATH} />
+        <path
+          d={BUNDLED_TRK_PATH}
+          stroke={outlineColor || "none"}
+          strokeWidth={outlineColor ? 80 : 0}
+          strokeLinejoin="round"
+          paintOrder="stroke fill"
+        />
       </svg>
     );
   }
