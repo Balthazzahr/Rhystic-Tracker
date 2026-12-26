@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "license": "CC BY 4.0",
+  "attribution": "Data aggregated from 17Lands Public Data Sets (CC BY 4.0). Not endorsed by 17Lands.",
+  "datasets": [
+    {
+      "expansion": "ECL",
+      "format": "PremierDraft",
+      "dataset_date": "2026-02-08",
+      "total_games": 536566,
+      "card_count": 293,
+      "file": "ECL_PremierDraft.json",
+      "sha256": "05288a46d2f441c67b1920669b355f678f77419144101e3be3446a0b9d729cfd"
+    },
+    {
+      "expansion": "FRA",
+      "format": "PickTwoDraft",
+      "dataset_date": "2026-10-17",
+      "total_games": 125652,
+      "card_count": 295,
+      "file": "FRA_PickTwoDraft.json",
+      "sha256": "5d37d55cc333a19e1dde7352fc8cd1b99ff7543b1f1a7ec30b2d6948e27d86bf"
+    },
+    {
+      "expansion": "FRA",
+      "format": "PremierDraft",
+      "dataset_date": "2026-10-17",
+      "total_games": 431627,
+      "card_count": 295,
+      "file": "FRA_PremierDraft.json",
+      "sha256": "6b783eb0049f26f9e729390c81695868601bcae37e74f840f22c7cd1e425ad63"
+    },
+    {
+      "expansion": "HOB",
+      "format": "PickTwoDraft",
+      "dataset_date": "2026-08-30",
+      "total_games": 171956,
+      "card_count": 193,
+      "file": "HOB_PickTwoDraft.json",
+      "sha256": "d5c4fb7ee7287fffba902ace668eb3bebd2356a9c4df3267ec615fa89ed6b3cd"
+    },
+    {
+      "expansion": "HOB",
+      "format": "PremierDraft",
+      "dataset_date": "2026-08-30",
+      "total_games": 323114,
+      "card_count": 193,
+      "file": "HOB_PremierDraft.json",
+      "sha256": "adcaff806565dfdf1f9bb54938a1cbdd37b13c4ae0ef5351204d10efbdc13f12"
+    },
+    {
+      "expansion": "MSH",
+      "format": "PickTwoDraft",
+      "dataset_date": "2026-07-26",
+      "total_games": 106417,
+      "card_count": 339,
+      "file": "MSH_PickTwoDraft.json",
+      "sha256": "076a1a2f2b9b61b360f271154a70459b207f228604bf321662a1ff8bd8249654"
+    },
+    {
+      "expansion": "MSH",
+      "format": "PremierDraft",
+      "dataset_date": "2026-07-26",
+      "total_games": 377514,
+      "card_count": 339,
+      "file": "MSH_PremierDraft.json",
+      "sha256": "66c07e13c932aac70e57023bb3c2bc8729e1c43972cee8824760a902dd115320"
+    },
+    {
+      "expansion": "SOS",
+      "format": "PremierDraft",
+      "dataset_date": "2026-06-02",
+      "total_games": 582914,
+      "card_count": 346,
+      "file": "SOS_PremierDraft.json",
+      "sha256": "a05a73092aa647cf5564635b229ae8a93a91d96842a427b0cfb87781666224d8"
+    },
+    {
+      "expansion": "TLA",
+      "format": "PremierDraft",
+      "dataset_date": "2026-01-10",
+      "total_games": 562924,
+      "card_count": 347,
+      "file": "TLA_PremierDraft.json",
+      "sha256": "297822a18f29bf0f95c6ceb5a6fcf70a6947a5ea0fa298950826b003a98d134f"
+    },
+    {
+      "expansion": "TMT",
+      "format": "PremierDraft",
+      "dataset_date": "2026-04-08",
+      "total_games": 180204,
+      "card_count": 215,
+      "file": "TMT_PremierDraft.json",
+      "sha256": "a5516fc4be0f119c523d05bdd33c81bd8e594ff1ad9447be463a047117e09e98"
+    },
+    {
+      "expansion": "TRK",
+      "format": "PickTwoDraft",
+      "dataset_date": "2026-12-25",
+      "total_games": 72485,
+      "card_count": 341,
+      "file": "TRK_PickTwoDraft.json",
+      "sha256": "8f4484430d7068e544d1be005c897cd09b95553980c9e3d2af6820088ddb18b9"
+    },
+    {
+      "expansion": "TRK",
+      "format": "PremierDraftCombined",
+      "dataset_date": "2026-12-25",
+      "total_games": 200779,
+      "card_count": 341,
+      "file": "TRK_PremierDraftCombined.json",
+      "sha256": "a84809cdcd9dabec0f50b2575b8216222a134724e38d98cbdf7aa20cf813f554"
+    },
+    {
+      "expansion": "TRK",
+      "format": "TradDraft",
+      "dataset_date": "2026-12-25",
+      "total_games": 20795,
+      "card_count": 341,
+      "file": "TRK_TradDraft.json",
+      "sha256": "0cd7aae55ba8be99b7bfc42959502d60e4b8f234378c7c2652fe30def8910209"
+    }
+  ],
+  "updated_at": "2026-12-26T04:36:09.546602+00:00"
+}
