@@ -1241,167 +1241,207 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   const packByGrp = new Map<number, DraftCardInfo>();
                   for (const c of pack) packByGrp.set(c.grp_id, c);
 
-                  const renderCardIdentityRow = (grpId: number, fallbackName: string) => {
-                    const cardInfo = packByGrp.get(grpId);
-                    const rColor = cardInfo?.known ? mtgRarityColor(cardInfo.rarity) : '#94A3B8';
-                    return (
-                      <div className="flex items-center justify-between gap-2 mt-1 min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {cardInfo?.known && (
-                            <span
-                              className={`ms ${cardTypeIconClass(cardInfo.card_type)} text-[14px] leading-none shrink-0`}
-                              style={{ color: cardInfo.rarity >= 4 ? rColor : '#94A3B8' }}
-                              title={shortCardType(cardInfo.card_type) || undefined}
-                            />
-                          )}
-                          {cardInfo && (
-                            <span className="shrink-0 flex items-center">
-                              <DraftRaritySymbol
-                                setCode={cardInfo.set_code || draftState?.set_code}
-                                rarity={cardInfo.rarity}
-                                known={cardInfo.known}
-                                sizeClass="text-[16px]"
-                              />
-                            </span>
-                          )}
-                          <span className="text-[14px] font-sans font-semibold text-white truncate">
-                            {fallbackName}
-                          </span>
-                        </div>
-                        {cardInfo?.known && cardInfo.mana_cost && (
-                          <span className="shrink-0 inline-flex items-center">
-                            <RenderManaCost costStr={cardInfo.mana_cost} size={14} />
-                          </span>
-                        )}
-                      </div>
-                    );
+                  interface SpotlightCardSpec {
+                    key: string;
+                    title: string;
+                    grpId: number;
+                    cardName: string;
+                    grade: string | null;
+                    gihWr: number | null;
+                    reasonNode: React.ReactNode;
+                    tone: 'teal' | 'sky' | 'amber' | 'purple';
+                  }
+
+                  const spotlights: SpotlightCardSpec[] = [];
+                  if (evaluation.best_overall) {
+                    spotlights.push({
+                      key: 'best-overall',
+                      title: 'Best Overall',
+                      grpId: evaluation.best_overall.grp_id,
+                      cardName: evaluation.best_overall.card_name,
+                      grade: evaluation.best_overall.letter_grade,
+                      gihWr: evaluation.best_overall.gih_wr,
+                      reasonNode: (
+                        <DraftReasonText
+                          text={evaluation.best_overall.reason}
+                          stripLeadingGrade
+                          pipSize={12}
+                        />
+                      ),
+                      tone: 'teal',
+                    });
+                  }
+                  if (evaluation.best_for_colors) {
+                    spotlights.push({
+                      key: 'best-deck',
+                      title: 'Best For Your Deck',
+                      grpId: evaluation.best_for_colors.grp_id,
+                      cardName: evaluation.best_for_colors.card_name,
+                      grade: evaluation.best_for_colors.letter_grade,
+                      gihWr: evaluation.best_for_colors.gih_wr,
+                      reasonNode: (
+                        <DraftReasonText
+                          text={evaluation.best_for_colors.reason}
+                          stripLeadingGrade
+                          pipSize={12}
+                        />
+                      ),
+                      tone: 'sky',
+                    });
+                  }
+                  if (evaluation.pivot_flag) {
+                    spotlights.push({
+                      key: 'pivot',
+                      title: 'Worth Switching For',
+                      grpId: evaluation.pivot_flag.grp_id,
+                      cardName: evaluation.pivot_flag.card_name,
+                      grade: evaluation.pivot_flag.letter_grade,
+                      gihWr: evaluation.pivot_flag.gih_wr,
+                      reasonNode: (
+                        <DraftReasonText text={evaluation.pivot_flag.reason} pipSize={12} />
+                      ),
+                      tone: 'amber',
+                    });
+                  }
+                  if (rareDraft) {
+                    spotlights.push({
+                      key: 'rare-draft',
+                      title: rareDraft.headline,
+                      grpId: rareDraft.grp_id,
+                      cardName: rareDraft.name,
+                      grade: rareDraft.letter_grade,
+                      gihWr: rareDraft.gih_wr,
+                      reasonNode: rareDraft.cheeky_line,
+                      tone: 'purple',
+                    });
+                  }
+
+                  const toneStyles: Record<
+                    SpotlightCardSpec['tone'],
+                    { box: string; title: string; reason: string }
+                  > = {
+                    teal: {
+                      box: 'border-teal-500/45 bg-teal-500/[0.06] hover:bg-teal-500/[0.10]',
+                      title: 'text-teal-300',
+                      reason: 'text-neutral-200',
+                    },
+                    sky: {
+                      box: 'border-sky-500/45 bg-sky-500/[0.06] hover:bg-sky-500/[0.10]',
+                      title: 'text-sky-300',
+                      reason: 'text-neutral-200',
+                    },
+                    amber: {
+                      box: 'border-amber-400/55 bg-amber-500/[0.09] hover:bg-amber-500/[0.13]',
+                      title: 'text-amber-300',
+                      reason: 'text-amber-100/90',
+                    },
+                    purple: {
+                      box: 'border-purple-400/60 bg-purple-500/[0.10] hover:bg-purple-500/[0.14]',
+                      title: 'text-purple-300',
+                      reason: 'text-purple-100/90',
+                    },
                   };
 
-                  const visibleCards =
-                    (evaluation.best_overall ? 1 : 0) +
-                    (evaluation.best_for_colors ? 1 : 0) +
-                    (evaluation.pivot_flag ? 1 : 0) +
-                    (rareDraft ? 1 : 0);
                   const gridCols =
-                    visibleCards >= 4
-                      ? 'grid-cols-1 md:grid-cols-2 2xl:grid-cols-4'
-                      : visibleCards === 3
-                      ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
+                    spotlights.length >= 4
+                      ? 'grid-cols-1 lg:grid-cols-2 2xl:grid-cols-4'
+                      : spotlights.length === 3
+                      ? 'grid-cols-1 lg:grid-cols-2 xl:grid-cols-3'
                       : 'grid-cols-1 md:grid-cols-2';
+
                   return (
-                <div className={`grid ${gridCols} gap-2.5`}>
-                  {evaluation.best_overall && (() => {
-                    const cardInfo = packByGrp.get(evaluation.best_overall!.grp_id);
-                    return (
-                    <div
-                      onClick={() => cardInfo && handlePackCardClick(cardInfo)}
-                      onMouseEnter={(e) => cardInfo && showCardPreview(cardInfo, e)}
-                      onMouseLeave={() => setHoveredCard(null)}
-                      className="px-3.5 py-2.5 bg-white/[0.03] hover:bg-white/[0.06] border border-teal-500/35 rounded-none cursor-pointer transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-teal-300">
-                        <span>Best Overall</span>
-                        <span className="inline-flex items-center gap-1.5 font-mono">
-                          <DraftGradeBadge grade={evaluation.best_overall.letter_grade} size="sm" />
-                          {evaluation.best_overall.gih_wr !== null && (
-                            <span className={winRateToneClass(evaluation.best_overall.gih_wr)}>
-                              {(evaluation.best_overall.gih_wr * 100).toFixed(1)}%
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                      {renderCardIdentityRow(evaluation.best_overall.grp_id, evaluation.best_overall.card_name)}
-                      <div className="text-xs font-sans text-neutral-300 leading-snug mt-1">
-                        <DraftReasonText text={evaluation.best_overall.reason} stripLeadingGrade pipSize={12} />
-                      </div>
-                    </div>
-                    );
-                  })()}
+                    <div className={`grid ${gridCols} gap-2.5`}>
+                      {spotlights.map((sp) => {
+                        const cardInfo = packByGrp.get(sp.grpId);
+                        const rColor = cardInfo?.known
+                          ? mtgRarityColor(cardInfo.rarity)
+                          : '#94A3B8';
+                        const st = toneStyles[sp.tone];
+                        return (
+                          <div
+                            key={sp.key}
+                            onClick={() => cardInfo && handlePackCardClick(cardInfo)}
+                            onMouseEnter={(e) => cardInfo && showCardPreview(cardInfo, e)}
+                            onMouseLeave={() => setHoveredCard(null)}
+                            className={`border ${st.box} rounded-none overflow-hidden flex items-stretch min-w-0 cursor-pointer transition-colors`}
+                          >
+                            {/* Left: Landscape Cropped Card Art */}
+                            <div className="w-[116px] sm:w-[132px] min-h-[86px] shrink-0 border-r border-white/10 bg-neutral-900 overflow-hidden">
+                              <CardImage
+                                name={sp.cardName}
+                                version="art_crop"
+                                printing={
+                                  cardInfo?.set_code
+                                    ? { setCode: cardInfo.set_code }
+                                    : undefined
+                                }
+                                className="w-full h-full"
+                              />
+                            </div>
 
-                  {evaluation.best_for_colors && (() => {
-                    const cardInfo = packByGrp.get(evaluation.best_for_colors!.grp_id);
-                    return (
-                    <div
-                      onClick={() => cardInfo && handlePackCardClick(cardInfo)}
-                      onMouseEnter={(e) => cardInfo && showCardPreview(cardInfo, e)}
-                      onMouseLeave={() => setHoveredCard(null)}
-                      className="px-3.5 py-2.5 bg-white/[0.03] hover:bg-white/[0.06] border border-sky-500/35 rounded-none cursor-pointer transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-sky-300">
-                        <span>Best For Your Deck</span>
-                        <span className="inline-flex items-center gap-1.5 font-mono">
-                          <DraftGradeBadge grade={evaluation.best_for_colors.letter_grade} size="sm" />
-                          {evaluation.best_for_colors.gih_wr !== null && (
-                            <span className={winRateToneClass(evaluation.best_for_colors.gih_wr)}>
-                              {(evaluation.best_for_colors.gih_wr * 100).toFixed(1)}%
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                      {renderCardIdentityRow(evaluation.best_for_colors.grp_id, evaluation.best_for_colors.card_name)}
-                      <div className="text-xs font-sans text-neutral-300 leading-snug mt-1">
-                        <DraftReasonText text={evaluation.best_for_colors.reason} stripLeadingGrade pipSize={12} />
-                      </div>
-                    </div>
-                    );
-                  })()}
+                            {/* Right: Category Header + Card Identity + Pick Reason */}
+                            <div className="flex-1 min-w-0 px-3 py-2 flex flex-col justify-between gap-1">
+                              {/* Row 1: Category Title + Grade Stamp + Win Rate */}
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className={`text-[11px] font-sans font-bold uppercase tracking-wider truncate ${st.title}`}
+                                >
+                                  {sp.title}
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold tabular-nums shrink-0">
+                                  <DraftGradeBadge grade={sp.grade} size="sm" />
+                                  {sp.gihWr !== null && (
+                                    <span className={winRateToneClass(sp.gihWr)}>
+                                      {(sp.gihWr * 100).toFixed(1)}%
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
 
-                  {evaluation.pivot_flag && (() => {
-                    const cardInfo = packByGrp.get(evaluation.pivot_flag!.grp_id);
-                    return (
-                    <div
-                      onClick={() => cardInfo && handlePackCardClick(cardInfo)}
-                      onMouseEnter={(e) => cardInfo && showCardPreview(cardInfo, e)}
-                      onMouseLeave={() => setHoveredCard(null)}
-                      className="px-3.5 py-2.5 bg-amber-500/[0.08] hover:bg-amber-500/[0.12] border border-amber-400/50 rounded-none cursor-pointer transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-amber-300">
-                        <span>Worth Switching For</span>
-                        <span className="inline-flex items-center gap-1.5 font-mono">
-                          <DraftGradeBadge grade={evaluation.pivot_flag.letter_grade} size="sm" />
-                          {evaluation.pivot_flag.gih_wr !== null && (
-                            <span className={winRateToneClass(evaluation.pivot_flag.gih_wr)}>
-                              {(evaluation.pivot_flag.gih_wr * 100).toFixed(1)}%
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                      {renderCardIdentityRow(evaluation.pivot_flag.grp_id, evaluation.pivot_flag.card_name)}
-                      <div className="text-xs font-sans text-amber-100/90 leading-snug mt-1">
-                        <DraftReasonText text={evaluation.pivot_flag.reason} pipSize={12} />
-                      </div>
-                    </div>
-                    );
-                  })()}
+                              {/* Row 2: [Type Icon] [Set Rarity Symbol] Card Name ... [Mana Pips] */}
+                              <div className="flex items-center justify-between gap-2 min-w-0">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {cardInfo?.known && (
+                                    <span
+                                      className={`ms ${cardTypeIconClass(cardInfo.card_type)} text-[14px] leading-none shrink-0`}
+                                      style={{
+                                        color: cardInfo.rarity >= 4 ? rColor : '#94A3B8',
+                                      }}
+                                      title={shortCardType(cardInfo.card_type) || undefined}
+                                    />
+                                  )}
+                                  {cardInfo && (
+                                    <span className="shrink-0 flex items-center">
+                                      <DraftRaritySymbol
+                                        setCode={cardInfo.set_code || draftState?.set_code}
+                                        rarity={cardInfo.rarity}
+                                        known={cardInfo.known}
+                                        sizeClass="text-[16px]"
+                                      />
+                                    </span>
+                                  )}
+                                  <span className="text-[14px] font-sans font-bold text-white truncate">
+                                    {sp.cardName}
+                                  </span>
+                                </div>
+                                {cardInfo?.known && cardInfo.mana_cost && (
+                                  <span className="shrink-0 inline-flex items-center">
+                                    <RenderManaCost costStr={cardInfo.mana_cost} size={14} />
+                                  </span>
+                                )}
+                              </div>
 
-                  {rareDraft && (() => {
-                    const cardInfo = packByGrp.get(rareDraft.grp_id);
-                    return (
-                    <div
-                      onClick={() => cardInfo && handlePackCardClick(cardInfo)}
-                      onMouseEnter={(e) => cardInfo && showCardPreview(cardInfo, e)}
-                      onMouseLeave={() => setHoveredCard(null)}
-                      className="px-3.5 py-2.5 bg-purple-500/[0.10] hover:bg-purple-500/[0.14] border border-purple-400/60 rounded-none cursor-pointer transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-purple-300">
-                        <span>{rareDraft.headline}</span>
-                        <span className="inline-flex items-center gap-1.5 font-mono">
-                          <DraftGradeBadge grade={rareDraft.letter_grade} size="sm" />
-                          {rareDraft.gih_wr !== null && (
-                            <span className={winRateToneClass(rareDraft.gih_wr)}>
-                              {(rareDraft.gih_wr * 100).toFixed(1)}%
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                      {renderCardIdentityRow(rareDraft.grp_id, rareDraft.name)}
-                      <div className="text-xs font-sans text-purple-100/90 leading-snug mt-1">
-                        {rareDraft.cheeky_line}
-                      </div>
+                              {/* Row 3: Readable Multi-Line Pick Advice */}
+                              <div
+                                className={`text-xs font-sans leading-snug line-clamp-2 ${st.reason}`}
+                              >
+                                {sp.reasonNode}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    );
-                  })()}
-                </div>
                   );
                 })()
               ) : (

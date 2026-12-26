@@ -644,12 +644,32 @@ export const DraftOverlayView: React.FC = () => {
                   />
                 </div>
 
-                {/* Card name + mana cost + 2-3 wrapped lines of readable advice below art */}
+                {/* Card type + rarity + name + mana cost + 2-3 wrapped lines of readable advice below art */}
                 <div className="px-2 py-1.5 space-y-1 min-w-0 flex-1 flex flex-col">
                   <div className="flex items-center justify-between gap-1.5 min-w-0">
-                    <span className="font-sans text-[12px] font-semibold text-white truncate">
-                      {hl.card_name}
-                    </span>
+                    <div className="flex items-center gap-1 min-w-0">
+                      {cardInfo?.known && (
+                        <span
+                          className={`ms ${cardTypeIconClass(cardInfo.card_type)} text-[12px] leading-none shrink-0`}
+                          style={{
+                            color: cardInfo.rarity >= 4 ? mtgRarityColor(cardInfo.rarity) : '#94A3B8',
+                          }}
+                        />
+                      )}
+                      {cardInfo && (
+                        <span className="shrink-0 flex items-center">
+                          <DraftRaritySymbol
+                            setCode={cardInfo.set_code || draftState?.set_code}
+                            rarity={cardInfo.rarity}
+                            known={cardInfo.known}
+                            sizeClass="text-[13px]"
+                          />
+                        </span>
+                      )}
+                      <span className="font-sans text-[12px] font-semibold text-white truncate">
+                        {hl.card_name}
+                      </span>
+                    </div>
                     {cardInfo?.known && cardInfo.mana_cost && (
                       <span className="shrink-0">
                         <RenderManaCost costStr={cardInfo.mana_cost} size={12} />
@@ -713,9 +733,29 @@ export const DraftOverlayView: React.FC = () => {
                         </div>
 
                         <div className="flex items-center justify-between gap-2 min-w-0">
-                          <span className="font-sans text-[13px] font-bold text-white truncate">
-                            {bestOv.card_name}
-                          </span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {cardInfo?.known && (
+                              <span
+                                className={`ms ${cardTypeIconClass(cardInfo.card_type)} text-[13px] leading-none shrink-0`}
+                                style={{
+                                  color: cardInfo.rarity >= 4 ? mtgRarityColor(cardInfo.rarity) : '#94A3B8',
+                                }}
+                              />
+                            )}
+                            {cardInfo && (
+                              <span className="shrink-0 flex items-center">
+                                <DraftRaritySymbol
+                                  setCode={cardInfo.set_code || draftState?.set_code}
+                                  rarity={cardInfo.rarity}
+                                  known={cardInfo.known}
+                                  sizeClass="text-[14px]"
+                                />
+                              </span>
+                            )}
+                            <span className="font-sans text-[13px] font-bold text-white truncate">
+                              {bestOv.card_name}
+                            </span>
+                          </div>
                           {cardInfo?.known && cardInfo.mana_cost && (
                             <span className="shrink-0">
                               <RenderManaCost costStr={cardInfo.mana_cost} size={13} />
