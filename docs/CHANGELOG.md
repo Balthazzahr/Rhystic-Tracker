@@ -2,6 +2,36 @@
 
 All notable changes to Rhystic Tracker are documented here.
 
+## [2.0.0] - 2026-12-26 — 🃏 The Live Draft Helper (Public Beta)
+
+> **Community Beta Note:** Live Arena draft recommendations have had limited real-table testing so far (the dev isn't much of a Limited grinder and has zero intention of spending gold drafting *Star Trek*). Feedback, bug reports, and Pull Requests on [GitHub Issues](https://github.com/Balthazzahr/Rhystic-Tracker/issues) are enthusiastically welcomed!
+
+### 🃏 Live Draft Helper & 17Lands CC BY 4.0 Integration
+- **Dedicated Draft Workspace (`Draft` Sidebar Section):** Full live drafting workspace tracking current set, format (Quick Draft, Premier Draft, Traditional Draft, Pick Two), pack/pick progression, live pack table, picked pool grouped by colour and sorted by mana value, and Past Drafts archive.
+- **Zero-Click Multi-Set 17Lands Ratings:** Automatic stale-while-revalidate sync (24h TTL) from preprocessed **17Lands Public Data Sets (CC BY 4.0)** hosted on the repository's `datasets` branch, never hammering live 17Lands endpoints from user machines. Pre-populated with 8 recent MTGA sets (`TRK`, `FRA`, `HOB`, `MSH`, `SOS`, `TMT`, `ECL`, `TLA`) and maintained automatically by a weekly Monday GitHub Action (`build-draft-datasets.yml`).
+- **Four Core Metrics & Full Visual Spectrum:** Displays authentic Card Type icons, Set Rarity emblems (Common black-with-white outline, Uncommon silver, Rare gold, Mythic orange-red), Mana Pips, circular Beleren **Letter Grades** (`A+` purple through blue, green, yellow, orange, to `F` red), **GIH WR**, color-scaled **ALSA**, **IWD**, and **4-Diamond Collection Ownership** pips.
+- **Smart Pick Spotlights & Overlap Highlights:** Landscape `art_crop` spotlight cards for **Best Overall** (Yellow), **Best For Your Deck** (Blue — factoring colour commitment, live curve gaps, creature/spell ratios, and deck themes), early-draft **Worth Switching For** (Orange — P1 through early P2 pivot alerts with support context), and cheeky **Rare-Draft Greed** (Purple — unowned Rares/Mythics). Overlapping recommendations render bold diagonal multi-colour stripes and alternating dashed borders on pack rows.
+- **Dynamic Deck Composition & 16+ Archetype Detection:** Embossed mana-symbol curve bars with winning-deck target lines per set and colour pair, emerging colour-pair filter chips with manual pinning, Quick-to-Premier dataset fallback, low-sample graceful fallback (<500 games → All Decks GIH WR → ATA), and synergy/bomb recognition across Aggro, Midrange, Control, Tempo, Ramp, Combo, **Tribal**, Landfall, Artifacts, Enchantments, Auras/Voltron, Equipment, Aristocrats, Reanimator/Graveyard, Spellslinger, Blink, Tokens, and Lifegain.
+
+### 🪟 Always-On-Top Live Draft Overlay
+- **Dedicated Floating Overlay (`#/overlay/draft`):** Compact, movable, always-on-top draft companion window matching Rhystic Tracker's sharp `0px` matte aesthetic with art-crop spotlights, sorted pack list, colour-pair chips, and curve strip.
+- **Auto-Open Toggle:** Automatically launches once per real Arena draft (controlled in **Settings → General & Behavior → Auto-Open Live Draft Overlay**, enabled by default).
+- **Completed Draft Preview:** Transitions in-place upon draft completion to display the **Top 2 Suggested 40-Card Builds**, estimated win rates, top 3 headline cards per build, and a one-click jump to the main Deck Builder.
+
+### 🛠️ Multi-Build 40-Card Draft Deck Builder
+- **Up to 3 Ranked Builds:** Evaluates the drafted pool into up to three ranked 40-card decks (2-colour and splash builds) with estimated win rates and official MTG **Guild / Shard / Wedge + Theme** names (e.g. *Gruul Tempo (Landfall)*).
+- **Accurate Mana Base & Hybrid Pip Solver:** Allocates basic lands by exact coloured pip density, handles pure hybrid costs without spurious off-colour basics, and accounts for drafted nonbasic lands.
+- **Flexible Grouping & MTGA Export:** Switch between **Mana Value** (with generic mana circle headers), **Card Type**, **Colour**, and **Rating** views; move cards between Maindeck and Sideboard; inspect full 17Lands stats in **Card Inspector**; and export with **Copy for MTGA**.
+
+### 🎞️ Pick-by-Pick Replay & Match W-L / Trophy Linkage
+- **Complete Draft Replay (`DraftReplayModal`):** Saves every pack snapshot (P1P1 through P3P15) in SQLite and lets you step through every pick comparing your choice against the 17Lands #1 pick and cumulative win-rate delta.
+- **Automatic Arena Match Linkage:** Links real drafts to played Arena Draft matches, showing **W-L records** and gold **Trophy (`★`)** badges on 7-win (or 3-0 Traditional) runs in Past Drafts.
+
+### ⚡ Rendering Performance, Feedback & Diagnostics
+- **WebKitGTK Zero-Lag Pass:** Eliminated CSS `drop-shadow` filters on repeating rows in favor of native SVG/mask strokes, and replaced `onMouseMove` React state updates with zero-rerender DOM hover previews (30% larger card previews).
+- **One-Time v2.0.0 Welcome Modal & Feedback Links:** Added cross-platform allowlisted `open_external_url` IPC, updated `WhatsNewModal` for v2.0.0 with direct GitHub Issues & PR links, added a **Beta Feedback** header button in Draft, and added 17Lands CC BY 4.0 attribution to **Settings → About**.
+- **Built-in Draft Simulator (Test Environment Only):** Dev-only `Player.log` simulator with 6 test scenarios (Quick, Premier Missing P1P1, Pick Two, Mid-Draft Launch, Duplicate Lines, Unknown grpId), rotating packs, and full parser event trace for regression testing without spending Arena tokens.
+
 ## [1.10.1] - 2026-12-25 — ✨ Mastery Pass Rewards, Dynamic Set Theming & Ranked Season Fix
 
 ### 🏆 Mastery Pass & Automatic Set Theming

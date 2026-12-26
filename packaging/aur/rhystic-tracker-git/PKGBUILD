@@ -3,7 +3,7 @@
 
 pkgname=rhystic-tracker-git
 _pkgname=rhystic-tracker
-pkgver=1.10.0.r0.g0000000
+pkgver=2.0.0.r0.g0000000
 pkgrel=1
 pkgdesc="Real-time MTGA match tracking and deck analysis companion for Magic: The Gathering Arena (Git master version)"
 arch=('x86_64')
@@ -29,7 +29,7 @@ sha256sums=('SKIP')
 
 pkgver() {
     cd "${srcdir}/Rhystic-Tracker"
-    git describe --long --tags 2>/dev/null | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g' || echo "1.10.0.r0"
+    git describe --long --tags 2>/dev/null | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g' || echo "2.0.0.r0"
 }
 
 build() {

@@ -3,7 +3,7 @@
 
 pkgname=rhystic-tracker-bin
 _pkgname=rhystic-tracker
-pkgver=1.10.0
+pkgver=2.0.0
 pkgrel=1
 pkgdesc="Real-time MTGA match tracking and deck analysis companion for Magic: The Gathering Arena"
 arch=('x86_64')

@@ -66,7 +66,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">
-                  Version 2.0.0 — Major Release
+                  Version 2.0.0 · Major Release
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 bg-amber-400/10 text-amber-300 border border-amber-400/30 rounded-none uppercase">
                   Live Beta
@@ -90,7 +90,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar">
           <p className="text-sm text-neutral-300 leading-relaxed font-sans">
             Welcome to <strong className="text-white">Rhystic Tracker v2.0.0</strong>! A full{" "}
-            <strong className="text-white">Draft Helper</strong> has landed — complete with an always-on-top Live Draft Overlay, automatic multi-set 17Lands ratings, synergy-aware pick spotlights, a multi-build 40-card Deck Builder, and full pick-by-pick Draft Replay.
+            <strong className="text-white">Draft Helper</strong> has landed, complete with an always-on-top Live Draft Overlay, automatic multi-set 17Lands ratings, synergy-aware pick spotlights, a multi-build 40-card Deck Builder, and full pick-by-pick Draft Replay.
           </p>
 
           {/* Feature Grid */}
@@ -129,7 +129,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
               </div>
               <p className="text-xs text-neutral-200 leading-relaxed font-sans">
                 Full transparency: live Arena draft recommendations have had{" "}
-                <strong className="text-white">limited real-table testing</strong> so far. I'm not much of a Limited grinder myself — and I am proudly holding out for the next set release because I have{" "}
+                <strong className="text-white">limited real-table testing</strong> so far. I'm not much of a Limited grinder myself, and I am proudly holding out for the next set release because I have{" "}
                 <span className="text-amber-200 font-semibold">
                   zero intention of spending my hard-earned gold drafting Star Trek
                 </span>
@@ -144,8 +144,8 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
                   className="text-amber-300 hover:text-amber-200 underline underline-offset-2 font-semibold cursor-pointer"
                 >
                   GitHub Issues page
-                </button>{" "}
-                — and{" "}
+                </button>
+                .{" "}
                 <button
                   type="button"
                   onClick={onOpenGitHubPulls}
@@ -153,7 +153,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
                 >
                   Pull Requests
                 </button>{" "}
-                are always wide open.
+                are always wide open too.
               </p>
             </div>
           </div>

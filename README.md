@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-1.10.1-38BDF8?style=flat-square&logo=git" alt="Version 1.10.1" /></a>
+  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.0.0-38BDF8?style=flat-square&logo=git" alt="Version 2.0.0" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Steam%20Deck-1793D1?style=flat-square&logo=linux" alt="Cross-Platform" />
   <img src="https://img.shields.io/badge/built%20with-Tauri%20v2%20%7C%20Rust%20%7C%20React-24C8D8?style=flat-square&logo=tauri" alt="Tauri" />
   <img src="https://img.shields.io/badge/database-SQLite-003B57?style=flat-square&logo=sqlite" alt="SQLite" />
@@ -28,11 +28,33 @@
 
 Built with **Tauri v2**, **Rust**, **React 18**, and **TypeScript**, it delivers maximum visual performance and instant zero-latency queries without cloud requirements, tracking accounts, or telemetry.
 
-> **Fan Content Disclaimer:** Rhystic Tracker is unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. Portions of the materials used are property of Wizards of the Coast. © Wizards of the Coast LLC. Card artwork and symbols are fetched via Scryfall's API.
+> **Fan Content & Data Disclaimer:** Rhystic Tracker is unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. Portions of the materials used are property of Wizards of the Coast. © Wizards of the Coast LLC. Card artwork and symbols are fetched via Scryfall's API. Draft card ratings and winning-deck targets are aggregated from [17Lands Public Data Sets](https://www.17lands.com/public_datasets) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (not affiliated with or endorsed by 17Lands).
 
 ---
 
-## 🔮 New in v1.10.0 — Live Library Sync
+## 🃏 New in v2.0.0: The Live Draft Helper (Public Beta)
+
+**Rhystic Tracker 2.0 brings a complete, local-first Draft Companion to Magic: The Gathering Arena**, built for Linux, macOS, and Windows with zero cloud accounts, zero paywalls, and automatic multi-set 17Lands CC BY 4.0 ratings.
+
+> ### 🧪 Help Battle-Test Draft Live (Confession From the Dev)
+> Live Arena draft recommendations have had **limited real-table testing** so far. I'm not much of a Limited grinder myself, and I am proudly holding out for the next set release because I have **zero intention of spending my hard-earned gold drafting Star Trek** (boldly going where no boring draft format has gone before is a job for braver souls than me).
+>
+> If you're firing up Quick, Premier, Traditional, or Pick Two drafts and spot a quirky pick call, a missed pack event, or anything you'd love improved, **please help build this live with me!** Open an issue on [GitHub Issues](https://github.com/Balthazzahr/Rhystic-Tracker/issues) or submit a [Pull Request](https://github.com/Balthazzahr/Rhystic-Tracker/pulls) — contributions and feedback are wide open.
+
+### Headline Draft Helper Capabilities
+
+- 📊 **Zero-Click Multi-Set 17Lands Ratings (CC BY 4.0):** Automatically fetches and caches compact preprocessed datasets for recent MTGA sets (`TRK`, `FRA`, `HOB`, `MSH`, `SOS`, `TMT`, `ECL`, `TLA`, plus new sets synced weekly via GitHub Actions). Works 100% offline once cached and never hits 17Lands' live endpoints from user machines.
+- 🎯 **Smart Pick Spotlights & Card Art Crops:** Every pack highlights **Best Overall** (Yellow), **Best For Your Deck** (Blue — blending colour commitment, live curve gaps, creature/spell ratios, and archetype synergy), early-draft **Worth Switching For** (Orange — Pack 1 to early Pack 2 pivot alerts with pool support context), and cheeky **Rare-Draft Greed** (Purple — unowned Rares and Mythics). Overlapping calls stand out with bold diagonal multi-colour stripes and alternating dashed borders.
+- 📈 **Complete Pack Telemetry & Visual Grading:** Authentic Card Type icons, Set Rarity emblems, Mana Pips, full-spectrum circular Beleren **Letter Grades** (`A+` purple to `F` red), **GIH WR**, color-scaled **ALSA**, **IWD**, and **4-Diamond Collection Ownership** pips. Handles `<500`-game low-sample cards gracefully (colour-pair → All Decks GIH WR → ATA) and falls back automatically from Quick Draft to Premier Draft when needed.
+- 🧭 **Live Deck Composition & 16+ Archetype Detection:** Embossed mana-symbol curve bars with winning-deck target lines, one-click emerging colour-pair filter chips (with manual pinning), and synergy recognition across Aggro, Midrange, Control, Tempo, Ramp, Combo, **Tribal**, Landfall, Artifacts, Enchantments, Auras/Voltron, Equipment, Aristocrats, Reanimator/Graveyard, Spellslinger, Blink, Tokens, and Lifegain.
+- 🪟 **Always-On-Top Live Draft Overlay:** Dedicated floating overlay window (`Auto-Open Live Draft Overlay` enabled by default in Settings) with art-crop spotlights so you can recognize the top pick instantly on the Arena table, plus an end-of-draft Top-2 Builds summary.
+- 🛠️ **Multi-Build 40-Card Deck Builder:** Automatically generates up to **3 ranked 40-card builds** (2-colour and splash variants) with official MTG **Guild / Shard / Wedge + Theme** names, estimated win rates, pip-balanced basic land allocation (respecting pure hybrid costs), Maindeck/Sideboard drag-and-click editing, Mana Value / Card Type / Colour / Rating grouping, and one-click **Copy for MTGA**.
+- 🎞️ **Pick-by-Pick Draft Replay & Trophy Linkage:** Archives every pack from P1P1 to P3P15 so you can review your picks against the 17Lands #1 card, and automatically links real drafts to your Arena Draft matches to display **W-L records** and gold **Trophy (`★`)** badges.
+- 🔀 **Multi-Format Support:** Tracks **Quick Draft**, **Premier Draft**, **Traditional Draft**, and **Pick Two** straight from `Player.log` across Linux, macOS, and Windows.
+
+---
+
+## 🔮 Also Included Since v1.10: Live Library Sync & Dynamic Set Theming
 
 **The biggest leap in collection and profile accuracy yet.** Rhystic Tracker can now read your own visible MTG Arena profile data directly from the running client — **read-only, opt-in, and without injection, hooks, memory writes, game-file edits, or network calls.**
 
@@ -47,14 +69,16 @@ Why it matters: Arena stopped writing full collections to `Player.log` in 2021, 
 - 👋 **First-Run Welcome Wizard** — the first time you launch v1.10.0, a guided 3-step **Live Library Sync** welcome window explains the feature and its privacy guarantees, then lets you enable it with a single click (or skip for now and enable later in Settings). Brand-new users complete the normal Setup Wizard first, then see the Live Library Sync welcome.
 - 📍 **Sidebar Live Sync Status** — a compact status box above the theme selector shows **Live Sync On** (green, pulsing), **Live Sync Off** (gray), or the error reason in red (for example **Arena Not Running**). Hover for details and a one-click **Turn On / Turn Off Live Sync** toggle without opening Settings. Last-sync failures in Settings now state the reason clearly (e.g. *MTG Arena is not running — open the client to sync*).
 
-> **Coming next on the roadmap:** Windows & macOS memory-reading support for Live Library Sync, historical pack-opening capture, an in-app deck building environment, and more of the data the Arena client exposes — layered on top of the Live Library Sync foundation shipped in v1.10.0.
+> **Coming next on the roadmap:** Live Draft Helper tuning from community feedback, Windows & macOS memory-reading support for Live Library Sync, Pack Openings tracker, Arena Deck Sync, Collection Completion planner, and Cosmetics tracking.
 
-This release also includes Brawl opponent commander capture, dynamic per-printing Universes Beyond card titles, accurate Live Deck Tracker counts, and Linux overlay window fixes.
+Also included from **v1.10.1**: authoritative Mastery Pass track lengths with live Linux reward-schedule capture + offline fallback, automatic Scryfall set theming and cached set emblems for all future sets, Ranked Ladder current-season sync, and hardened direct memory reads.
 
 ---
 
 ## ✨ Features at a Glance
 
+- 🃏 **Live Draft Helper, Overlay, 40-Card Deck Builder & Pick Replay (New in v2.0.0)**: Real-time Quick, Premier, Traditional, and Pick Two draft assistance powered by auto-synced 17Lands CC BY 4.0 datasets, card-art pick spotlights (Best Overall, Best For Your Deck, early Pivot alerts, cheeky Rare-Draft Greed), live curve & 16+ archetype/Tribal detection, always-on-top Draft Overlay, Multi-Build 40-card Deck Builder with MTGA export, and P1P1–P3P15 Pick-by-Pick Replay linked to match W-L and trophies.
+- 🏆 **Mastery Pass Rewards & Dynamic Set Theming**: Authoritative full-length Mastery tracks with live Linux reward-schedule capture (+ offline fallback), automatic Scryfall set-art theming, and local disk SVG set emblems for current and future sets.
 - 🎨 **Authentic MTG Visual Aesthetic**: Complete sharp geometry (`rounded-none`), official **Beleren Bold** & **Plantin MTG** typography, and authentic MTG mana and ability font iconography.
 - 🔍 **Advanced Match Filtering & Dedicated Commander Columns**: Filter matches by multiple commanders (OR) and multiple cards in deck (AND) with fuzzy type-ahead autocomplete, plus dedicated table columns for hero and opponent commanders with square art crops.
 - ⚙️ **Categorized Tabbed Settings**: Organized into 5 dedicated tabs (*General & Behavior*, *Appearance & Themes*, *MTGA Connection*, *Storage & Database*, *About & Legal*) with safety confirmations and card density controls.
@@ -250,7 +274,8 @@ Your match data in `~/.config/rhystic-tracker/rhystic.db` is preserved and can b
 ## 🤝 Contributors & Acknowledgements
 
 - **Alexandra Østermark ([@cramt](https://github.com/cramt))** — originated the Linux memory-reading approach and contributed the first `rhystic-memread` prototype, Mono runtime traversal, and collection-sync foundations in PR #22. That work is the foundation of **Live Library Sync** in v1.10.0.
-- Everyone who reported bugs, tested builds, and shared feedback — thank you for helping make Rhystic Tracker better.
+- **[17Lands](https://www.17lands.com/public_datasets)** — for publishing open **CC BY 4.0** Limited public data sets that make local-first, community-friendly draft analytics possible.
+- Everyone who reported bugs, tested builds, opened PRs, and shared feedback — thank you for helping make Rhystic Tracker better.
 
 ---
 

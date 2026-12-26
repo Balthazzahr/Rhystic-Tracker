@@ -1,6 +1,6 @@
 # Rhystic Tracker — Official User Manual & Setup Guide
 
-Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v1.10.1**. This document explains how Rhystic Tracker operates under the hood, how to configure your Linux, macOS, or Windows environment, how to use every feature and analytical tool, and how to troubleshoot common questions.
+Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v2.0.0**. This document explains how Rhystic Tracker operates under the hood, how to configure your Linux, macOS, or Windows environment, how to use every feature and analytical tool (including the **v2.0.0 Live Draft Helper**), and how to troubleshoot common questions.
 
 ---
 
@@ -22,6 +22,7 @@ Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v
    - [Wayland, XWayland, and Steam Deck Guidelines](#wayland-xwayland-and-steam-deck-guidelines)
    - [Dual-Environment Architecture (Test vs. Production)](#dual-environment-architecture-test-vs-production)
 6. [Feature Guide](#6-feature-guide)
+   - [Live Draft Helper, Overlay, 40-Card Deck Builder & Pick Replay (v2.0.0)](#live-draft-helper-overlay-40-card-deck-builder--pick-replay-v200)
    - [Global Card Achievements & Trophy Case](#global-card-achievements--trophy-case)
    - [All-Time Leaderboards & Hall of Fame](#all-time-leaderboards--hall-of-fame)
    - [Dashboard & Time-Series Win Rate Analytics](#dashboard--time-series-win-rate-analytics)
@@ -539,14 +540,74 @@ Live Library Sync memory reading is currently **Linux-only**; macOS and Windows 
 
 ---
 
+### Live Draft Helper, Overlay, 40-Card Deck Builder & Pick Replay (v2.0.0)
+
+Introduced in **v2.0.0**, the **Draft** sidebar section is a complete local-first Limited companion for **Quick Draft**, **Premier Draft**, **Traditional Draft**, and **Pick Two**.
+
+> **Public Beta Note:** Live Arena draft recommendations have had limited real-table testing so far (the developer isn't a regular Limited player and is skipping *Star Trek* draft until the next set release). If you notice a live parsing quirk, rating edge case, or UX improvement while drafting in Arena, click **Beta Feedback** in the Draft header to open [GitHub Issues](https://github.com/Balthazzahr/Rhystic-Tracker/issues) — Pull Requests and comments are always welcome!
+
+#### Automatic Multi-Set 17Lands Ratings (CC BY 4.0)
+- **Zero-Click Sync:** Opening the **Draft** tab or starting a draft in MTGA automatically checks for and caches compact preprocessed **17Lands Public Data Sets (CC BY 4.0)** from the repository's `datasets` branch (24-hour stale-while-revalidate TTL). You do not need to click *Refresh Ratings* manually, though the button remains available for an immediate refresh.
+- **Multi-Set Coverage & Weekly Automation:** Recent Arena draft sets (`TRK`, `FRA`, `HOB`, `MSH`, `SOS`, `TMT`, `ECL`, `TLA`) are pre-synced, and a weekly Monday GitHub Action automatically discovers and aggregates newly published 17Lands public sets.
+- **Offline Resilience:** Once cached, every rating, colour-pair win rate, and curve target lives permanently in your local `rhystic.db`. If you are offline or GitHub is temporarily unreachable, cached sets continue working seamlessly.
+- **Graceful Fallbacks:**
+  - If a set lacks a dedicated **Quick Draft** dataset, Rhystic Tracker automatically falls back to **Premier Draft** ratings and labels the badge clearly.
+  - Cards with fewer than **500 Games in Hand** fall back from colour-pair GIH WR to All Decks GIH WR, and then to **ATA** (Average Taken At), showing a clear `Low Sample` indicator instead of noisy percentages.
+  - Brand-new sets before 17Lands publishes their public bulk CSV still track packs, pools, owned diamonds, curve, and manual deck building cleanly with a *"No ratings dataset yet"* status.
+
+#### Understanding Pack Columns & Pick Spotlights
+Every card in the active pack displays:
+- **Type & Set Rarity Icons:** Authentic MTG card-type glyph + set emblem colored by rarity (Common black with white outline, Uncommon silver, Rare gold, Mythic orange-red).
+- **Grade:** Circular Beleren letter grade (`A+` royal purple → `A`/`A-` blue → `B` green → `C` yellow → `D` orange → `F` red), computed deterministically via z-score over the active dataset.
+- **GIH WR (Games in Hand Win Rate):** Win percentage when the card is in the opening hand or drawn during the game (green ≥ 50%, red < 50%).
+- **ALSA (Average Last Seen At):** Average pick number at which the card is last seen in a pack — color-scaled green (low number, snapped up early, unlikely to wheel) to red (high number, frequently wheels).
+- **IWD (Improvement When Drawn):** Percentage-point win-rate difference between games where the card was drawn versus games in the same deck where it was not drawn.
+- **Owned Diamonds:** Your 0–4 collection ownership pips so you can spot unowned playsets immediately.
+- **Click to Inspect:** During a live draft, clicking any card opens the full **Card Inspector** including its 17Lands Limited stats; hovering previews enlarged full card art smoothly.
+
+Above the pack table, up to four landscape **Card Art Spotlights** summarize the pack at a glance:
+- **Best Overall (Yellow):** Raw highest-rated card in the pack.
+- **Best For Your Deck (Blue):** Dynamically weights raw power against your committed colours, live mana curve needs, creature/non-creature targets, and detected deck synergies.
+- **Worth Switching For (Orange):** Appears only during Pack 1 through early Pack 2 when an off-colour bomb significantly outrates your current lane, explaining how many supporting cards you already have.
+- **Rare-Draft Greed (Purple):** Cheekily highlights an unowned Rare or Mythic (`0` copies owned) in the pack when it isn't already a slam-dunk best pick.
+- When two or more highlights land on the same card, that row displays **bold diagonal multi-colour stripes and alternating dashed borders** so overlaps are immediately readable.
+
+#### Dynamic Curve, Colour Pairs & Archetype Advice
+- **Rate Pack For (Colour-Pair Filter):** Defaults to **All Decks**. Once your pool begins taking shape (4+ picks), Rhystic Tracker surfaces the top emerging colour pairs as one-click chips (plus a **Choose Pair** picker to pin any guild manually when pivoting).
+- **Embossed Mana Curve & Targets:** Displays your picked pool's mana curve with embossed mana-value symbols inside the bars and dashed winning-deck target lines per set and colour pair, alongside creature/non-creature target progress.
+- **16+ Archetype & Tribal Detection:** Tracks estimated deck direction across Aggro, Midrange, Control, Tempo, Ramp, Combo, **Tribal**, Landfall, Artifacts, Enchantments, Auras/Voltron, Equipment, Aristocrats, Reanimator/Graveyard, Spellslinger, Blink, Tokens, and Lifegain, flagging high-impact build-around cards as you draft.
+
+#### Always-On-Top Live Draft Overlay
+- Click **Open Live Overlay** in the Draft header at any time — or leave **Auto-Open Live Draft Overlay** enabled in **Settings → General & Behavior** so the floating overlay automatically summons once when a real Arena draft begins (and stays closed if you dismiss it for that draft).
+- Displays landscape art crops for top pick recommendations so you can identify cards on the Arena board instantly, alongside a compact sorted pack list, colour-pair chips, and curve strip.
+- Upon completing the final pick, the overlay switches into a **Top-2 Suggested Builds** summary with estimated win rates, top 3 headline cards per build, and a button to focus the main window's full Deck Builder.
+
+#### Multi-Build 40-Card Draft Deck Builder
+When a draft completes, the Draft view transitions into the interactive **40-Card Deck Builder**:
+- **Up to 3 Ranked Builds:** Evaluates your entire pool and proposes up to three feasible builds (2-colour and splash variants) with estimated win rates and authentic MTG **Guild / Shard / Wedge + Theme** names (e.g. *Gruul Tempo (Landfall)*).
+- **Smart Land Calculator:** Allocates basic lands by exact coloured pip density, respects pure hybrid costs (never adding needless splash basics for in-deck hybrid spells), and keeps drafted nonbasic lands in the mana base.
+- **Interactive Views & Export:** Switch between **Mana Value**, **Card Type**, **Colour**, and **Rating** groupings; click cards to move them between Maindeck and Sideboard; adjust land counts; and click **Copy for MTGA** to paste straight into Arena's Deck Builder.
+
+#### Pick-by-Pick Draft Replay & Arena Match Linkage
+- **Past Drafts Archive:** Every completed draft saves every pack snapshot (`P1P1` through `P3P15`), your pick, and the 17Lands #1 pick. Click **Replay** on any past draft to step pick-by-pick through the draft and inspect cumulative win-rate deltas.
+- **Automatic Match W-L & Trophy Badges:** Real Arena drafts automatically link to the Draft matches you play afterward, showing your final **W-L record** and a gold **Trophy (`★`)** badge on 7-win (or 3-0 Traditional) runs.
+
+#### Platform Notes (Linux, macOS & Windows)
+- Draft tracking works identically on **Linux, macOS, and Windows** via `Player.log` (make sure **Detailed Logs** is enabled in MTGA).
+- *Known Arena log limitation:* In **Premier Draft**, MTG Arena sometimes omits a `Draft.Notify` log line for Pack 1 Pick 1; Pack 1 Pick 2 through the end of the draft tracks live normally.
+
+---
+
 ### Settings & Configuration Control Panel
 The **Settings and Configuration** view is organized into 5 dedicated categorized tabs:
 
 1. **General & Behavior**:
    - *Minimize to System Tray on Close*: Keep match tailing running silently in the background.
    - *Auto-Switch to Live Match HUD*: Automatically jump to the real-time match tracker when game start signals are detected.
+   - *Auto-Open Live Deck Tracker Pop-Up*: Automatically open the floating match deck tracker overlay when a match starts.
+   - *Auto-Open Live Draft Overlay*: Automatically launch the always-on-top Live Draft Overlay once per real Arena draft (enabled by default).
    - *Confirm Before Deleting Decks*: Safety prompt prevention against accidental deck deletion.
-   - *Default Startup Tab*: Choose which view opens on launch (Dashboard, Live Match HUD, Match History, Deck Library, Card Library, Achievements, Leaderboards).
+   - *Default Startup Tab*: Choose which view opens on launch (Dashboard, Live Match HUD, Draft, Match History, Deck Library, Card Library, Achievements, Leaderboards).
    - *Setup Assistant*: Re-launch First-Time Setup Wizard.
 2. **Appearance & Themes**:
    - *5-Color Mana Theme Selector*: Switch between White, Blue, Black, Red, and Green themes with live previews.
@@ -561,7 +622,7 @@ The **Settings and Configuration** view is organized into 5 dedicated categorize
    - *SQLite Database Diagnostics*: Total recorded matches, database file size, local file path, and 1-click **Backup / Export Database** snapshot action.
    - *MTGA Card Universe*: Indexed card counts, card database re-synchronization, and Scryfall set metadata catalog updater.
 5. **About & Legal**:
-   - Application versioning, engine stack specifications, Wizards of the Coast Fan Content Policy disclosures, and Scryfall attributions.
+   - Application versioning, engine stack specifications, Wizards of the Coast Fan Content Policy disclosures, Scryfall attributions, and 17Lands Public Data Sets (CC BY 4.0) attribution.
 
 ---
 
@@ -607,6 +668,12 @@ Open **Settings → MTGA Connection → Collection Snapshot History & Rollback**
 
 #### Q: Why are some cards showing up as "Unknown Card" or missing images?
 Click **Settings** $\rightarrow$ **Re-sync Cards** to index all MTGA raw database cards. If card artwork hasn't loaded yet, make sure you have an internet connection for Scryfall artwork caching, or click **Pre-download Collection Art** in Settings.
+
+#### Q: How do Draft ratings stay up to date when new sets release, and what if I'm offline?
+Rhystic Tracker fetches compact preprocessed **17Lands Public Data Sets (CC BY 4.0)** automatically from the repository's `datasets` branch via GitHub's CDN (`raw.githubusercontent.com`) and stores them in your local SQLite database (`rhystic.db`). A weekly Monday GitHub Action discovers and adds newly published sets automatically — no app update is needed. Once cached, ratings work 100% offline. Note that 17Lands publishes its free CC BY 4.0 bulk datasets after a set has accumulated games (not on Day 1); until then, live pack/pool tracking, owned pips, and deck building continue working cleanly without grades.
+
+#### Q: Why didn't Premier Draft Pack 1 Pick 1 show up live?
+MTG Arena occasionally omits the `Draft.Notify` entry for Pack 1 Pick 1 in `Player.log` during human Premier Drafts. Pack 1 Pick 2 onward tracks live normally across Linux, macOS, and Windows. If you see other draft log quirks, please drop a report on [GitHub Issues](https://github.com/Balthazzahr/Rhystic-Tracker/issues)!
 
 #### Q: The app shows a blank or black window on Wayland.
 Rhystic Tracker requires X11 or XWayland. If you launched the binary directly without the desktop launcher, prepend the environment flag:
