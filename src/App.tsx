@@ -33,7 +33,11 @@ import { FirstTimeSetupWizard } from './components/FirstTimeSetupWizard';
 import { AvatarOnboardingModal } from './components/AvatarOnboardingModal';
 import { LiveLibrarySyncWelcomeModal } from './components/LiveLibrarySyncWelcomeModal';
 import { LiveSyncStatusIndicator } from './components/LiveSyncStatusIndicator';
-import { WhatsNewModal } from './components/WhatsNewModal';
+import {
+  WhatsNewModal,
+  RHYSTIC_GITHUB_ISSUES_URL,
+  RHYSTIC_GITHUB_PULLS_URL,
+} from './components/WhatsNewModal';
 import { NewSetReminderModal, DetectedSet } from './components/NewSetReminderModal';
 import { ensureSetIconDataUrl, hasKeyruneGlyph } from './utils/setIconCache';
 import { ensureSetTheme } from './utils/setThemeEngine';
@@ -363,28 +367,31 @@ export default function App() {
     setActiveTab('settings');
   };
 
-  // One-time What's New Splash Modal for v1.8.0 (Live Deck Tracker Pop-Up)
+  // One-time What's New Splash Modal for v2.0.0 (Live Draft Helper — Public Beta)
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   useEffect(() => {
-    const seen = localStorage.getItem('rhystic_whats_new_1_8_0_seen');
+    const seen = localStorage.getItem('rhystic_whats_new_2_0_0_seen');
     if (!seen) {
       setShowWhatsNew(true);
     }
   }, []);
 
   const handleDismissWhatsNew = () => {
-    localStorage.setItem('rhystic_whats_new_1_8_0_seen', 'true');
+    localStorage.setItem('rhystic_whats_new_2_0_0_seen', 'true');
     setShowWhatsNew(false);
   };
 
-  const handleOpenDeckTrackerFromWhatsNew = () => {
+  const handleOpenDraftFromWhatsNew = () => {
     handleDismissWhatsNew();
-    invoke('open_deck_tracker_window').catch(console.error);
+    setActiveTab('draft');
   };
 
-  const handleOpenSettingsFromWhatsNew = () => {
-    handleDismissWhatsNew();
-    setActiveTab('settings');
+  const handleOpenGitHubIssues = () => {
+    invoke('open_external_url', { url: RHYSTIC_GITHUB_ISSUES_URL }).catch(console.error);
+  };
+
+  const handleOpenGitHubPulls = () => {
+    invoke('open_external_url', { url: RHYSTIC_GITHUB_PULLS_URL }).catch(console.error);
   };
 
   // Listen for navigation events from the system tray menu
@@ -1847,13 +1854,14 @@ export default function App() {
         <AvatarOnboardingModal onClose={() => setShowAvatarOnboarding(false)} />
       )}
 
-      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v1.8.0 LIVE DECK TRACKER) */}
+      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.0.0 LIVE DRAFT HELPER — PUBLIC BETA) */}
       {setupStatusChecked && showWhatsNew && !showSplash && !showSetupWizard && !showAvatarOnboarding && !showLiveSyncWelcome && (
         <WhatsNewModal
           isOpen={showWhatsNew}
           onClose={handleDismissWhatsNew}
-          onOpenDeckTracker={handleOpenDeckTrackerFromWhatsNew}
-          onOpenSettings={handleOpenSettingsFromWhatsNew}
+          onOpenDraft={handleOpenDraftFromWhatsNew}
+          onOpenGitHubIssues={handleOpenGitHubIssues}
+          onOpenGitHubPulls={handleOpenGitHubPulls}
         />
       )}
 

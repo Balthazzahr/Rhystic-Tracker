@@ -1046,6 +1046,7 @@ fn main() {
             reset_deck_custom_bg_art,
             delete_match,
             set_always_on_top,
+            open_external_url,
             get_dashboard_layout,
             save_dashboard_layout,
             reset_dashboard_layout,

@@ -905,3 +905,64 @@ pub async fn set_always_on_top(window: tauri::Window, enabled: bool) -> Result<(
     Ok(())
 }
 
+/// Validates that an external URL belongs to our allowlisted project / attribution
+/// destinations so the IPC cannot be abused to launch arbitrary local binaries or URLs.
+pub fn is_allowed_external_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    const ALLOWED_PREFIXES: &[&str] = &[
+        "https://github.com/Balthazzahr/Rhystic-Tracker",
+        "https://www.17lands.com",
+        "https://creativecommons.org/licenses/by/4.0",
+    ];
+    ALLOWED_PREFIXES.iter().any(|prefix| {
+        trimmed == *prefix
+            || trimmed.starts_with(&format!("{}/", prefix))
+            || trimmed.starts_with(&format!("{}?", prefix))
+    })
+}
+
+/// Opens an allowlisted project or attribution URL in the user's default OS browser.
+#[tauri::command]
+pub async fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim().to_string();
+    if !is_allowed_external_url(&trimmed) {
+        return Err(format!("Blocked non-allowlisted external URL: {}", trimmed));
+    }
+
+    #[cfg(target_os = "linux")]
+    let spawn_result = std::process::Command::new("xdg-open").arg(&trimmed).spawn();
+
+    #[cfg(target_os = "macos")]
+    let spawn_result = std::process::Command::new("open").arg(&trimmed).spawn();
+
+    #[cfg(target_os = "windows")]
+    let spawn_result = std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", &trimmed])
+        .spawn();
+
+    spawn_result
+        .map(|_| ())
+        .map_err(|e| format!("Failed to open browser: {}", e))
+}
+
+#[cfg(test)]
+mod external_url_tests {
+    use super::is_allowed_external_url;
+
+    #[test]
+    fn test_external_url_allowlist() {
+        assert!(is_allowed_external_url("https://github.com/Balthazzahr/Rhystic-Tracker"));
+        assert!(is_allowed_external_url("https://github.com/Balthazzahr/Rhystic-Tracker/issues"));
+        assert!(is_allowed_external_url("https://github.com/Balthazzahr/Rhystic-Tracker/issues/new"));
+        assert!(is_allowed_external_url("https://github.com/Balthazzahr/Rhystic-Tracker/pulls"));
+        assert!(is_allowed_external_url("https://www.17lands.com/public_datasets"));
+        assert!(is_allowed_external_url("https://creativecommons.org/licenses/by/4.0/"));
+
+        assert!(!is_allowed_external_url("http://github.com/Balthazzahr/Rhystic-Tracker/issues"));
+        assert!(!is_allowed_external_url("https://github.com/Balthazzahr/Rhystic-Tracker.evil.com"));
+        assert!(!is_allowed_external_url("file:///etc/passwd"));
+        assert!(!is_allowed_external_url("https://example.com"));
+    }
+}
+
+

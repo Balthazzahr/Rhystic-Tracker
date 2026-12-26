@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pin, ExternalLink } from 'lucide-react';
+import { RHYSTIC_GITHUB_ISSUES_URL } from '../WhatsNewModal';
 import { ManaPip } from '../ManaPip';
 import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
@@ -879,6 +880,20 @@ export const DraftView: React.FC<DraftViewProps> = ({
             className="flex items-center gap-2 px-3 py-1.5 rounded-none border border-sky-500/45 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer"
           >
             <span>Open Live Overlay</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              invoke('open_external_url', { url: RHYSTIC_GITHUB_ISSUES_URL }).catch((err) =>
+                setErrorMsg(String(err))
+              )
+            }
+            title="Live Draft Helper is in Public Beta — report bugs, share pick feedback, or open a PR on GitHub!"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-none border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer"
+          >
+            <span>Beta Feedback</span>
+            <ExternalLink className="w-3 h-3 text-amber-300" />
           </button>
         </div>
       </div>

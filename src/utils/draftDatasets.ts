@@ -67,10 +67,14 @@ export async function refreshDraftRatingsFromDatasetsBranch(
   }
 
   const targetSet = preferredSet?.trim().toUpperCase();
+  const newestFirst = [...entries].sort((a, b) =>
+    (b.dataset_date || '').localeCompare(a.dataset_date || '') ||
+    a.expansion.localeCompare(b.expansion)
+  );
   const selected = targetSet
-    ? entries.filter((e) => e.expansion.toUpperCase() === targetSet)
-    : entries.slice(0, 3);
-  const toFetch = selected.length > 0 ? selected : entries.slice(0, 2);
+    ? newestFirst.filter((e) => e.expansion.toUpperCase() === targetSet)
+    : newestFirst.slice(0, 3);
+  const toFetch = selected.length > 0 ? selected : newestFirst.slice(0, 2);
 
   const loaded: DraftRatingsDatasetSummary[] = [];
   for (const entry of toFetch) {
