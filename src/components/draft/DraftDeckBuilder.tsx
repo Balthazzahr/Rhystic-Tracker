@@ -6,6 +6,7 @@ import { ManaPip } from '../ManaPip';
 import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
 import { DraftManaCurve } from './DraftManaCurve';
+import { DraftGradeBadge } from './DraftGradeBadge';
 
 interface BuilderCardInfo {
   grp_id: number;
@@ -1007,13 +1008,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {entry.letter_grade && (
-                            <span
-                              className={`font-mono text-xs font-bold tabular-nums ${gradeToneClass(
-                                entry.letter_grade
-                              )}`}
-                            >
-                              {entry.letter_grade}
-                            </span>
+                            <DraftGradeBadge grade={entry.letter_grade} size="sm" />
                           )}
                           {entry.card.mana_cost && (
                             <RenderManaCost costStr={entry.card.mana_cost} size={13} />
@@ -1141,13 +1136,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {entry.letter_grade && (
-                        <span
-                          className={`font-mono text-xs font-bold tabular-nums ${gradeToneClass(
-                            entry.letter_grade
-                          )}`}
-                        >
-                          {entry.letter_grade}
-                        </span>
+                        <DraftGradeBadge grade={entry.letter_grade} size="sm" />
                       )}
                       {entry.gih_wr !== null && (
                         <span

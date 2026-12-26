@@ -13,6 +13,7 @@ import {
 import { DraftReplayModal, DraftSessionSummary } from './DraftReplayModal';
 import { DraftManaCurve } from './DraftManaCurve';
 import { DraftDeckBuilder } from './DraftDeckBuilder';
+import { DraftGradeBadge, DraftReasonText } from './DraftGradeBadge';
 
 interface DraftViewProps {
   palette?: {
@@ -1246,18 +1247,20 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     <div className="px-3.5 py-2.5 bg-white/[0.03] border border-teal-500/35 rounded-none">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-teal-300">
                         <span>Best Overall</span>
-                        <span className="font-mono">
-                          {evaluation.best_overall.letter_grade || 'Low Sample'}
-                          {evaluation.best_overall.gih_wr !== null
-                            ? ` · ${(evaluation.best_overall.gih_wr * 100).toFixed(1)}%`
-                            : ''}
+                        <span className="inline-flex items-center gap-1.5 font-mono">
+                          <DraftGradeBadge grade={evaluation.best_overall.letter_grade} size="sm" />
+                          {evaluation.best_overall.gih_wr !== null && (
+                            <span className={winRateToneClass(evaluation.best_overall.gih_wr)}>
+                              {(evaluation.best_overall.gih_wr * 100).toFixed(1)}%
+                            </span>
+                          )}
                         </span>
                       </div>
                       <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
                         {evaluation.best_overall.card_name}
                       </div>
-                      <div className="text-xs font-sans text-neutral-300 mt-0.5">
-                        {evaluation.best_overall.reason}
+                      <div className="text-xs font-sans text-neutral-300 leading-snug mt-0.5">
+                        <DraftReasonText text={evaluation.best_overall.reason} stripLeadingGrade pipSize={12} />
                       </div>
                     </div>
                   )}
@@ -1266,35 +1269,42 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     <div className="px-3.5 py-2.5 bg-white/[0.03] border border-sky-500/35 rounded-none">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-sky-300">
                         <span>Best For Your Deck</span>
-                        <span className="font-mono">
-                          {evaluation.best_for_colors.letter_grade || 'Low Sample'}
-                          {evaluation.best_for_colors.gih_wr !== null
-                            ? ` · ${(evaluation.best_for_colors.gih_wr * 100).toFixed(1)}%`
-                            : ''}
+                        <span className="inline-flex items-center gap-1.5 font-mono">
+                          <DraftGradeBadge grade={evaluation.best_for_colors.letter_grade} size="sm" />
+                          {evaluation.best_for_colors.gih_wr !== null && (
+                            <span className={winRateToneClass(evaluation.best_for_colors.gih_wr)}>
+                              {(evaluation.best_for_colors.gih_wr * 100).toFixed(1)}%
+                            </span>
+                          )}
                         </span>
                       </div>
                       <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
                         {evaluation.best_for_colors.card_name}
                       </div>
-                      <div className="text-xs font-sans text-neutral-300 mt-0.5">
-                        {evaluation.best_for_colors.reason}
+                      <div className="text-xs font-sans text-neutral-300 leading-snug mt-0.5">
+                        <DraftReasonText text={evaluation.best_for_colors.reason} stripLeadingGrade pipSize={12} />
                       </div>
                     </div>
                   )}
 
                   {evaluation.pivot_flag && (
-                    <div className="px-3.5 py-2.5 bg-amber-500/[0.08] border border-amber-400/45 rounded-none">
+                    <div className="px-3.5 py-2.5 bg-amber-500/[0.08] border border-amber-400/50 rounded-none">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-sans font-bold uppercase tracking-wider text-amber-300">
                         <span>Worth Switching For</span>
-                        <span className="font-mono">
-                          {evaluation.pivot_flag.letter_grade || 'Bomb'}
+                        <span className="inline-flex items-center gap-1.5 font-mono">
+                          <DraftGradeBadge grade={evaluation.pivot_flag.letter_grade} size="sm" />
+                          {evaluation.pivot_flag.gih_wr !== null && (
+                            <span className={winRateToneClass(evaluation.pivot_flag.gih_wr)}>
+                              {(evaluation.pivot_flag.gih_wr * 100).toFixed(1)}%
+                            </span>
+                          )}
                         </span>
                       </div>
                       <div className="text-[14px] font-sans font-semibold text-white truncate mt-0.5">
                         {evaluation.pivot_flag.card_name}
                       </div>
-                      <div className="text-xs font-sans text-amber-200/85 mt-0.5">
-                        {evaluation.pivot_flag.reason}
+                      <div className="text-xs font-sans text-amber-100/90 leading-snug mt-0.5">
+                        <DraftReasonText text={evaluation.pivot_flag.reason} pipSize={12} />
                       </div>
                     </div>
                   )}
@@ -1545,34 +1555,24 @@ export const DraftView: React.FC<DraftViewProps> = ({
                             {compactType || '—'}
                           </div>
 
-                          {/* Separate Grade column with progressive colour scale */}
+                          {/* Separate Grade column with circular Beleren grade stamp */}
                           <div
-                            className="w-[44px] shrink-0 text-center font-mono text-xs font-bold tabular-nums"
+                            className="w-[44px] shrink-0 flex items-center justify-center"
                             title={score?.reason || undefined}
                           >
                             {score ? (
-                              score.letter_grade ? (
-                                <span className={gradeToneClass(score.letter_grade)}>
-                                  {score.letter_grade}
-                                  {score.low_sample && (
-                                    <span
-                                      className="text-[10px] text-amber-300 ml-0.5"
-                                      title="Pair low sample — fell back to All Decks GIH WR"
-                                    >
-                                      *
-                                    </span>
-                                  )}
-                                </span>
-                              ) : (
-                                <span
-                                  className="text-amber-300 text-[11px] font-normal"
-                                  title={`Low sample (${score.gih_games} games) — ranked by ATA`}
-                                >
-                                  Low
-                                </span>
-                              )
+                              <DraftGradeBadge
+                                grade={score.letter_grade}
+                                lowSample={score.low_sample}
+                                size="sm"
+                                title={
+                                  score.letter_grade
+                                    ? score.reason
+                                    : `Low sample (${score.gih_games} games) — ranked by ATA`
+                                }
+                              />
                             ) : (
-                              <span className="text-neutral-600 font-normal">—</span>
+                              <span className="text-neutral-600 font-mono text-xs">—</span>
                             )}
                           </div>
 

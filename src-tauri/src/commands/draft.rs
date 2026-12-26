@@ -255,6 +255,18 @@ pub async fn close_draft_overlay_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn focus_main_window_draft(app: AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.show();
+        let _ = main_win.unminimize();
+        let _ = main_win.set_focus();
+    }
+    let _ = app.emit("navigate-to-draft", ());
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn get_draft_history(limit: Option<i64>) -> Result<Vec<DraftSessionSummary>, String> {
     let db = init_db().await?;
     history::list_draft_history(&db, limit.unwrap_or(50)).await

@@ -41,6 +41,16 @@ pub struct BuiltDeckCard {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SuggestedBuildCardPreview {
+    pub grp_id: u32,
+    pub name: String,
+    pub set_code: Option<String>,
+    pub mana_cost: Option<String>,
+    pub letter_grade: Option<String>,
+    pub gih_wr: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SuggestedDeckOption {
     /// Stable option key, e.g. "RG" or "RG+U"
     pub id: String,
@@ -63,6 +73,8 @@ pub struct SuggestedDeckOption {
     pub wr_delta_vs_best: f64,
     /// Concise summary (e.g. "Clean 2-colour · 15 Cr" or "Splashes The Traveler (A)")
     pub summary: String,
+    /// Top 3 headline cards in this suggested build (for overlay/card previews).
+    pub top_cards: Vec<SuggestedBuildCardPreview>,
     pub is_recommended: bool,
 }
 
@@ -842,6 +854,52 @@ fn to_suggested_option(out: &SingleBuildOutput) -> SuggestedDeckOption {
         format!("Clean 2-colour · {} Cr", out.creature_count)
     };
 
+    // Pick top 3 distinct headline maindeck non-land cards (ordered by GIH WR, then deck_score).
+    let mut ranked_main: Vec<&BuiltDeckCard> = out
+        .cards
+        .iter()
+        .filter(|c| {
+            c.in_maindeck
+                && c.card.known
+                && !c
+                    .card
+                    .card_type
+                    .as_deref()
+                    .unwrap_or("")
+                    .to_ascii_lowercase()
+                    .contains("land")
+        })
+        .collect();
+    ranked_main.sort_by(|a, b| {
+        b.gih_wr
+            .unwrap_or(-1.0)
+            .partial_cmp(&a.gih_wr.unwrap_or(-1.0))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                b.deck_score
+                    .partial_cmp(&a.deck_score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .then_with(|| a.card.name.cmp(&b.card.name))
+    });
+    let mut seen_top: HashSet<u32> = HashSet::new();
+    let mut top_cards: Vec<SuggestedBuildCardPreview> = Vec::new();
+    for entry in ranked_main {
+        if seen_top.insert(entry.card.grp_id) {
+            top_cards.push(SuggestedBuildCardPreview {
+                grp_id: entry.card.grp_id,
+                name: entry.card.name.clone(),
+                set_code: entry.card.set_code.clone(),
+                mana_cost: entry.card.mana_cost.clone(),
+                letter_grade: entry.letter_grade.clone(),
+                gih_wr: entry.gih_wr,
+            });
+            if top_cards.len() >= 3 {
+                break;
+            }
+        }
+    }
+
     SuggestedDeckOption {
         id,
         name,
@@ -856,6 +914,7 @@ fn to_suggested_option(out: &SingleBuildOutput) -> SuggestedDeckOption {
         estimated_win_rate: out.estimated_win_rate,
         wr_delta_vs_best: 0.0,
         summary,
+        top_cards,
         is_recommended: false,
     }
 }

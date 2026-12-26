@@ -198,6 +198,16 @@ export default function App() {
     localStorage.setItem('activeTab', activeTab);
   }, [activeTab]);
 
+  // Allow overlay windows (e.g. Completed Draft Overlay) to jump straight back to the Draft tab
+  useEffect(() => {
+    const unlistenPromise = listen('navigate-to-draft', () => {
+      setActiveTab('draft');
+    });
+    return () => {
+      unlistenPromise.then((fn) => fn());
+    };
+  }, []);
+
   // Sidebar custom MTG icon selections
   const [sidebarIcons, setSidebarIcons] = useState<Record<string, string>>(() => {
     try {

@@ -978,6 +978,7 @@ fn main() {
             open_draft_overlay_window,
             save_draft_overlay_bounds,
             close_draft_overlay_window,
+            focus_main_window_draft,
             get_draft_history,
             get_draft_replay,
             delete_draft_session,

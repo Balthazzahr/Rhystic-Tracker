@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Pin, X } from 'lucide-react';
+import { Pin, X, ExternalLink } from 'lucide-react';
 import { ManaPip } from '../ManaPip';
 import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
@@ -12,6 +12,7 @@ import {
   useOverlayBoundsPersistence,
 } from '../../hooks/useOverlayWindowBounds';
 import { DraftManaCurve } from './DraftManaCurve';
+import { DraftGradeBadge, DraftReasonText } from './DraftGradeBadge';
 
 interface DraftCardInfo {
   grp_id: number;
@@ -138,6 +139,39 @@ interface PackEvaluationView {
   best_for_colors: PickHighlight | null;
   pivot_flag: PickHighlight | null;
   cards: ScoredPackCard[];
+}
+
+interface SuggestedBuildCardPreview {
+  grp_id: number;
+  name: string;
+  set_code: string | null;
+  mana_cost: string | null;
+  letter_grade: string | null;
+  gih_wr: number | null;
+}
+
+interface SuggestedDeckOption {
+  id: string;
+  name: string;
+  color_pair: string;
+  splash_colors: string[];
+  allow_splash: boolean;
+  style: string;
+  primary_theme: string | null;
+  maindeck_nonlands: number;
+  total_lands: number;
+  creature_count: number;
+  estimated_win_rate: number;
+  wr_delta_vs_best: number;
+  summary: string;
+  top_cards: SuggestedBuildCardPreview[];
+  is_recommended: boolean;
+}
+
+interface OverlayCompletedBuild {
+  color_pair: string;
+  estimated_win_rate: number;
+  suggested_builds: SuggestedDeckOption[];
 }
 
 const GUILD_PAIRS = ['WU', 'UB', 'BR', 'RG', 'GW', 'WB', 'UR', 'BG', 'RW', 'GU'] as const;
@@ -269,11 +303,13 @@ export const DraftOverlayView: React.FC = () => {
 
   const [draftState, setDraftState] = useState<DraftStateView | null>(null);
   const [evaluation, setEvaluation] = useState<PackEvaluationView | null>(null);
+  const [completedBuild, setCompletedBuild] = useState<OverlayCompletedBuild | null>(null);
   const [colorFilter, setColorFilter] = useState<string>('ALL');
   const [pinnedPair, setPinnedPair] = useState<string | null>(null);
   const [showAllPairsPicker, setShowAllPairsPicker] = useState<boolean>(false);
   const [hoveredCard, setHoveredCard] = useState<{
-    card: DraftCardInfo;
+    name: string;
+    set_code: string | null;
     x: number;
     y: number;
   } | null>(null);
@@ -310,6 +346,38 @@ export const DraftOverlayView: React.FC = () => {
   useEffect(() => {
     setHoveredCard(null);
   }, [draftState?.pack_number, draftState?.pick_number, draftState?.phase]);
+
+  // Fetch suggested 40-card deck builds automatically when the draft completes.
+  const completedPoolLen = draftState?.picked_pool?.length || 0;
+  const completedDraftId = draftState?.draft_id || null;
+  const isCompleted = draftState?.phase === 'completed';
+
+  useEffect(() => {
+    if (!isCompleted || completedPoolLen === 0) {
+      setCompletedBuild(null);
+      return;
+    }
+    let cancelled = false;
+    invoke<OverlayCompletedBuild>('build_draft_deck', {
+      draftId: completedDraftId,
+      colorPair: null,
+      allowSplash: false,
+      totalLands: null,
+    })
+      .then((res) => {
+        if (!cancelled) setCompletedBuild(res);
+      })
+      .catch((err) => {
+        console.error('Overlay completed build load failed:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isCompleted, completedDraftId, completedPoolLen]);
+
+  const handleOpenDeckBuilder = () => {
+    invoke('focus_main_window_draft').catch(console.error);
+  };
 
   const handleClose = () => {
     invoke('close_draft_overlay_window').catch(console.error);
@@ -420,7 +488,8 @@ export const DraftOverlayView: React.FC = () => {
         </div>
       </div>
 
-      {/* Square Colour-Pair Filter Chips */}
+      {/* Square Colour-Pair Filter Chips (hidden when draft is completed) */}
+      {!isCompleted && (
       <div className="px-3 py-2 border-b border-white/10 bg-neutral-950 shrink-0 space-y-1.5">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400 mr-0.5">
@@ -506,9 +575,10 @@ export const DraftOverlayView: React.FC = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* Visual Pick Spotlights with Cropped Card Art (instant recognition in Arena) */}
-      {pack.length > 0 && evaluation?.has_data && (
+      {!isCompleted && pack.length > 0 && evaluation?.has_data && (
         (() => {
           const bestOv = evaluation.best_overall;
           const bestDk = evaluation.best_for_colors;
@@ -516,10 +586,8 @@ export const DraftOverlayView: React.FC = () => {
           const samePick = Boolean(bestOv && bestDk && bestOv.grp_id === bestDk.grp_id);
 
           const renderGradeWr = (hl: PickHighlight) => (
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold tabular-nums shrink-0">
-              <span className={gradeToneClass(hl.letter_grade)}>
-                {hl.letter_grade || 'Low'}
-              </span>
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold tabular-nums shrink-0">
+              <DraftGradeBadge grade={hl.letter_grade} size="sm" />
               {hl.gih_wr !== null && (
                 <span className={winRateToneClass(hl.gih_wr)}>
                   {(hl.gih_wr * 100).toFixed(1)}%
@@ -542,17 +610,19 @@ export const DraftOverlayView: React.FC = () => {
             return (
               <div
                 onMouseEnter={(e) =>
-                  cardInfo?.known && setHoveredCard({ card: cardInfo, x: e.clientX, y: e.clientY })
+                  cardInfo?.known &&
+                  setHoveredCard({ name: cardInfo.name, set_code: cardInfo.set_code, x: e.clientX, y: e.clientY })
                 }
                 onMouseMove={(e) =>
-                  cardInfo?.known && setHoveredCard({ card: cardInfo, x: e.clientX, y: e.clientY })
+                  cardInfo?.known &&
+                  setHoveredCard({ name: cardInfo.name, set_code: cardInfo.set_code, x: e.clientX, y: e.clientY })
                 }
                 onMouseLeave={() => setHoveredCard(null)}
                 title={`${hl.card_name} — ${hl.reason}`}
                 className={`border ${borderCls} rounded-none overflow-hidden min-w-0 flex flex-col cursor-pointer hover:brightness-110 transition-all`}
               >
                 {/* Header strip above art */}
-                <div className="flex items-center justify-between gap-1.5 px-2 py-1 bg-neutral-950/75">
+                <div className="flex items-center justify-between gap-1.5 px-2 py-1 bg-neutral-950/80">
                   <span
                     className={`font-sans font-bold uppercase tracking-wider text-[10px] truncate ${labelCls}`}
                   >
@@ -562,7 +632,7 @@ export const DraftOverlayView: React.FC = () => {
                 </div>
 
                 {/* Landscape cropped card art */}
-                <div className="w-full h-[76px] border-y border-white/10 bg-neutral-900 overflow-hidden shrink-0">
+                <div className="w-full h-[74px] border-y border-white/10 bg-neutral-900 overflow-hidden shrink-0">
                   <CardImage
                     name={hl.card_name}
                     version="art_crop"
@@ -573,8 +643,8 @@ export const DraftOverlayView: React.FC = () => {
                   />
                 </div>
 
-                {/* Card name + mana cost + short reason below art */}
-                <div className="px-2 py-1.5 space-y-0.5 min-w-0">
+                {/* Card name + mana cost + 2-3 wrapped lines of readable advice below art */}
+                <div className="px-2 py-1.5 space-y-1 min-w-0 flex-1 flex flex-col">
                   <div className="flex items-center justify-between gap-1.5 min-w-0">
                     <span className="font-sans text-[12px] font-semibold text-white truncate">
                       {hl.card_name}
@@ -585,8 +655,8 @@ export const DraftOverlayView: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] font-sans text-neutral-300 truncate">
-                    {hl.reason}
+                  <div className="text-[11px] font-sans text-neutral-300 leading-snug line-clamp-3">
+                    <DraftReasonText text={hl.reason} stripLeadingGrade pipSize={11} />
                   </div>
                 </div>
               </div>
@@ -606,11 +676,11 @@ export const DraftOverlayView: React.FC = () => {
                     <div
                       onMouseEnter={(e) =>
                         cardInfo?.known &&
-                        setHoveredCard({ card: cardInfo, x: e.clientX, y: e.clientY })
+                        setHoveredCard({ name: cardInfo.name, set_code: cardInfo.set_code, x: e.clientX, y: e.clientY })
                       }
                       onMouseMove={(e) =>
                         cardInfo?.known &&
-                        setHoveredCard({ card: cardInfo, x: e.clientX, y: e.clientY })
+                        setHoveredCard({ name: cardInfo.name, set_code: cardInfo.set_code, x: e.clientX, y: e.clientY })
                       }
                       onMouseLeave={() => setHoveredCard(null)}
                       title={`${bestOv.card_name} — ${reasonText}`}
@@ -621,7 +691,7 @@ export const DraftOverlayView: React.FC = () => {
                       }}
                       className="rounded-none p-2 flex items-stretch gap-2.5 cursor-pointer hover:brightness-110 transition-all"
                     >
-                      <div className="w-[112px] h-[78px] shrink-0 border border-white/15 bg-neutral-900 overflow-hidden">
+                      <div className="w-[112px] h-[82px] shrink-0 border border-white/15 bg-neutral-900 overflow-hidden">
                         <CardImage
                           name={bestOv.card_name}
                           version="art_crop"
@@ -631,7 +701,7 @@ export const DraftOverlayView: React.FC = () => {
                           className="w-full h-full"
                         />
                       </div>
-                      <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+                      <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5 gap-1">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="font-sans font-bold uppercase tracking-wider text-[10px] text-teal-300">
@@ -657,7 +727,7 @@ export const DraftOverlayView: React.FC = () => {
                         </div>
 
                         <div className="text-[11px] font-sans text-neutral-200 leading-snug line-clamp-2">
-                          {reasonText}
+                          <DraftReasonText text={reasonText} stripLeadingGrade pipSize={11} />
                         </div>
                       </div>
                     </div>
@@ -674,51 +744,51 @@ export const DraftOverlayView: React.FC = () => {
                 </div>
               )}
 
+              {/* Spacious Worth Switching For Panel — full multi-line pivot & support advice */}
               {pivot && (() => {
                 const pivotInfo = packByGrp.get(pivot.grp_id);
                 return (
                   <div
                     onMouseEnter={(e) =>
                       pivotInfo?.known &&
-                      setHoveredCard({ card: pivotInfo, x: e.clientX, y: e.clientY })
+                      setHoveredCard({ name: pivotInfo.name, set_code: pivotInfo.set_code, x: e.clientX, y: e.clientY })
                     }
                     onMouseMove={(e) =>
                       pivotInfo?.known &&
-                      setHoveredCard({ card: pivotInfo, x: e.clientX, y: e.clientY })
+                      setHoveredCard({ name: pivotInfo.name, set_code: pivotInfo.set_code, x: e.clientX, y: e.clientY })
                     }
                     onMouseLeave={() => setHoveredCard(null)}
-                    title={`${pivot.card_name} — ${pivot.reason}`}
-                    className="px-2 py-1.5 border border-amber-400/50 bg-amber-500/[0.08] rounded-none flex items-center gap-2 cursor-pointer hover:brightness-110"
+                    className="p-2.5 border border-amber-400/60 bg-amber-500/[0.10] rounded-none space-y-1.5 cursor-pointer hover:brightness-110"
                   >
-                    <div className="w-[52px] h-[38px] shrink-0 border border-amber-400/35 bg-neutral-900 overflow-hidden">
-                      <CardImage
-                        name={pivot.card_name}
-                        version="art_crop"
-                        printing={
-                          pivotInfo?.set_code ? { setCode: pivotInfo.set_code } : undefined
-                        }
-                        className="w-full h-full"
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-sans font-bold uppercase tracking-wider text-amber-300 text-[10px]">
-                          Worth Switching For
-                        </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {pivotInfo?.known && pivotInfo.mana_cost && (
-                            <RenderManaCost costStr={pivotInfo.mana_cost} size={11} />
-                          )}
-                          {renderGradeWr(pivot)}
-                        </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-sans font-bold uppercase tracking-wider text-amber-300 text-[10px]">
+                        Worth Switching For
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {pivotInfo?.known && pivotInfo.mana_cost && (
+                          <RenderManaCost costStr={pivotInfo.mana_cost} size={12} />
+                        )}
+                        {renderGradeWr(pivot)}
                       </div>
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-sans text-[12px] text-white font-semibold truncate">
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-[70px] h-[52px] shrink-0 border border-amber-400/40 bg-neutral-900 overflow-hidden mt-0.5">
+                        <CardImage
+                          name={pivot.card_name}
+                          version="art_crop"
+                          printing={
+                            pivotInfo?.set_code ? { setCode: pivotInfo.set_code } : undefined
+                          }
+                          className="w-full h-full"
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0 space-y-0.5">
+                        <div className="font-sans text-[13px] text-white font-bold leading-tight truncate">
                           {pivot.card_name}
-                        </span>
-                        <span className="text-[11px] font-sans text-amber-200/80 truncate">
-                          — {pivot.reason}
-                        </span>
+                        </div>
+                        <div className="text-[11px] font-sans text-amber-100/90 leading-snug">
+                          <DraftReasonText text={pivot.reason} pipSize={11} />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -729,170 +799,326 @@ export const DraftOverlayView: React.FC = () => {
         })()
       )}
 
-      {/* Pack Table Header */}
-      <div className="flex items-center gap-1.5 px-2.5 py-1.5 border-b border-white/10 text-xs font-sans font-bold text-neutral-200 shrink-0">
-        <div className="w-4 shrink-0" />
-        <div className="w-5 shrink-0 text-center">R</div>
-        <div className="flex-1 min-w-0 text-left">Card</div>
-        <div className="w-[62px] shrink-0 text-right">Cost</div>
-        <div className="w-[38px] shrink-0 text-center">Grd</div>
-        <div className="w-[52px] shrink-0 text-center">WR</div>
-        <div className="w-[40px] shrink-0 text-center">ALSA</div>
-      </div>
-
-      {/* Scrollable Pack List */}
-      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-white/5">
-        {pack.length === 0 ? (
-          <div className="p-6 text-center text-xs text-neutral-400 font-sans">
-            {draftState?.phase === 'completed'
-              ? `Draft complete — ${pool.length} cards picked.`
-              : draftState?.phase === 'drafting'
-              ? 'Waiting for next pack notification…'
-              : 'Waiting for an active draft (or start a scenario in Draft → Test Controls).'}
+      {/* Main Content: Either Completed Draft Top-2 Builds OR Live Pack Table */}
+      {isCompleted ? (
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10">
+            <span className="font-sans text-xs font-bold uppercase tracking-wider text-teal-300">
+              Top Suggested 40-Card Builds
+            </span>
+            <span className="font-mono text-[11px] text-neutral-400 tabular-nums">
+              {pool.length} cards drafted
+            </span>
           </div>
-        ) : (
-          pack.map((card, idx) => {
-            const score = scoreByGrp.get(card.grp_id);
-            const isBestOverall = evaluation?.best_overall?.grp_id === card.grp_id;
-            const isBestDeck = evaluation?.best_for_colors?.grp_id === card.grp_id;
-            const isPivot = evaluation?.pivot_flag?.grp_id === card.grp_id;
-            const isBoth = isBestOverall && isBestDeck;
-            const rColor = card.known ? rarityColor(card.rarity) : '#FB7185';
-            const leftAccent = card.known && card.rarity >= 3 ? rColor : 'rgba(148,163,184,0.25)';
 
-            const rowStyle: React.CSSProperties = isBoth
-              ? {
-                  backgroundImage:
-                    'repeating-linear-gradient(-45deg, rgba(20, 184, 166, 0.17) 0px, rgba(20, 184, 166, 0.17) 10px, rgba(56, 189, 248, 0.17) 10px, rgba(56, 189, 248, 0.17) 20px)',
-                  borderTop: '2px solid #2DD4BF',
-                  borderRight: '2px solid #2DD4BF',
-                  borderBottom: '2px solid #2DD4BF',
-                  borderLeft: `3px solid ${leftAccent}`,
-                  outline: '2px dashed #38BDF8',
-                  outlineOffset: '-2px',
-                }
-              : {
-                  backgroundColor: isBestOverall
-                    ? 'rgba(20, 184, 166, 0.10)'
-                    : isBestDeck
-                    ? 'rgba(56, 189, 248, 0.09)'
-                    : isPivot
-                    ? 'rgba(251, 191, 36, 0.08)'
-                    : undefined,
-                  borderLeft: `3px solid ${leftAccent}`,
-                };
-
-            const ringClass = isBoth
-              ? ''
-              : isBestOverall
-              ? 'ring-2 ring-inset ring-teal-400/85'
-              : isBestDeck
-              ? 'ring-2 ring-inset ring-sky-400/85'
-              : isPivot
-              ? 'ring-2 ring-inset ring-amber-400/85'
-              : '';
-
-            return (
-              <div
-                key={`${card.grp_id}-${idx}`}
-                onMouseEnter={(e) =>
-                  card.known && setHoveredCard({ card, x: e.clientX, y: e.clientY })
-                }
-                onMouseMove={(e) =>
-                  card.known && setHoveredCard({ card, x: e.clientX, y: e.clientY })
-                }
-                onMouseLeave={() => setHoveredCard(null)}
-                style={rowStyle}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] hover:bg-white/[0.06] ${ringClass}`}
-              >
-                <div className="w-4 shrink-0 flex items-center justify-center">
-                  {card.known ? (
-                    <span
-                      className={`ms ${cardTypeIconClass(card.card_type)} text-[13px] leading-none`}
-                      style={{ color: rColor }}
-                    />
-                  ) : (
-                    <span className="font-mono text-xs text-rose-400">?</span>
-                  )}
-                </div>
-                <div className="w-5 shrink-0 flex items-center justify-center">
-                  <span
-                    className="inline-flex items-center justify-center w-5 h-[18px] rounded-none border font-mono text-[10px] font-bold leading-none"
-                    style={{
-                      backgroundColor: `${rColor}22`,
-                      borderColor: `${rColor}66`,
-                      color: rColor,
-                    }}
-                  >
-                    {card.known ? rarityShort(card.rarity) : '?'}
-                  </span>
-                </div>
-                <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-hidden">
-                  <span
-                    className={`truncate font-semibold ${
-                      card.known ? 'text-neutral-100 font-sans' : 'text-rose-300 font-mono'
+          {!completedBuild ? (
+            <div className="py-6 text-center text-xs font-mono text-neutral-400">
+              Evaluating your best 40-card builds…
+            </div>
+          ) : completedBuild.suggested_builds.length === 0 ? (
+            <div className="py-6 text-center text-xs font-sans text-neutral-400">
+              Draft complete — open Rhystic Tracker to build your 40-card deck.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {completedBuild.suggested_builds.slice(0, 2).map((opt) => {
+                const wrPct = (opt.estimated_win_rate * 100).toFixed(1);
+                const deltaPct = opt.wr_delta_vs_best * 100;
+                return (
+                  <div
+                    key={opt.id}
+                    className={`border rounded-none p-2.5 space-y-2 ${
+                      opt.is_recommended
+                        ? 'border-teal-400/65 bg-teal-500/[0.08]'
+                        : 'border-white/15 bg-white/[0.03]'
                     }`}
                   >
-                    {card.name}
-                  </span>
-                  {isBestOverall && (
-                    <span className="shrink-0 border border-teal-400/60 bg-teal-500/20 px-1 text-[9px] font-mono font-bold uppercase text-teal-200">
-                      Top
-                    </span>
-                  )}
-                  {isBestDeck && (
-                    <span className="shrink-0 border border-sky-400/60 bg-sky-500/20 px-1 text-[9px] font-mono font-bold uppercase text-sky-200">
-                      Deck
-                    </span>
-                  )}
-                </div>
-                <div className="w-[62px] shrink-0 flex items-center justify-end">
-                  {card.known && card.mana_cost ? (
-                    <RenderManaCost costStr={card.mana_cost} size={13} />
-                  ) : (
-                    <span className="text-neutral-600 font-mono text-xs">—</span>
-                  )}
-                </div>
-                <div className="w-[38px] shrink-0 text-center font-mono text-xs font-bold tabular-nums">
-                  {score ? (
-                    score.letter_grade ? (
-                      <span className={gradeToneClass(score.letter_grade)}>
-                        {score.letter_grade}
-                      </span>
-                    ) : (
-                      <span className="text-amber-300 text-[11px] font-normal">Low</span>
-                    )
-                  ) : (
-                    <span className="text-neutral-600 font-normal">—</span>
-                  )}
-                </div>
-                <div className="w-[52px] shrink-0 text-center font-mono text-xs tabular-nums">
-                  {score ? (
-                    score.gih_wr !== null ? (
-                      <span className={winRateToneClass(score.gih_wr)}>
-                        {(score.gih_wr * 100).toFixed(1)}%
-                      </span>
-                    ) : (
-                      <span className="text-amber-300/80 text-[11px]">{score.gih_games}g</span>
-                    )
-                  ) : (
-                    <span className="text-neutral-600">—</span>
-                  )}
-                </div>
-                <div className="w-[40px] shrink-0 text-center font-mono text-xs tabular-nums">
-                  {score?.alsa !== null && score?.alsa !== undefined ? (
-                    <span className={score.alsa >= 6.5 ? 'text-amber-300' : 'text-neutral-300'}>
-                      {score.alsa.toFixed(1)}
-                    </span>
-                  ) : (
-                    <span className="text-neutral-600">—</span>
-                  )}
-                </div>
+                    {/* Build Header: Colours + Auto-Name + Predicted WR */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="inline-flex items-center gap-0.5 shrink-0">
+                          <ManaPip symbol={opt.color_pair[0]} size={13} />
+                          <ManaPip symbol={opt.color_pair[1]} size={13} />
+                          {opt.splash_colors.length > 0 && (
+                            <>
+                              <span className="font-mono text-[10px] text-amber-300 px-0.5">+</span>
+                              {opt.splash_colors.map((sc) => (
+                                <ManaPip key={sc} symbol={sc} size={12} />
+                              ))}
+                            </>
+                          )}
+                        </span>
+                        <span className="font-sans text-[13px] font-bold text-white truncate">
+                          {opt.name}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0 font-mono text-xs tabular-nums">
+                        <span className={`font-bold ${winRateToneClass(opt.estimated_win_rate)}`}>
+                          ~{wrPct}%
+                        </span>
+                        {opt.is_recommended ? (
+                          <span className="px-1.5 py-0 border border-teal-400/60 bg-teal-500/20 text-[9px] font-bold uppercase text-teal-200">
+                            #1 Best
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-neutral-400">
+                            {deltaPct.toFixed(1)}%
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] font-sans text-neutral-300">
+                      {opt.summary}
+                    </div>
+
+                    {/* Top 3 Headline Cards in this build */}
+                    {opt.top_cards && opt.top_cards.length > 0 && (
+                      <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                        {opt.top_cards.slice(0, 3).map((tc) => (
+                          <div
+                            key={tc.grp_id}
+                            onMouseEnter={(e) =>
+                              setHoveredCard({
+                                name: tc.name,
+                                set_code: tc.set_code,
+                                x: e.clientX,
+                                y: e.clientY,
+                              })
+                            }
+                            onMouseMove={(e) =>
+                              setHoveredCard({
+                                name: tc.name,
+                                set_code: tc.set_code,
+                                x: e.clientX,
+                                y: e.clientY,
+                              })
+                            }
+                            onMouseLeave={() => setHoveredCard(null)}
+                            title={`${tc.name}${
+                              tc.gih_wr !== null ? ` · ${(tc.gih_wr * 100).toFixed(1)}% WR` : ''
+                            }`}
+                            className="border border-white/12 bg-neutral-950/90 rounded-none overflow-hidden min-w-0 cursor-pointer hover:border-white/30"
+                          >
+                            <div className="relative w-full h-[46px] bg-neutral-900 overflow-hidden">
+                              <CardImage
+                                name={tc.name}
+                                version="art_crop"
+                                printing={tc.set_code ? { setCode: tc.set_code } : undefined}
+                                className="w-full h-full"
+                              />
+                              <div className="absolute top-1 right-1">
+                                <DraftGradeBadge grade={tc.letter_grade} size="sm" />
+                              </div>
+                            </div>
+                            <div className="px-1.5 py-1 space-y-0.5">
+                              <div className="font-sans text-[11px] font-semibold text-neutral-100 truncate">
+                                {tc.name}
+                              </div>
+                              <div className="flex items-center justify-between gap-1">
+                                {tc.mana_cost ? (
+                                  <RenderManaCost costStr={tc.mana_cost} size={11} />
+                                ) : (
+                                  <span className="font-mono text-[10px] text-neutral-500">—</span>
+                                )}
+                                {tc.gih_wr !== null && (
+                                  <span
+                                    className={`font-mono text-[10px] tabular-nums ${winRateToneClass(
+                                      tc.gih_wr
+                                    )}`}
+                                  >
+                                    {(tc.gih_wr * 100).toFixed(0)}%
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleOpenDeckBuilder}
+            className="w-full py-2.5 px-3 rounded-none border border-teal-400/65 bg-teal-500/20 hover:bg-teal-500/30 text-teal-100 font-sans text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Open Deck Builder in Rhystic Tracker</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Pack Table Header */}
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 border-b border-white/10 text-xs font-sans font-bold text-neutral-200 shrink-0">
+            <div className="w-4 shrink-0" />
+            <div className="w-5 shrink-0 text-center">R</div>
+            <div className="flex-1 min-w-0 text-left">Card</div>
+            <div className="w-[62px] shrink-0 text-right">Cost</div>
+            <div className="w-[34px] shrink-0 text-center">Grd</div>
+            <div className="w-[50px] shrink-0 text-center">WR</div>
+            <div className="w-[38px] shrink-0 text-center">ALSA</div>
+          </div>
+
+          {/* Scrollable Pack List */}
+          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-white/5">
+            {pack.length === 0 ? (
+              <div className="p-6 text-center text-xs text-neutral-400 font-sans">
+                {draftState?.phase === 'drafting'
+                  ? 'Waiting for next pack notification…'
+                  : 'Waiting for an active draft (or start a scenario in Draft → Test Controls).'}
               </div>
-            );
-          })
-        )}
-      </div>
+            ) : (
+              pack.map((card, idx) => {
+                const score = scoreByGrp.get(card.grp_id);
+                const isBestOverall = evaluation?.best_overall?.grp_id === card.grp_id;
+                const isBestDeck = evaluation?.best_for_colors?.grp_id === card.grp_id;
+                const isPivot = evaluation?.pivot_flag?.grp_id === card.grp_id;
+                const isBoth = isBestOverall && isBestDeck;
+                const rColor = card.known ? rarityColor(card.rarity) : '#FB7185';
+                const leftAccent = card.known && card.rarity >= 3 ? rColor : 'rgba(148,163,184,0.25)';
+
+                const rowStyle: React.CSSProperties = isBoth
+                  ? {
+                      backgroundImage:
+                        'repeating-linear-gradient(-45deg, rgba(20, 184, 166, 0.17) 0px, rgba(20, 184, 166, 0.17) 10px, rgba(56, 189, 248, 0.17) 10px, rgba(56, 189, 248, 0.17) 20px)',
+                      borderTop: '2px solid #2DD4BF',
+                      borderRight: '2px solid #2DD4BF',
+                      borderBottom: '2px solid #2DD4BF',
+                      borderLeft: `3px solid ${leftAccent}`,
+                      outline: '2px dashed #38BDF8',
+                      outlineOffset: '-2px',
+                    }
+                  : {
+                      backgroundColor: isBestOverall
+                        ? 'rgba(20, 184, 166, 0.10)'
+                        : isBestDeck
+                        ? 'rgba(56, 189, 248, 0.09)'
+                        : isPivot
+                        ? 'rgba(251, 191, 36, 0.08)'
+                        : undefined,
+                      borderLeft: `3px solid ${leftAccent}`,
+                    };
+
+                const ringClass = isBoth
+                  ? ''
+                  : isBestOverall
+                  ? 'ring-2 ring-inset ring-teal-400/85'
+                  : isBestDeck
+                  ? 'ring-2 ring-inset ring-sky-400/85'
+                  : isPivot
+                  ? 'ring-2 ring-inset ring-amber-400/85'
+                  : '';
+
+                return (
+                  <div
+                    key={`${card.grp_id}-${idx}`}
+                    onMouseEnter={(e) =>
+                      card.known &&
+                      setHoveredCard({ name: card.name, set_code: card.set_code, x: e.clientX, y: e.clientY })
+                    }
+                    onMouseMove={(e) =>
+                      card.known &&
+                      setHoveredCard({ name: card.name, set_code: card.set_code, x: e.clientX, y: e.clientY })
+                    }
+                    onMouseLeave={() => setHoveredCard(null)}
+                    style={rowStyle}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] hover:bg-white/[0.06] ${ringClass}`}
+                  >
+                    <div className="w-4 shrink-0 flex items-center justify-center">
+                      {card.known ? (
+                        <span
+                          className={`ms ${cardTypeIconClass(card.card_type)} text-[13px] leading-none`}
+                          style={{ color: rColor }}
+                        />
+                      ) : (
+                        <span className="font-mono text-xs text-rose-400">?</span>
+                      )}
+                    </div>
+                    <div className="w-5 shrink-0 flex items-center justify-center">
+                      <span
+                        className="inline-flex items-center justify-center w-5 h-[18px] rounded-none border font-mono text-[10px] font-bold leading-none"
+                        style={{
+                          backgroundColor: `${rColor}22`,
+                          borderColor: `${rColor}66`,
+                          color: rColor,
+                        }}
+                      >
+                        {card.known ? rarityShort(card.rarity) : '?'}
+                      </span>
+                    </div>
+                    <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-hidden">
+                      <span
+                        className={`truncate font-semibold ${
+                          card.known ? 'text-neutral-100 font-sans' : 'text-rose-300 font-mono'
+                        }`}
+                      >
+                        {card.name}
+                      </span>
+                      {isBestOverall && (
+                        <span className="shrink-0 border border-teal-400/60 bg-teal-500/20 px-1 text-[9px] font-mono font-bold uppercase text-teal-200">
+                          Top
+                        </span>
+                      )}
+                      {isBestDeck && (
+                        <span className="shrink-0 border border-sky-400/60 bg-sky-500/20 px-1 text-[9px] font-mono font-bold uppercase text-sky-200">
+                          Deck
+                        </span>
+                      )}
+                    </div>
+                    <div className="w-[62px] shrink-0 flex items-center justify-end">
+                      {card.known && card.mana_cost ? (
+                        <RenderManaCost costStr={card.mana_cost} size={13} />
+                      ) : (
+                        <span className="text-neutral-600 font-mono text-xs">—</span>
+                      )}
+                    </div>
+                    <div className="w-[34px] shrink-0 flex items-center justify-center">
+                      {score ? (
+                        <DraftGradeBadge
+                          grade={score.letter_grade}
+                          lowSample={score.low_sample}
+                          size="sm"
+                          title={score.reason}
+                        />
+                      ) : (
+                        <span className="text-neutral-600 font-mono text-xs">—</span>
+                      )}
+                    </div>
+                    <div className="w-[50px] shrink-0 text-center font-mono text-xs tabular-nums">
+                      {score ? (
+                        score.gih_wr !== null ? (
+                          <span className={winRateToneClass(score.gih_wr)}>
+                            {(score.gih_wr * 100).toFixed(1)}%
+                          </span>
+                        ) : (
+                          <span className="text-amber-300/80 text-[11px]">{score.gih_games}g</span>
+                        )
+                      ) : (
+                        <span className="text-neutral-600">—</span>
+                      )}
+                    </div>
+                    <div className="w-[38px] shrink-0 text-center font-mono text-xs tabular-nums">
+                      {score?.alsa !== null && score?.alsa !== undefined ? (
+                        <span className={score.alsa >= 6.5 ? 'text-amber-300' : 'text-neutral-300'}>
+                          {score.alsa.toFixed(1)}
+                        </span>
+                      ) : (
+                        <span className="text-neutral-600">—</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </>
+      )}
 
       {/* Compact Pool + Mana Curve Footer Strip */}
       <div className="px-3 py-2 border-t border-white/10 bg-neutral-900/80 shrink-0 space-y-2">
@@ -1007,9 +1233,9 @@ export const DraftOverlayView: React.FC = () => {
                 className="fixed z-[9999] pointer-events-none bg-neutral-950 border border-white/25 p-1 rounded-none"
               >
                 <CardImage
-                  name={hoveredCard.card.name}
+                  name={hoveredCard.name}
                   printing={
-                    hoveredCard.card.set_code ? { setCode: hoveredCard.card.set_code } : undefined
+                    hoveredCard.set_code ? { setCode: hoveredCard.set_code } : undefined
                   }
                   version="normal"
                   className="w-full h-auto block"

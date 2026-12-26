@@ -1986,14 +1986,24 @@ pub fn evaluate_pack_pure(
         .max_by(|a, b| a.overall_score.partial_cmp(&b.overall_score).unwrap_or(std::cmp::Ordering::Equal))
         .cloned();
 
-    // Flag a strong off-colour card worth switching for (Pack 1 or Pack 2):
-    // MUST actually be a genuine bomb on its own (overall_score >= 0.75, i.e. B+/A-tier,
-    // and if low-sample ATA-ranked, taken early at ATA <= 2.5) AND beat best on-colour by >= 0.65σ.
-    // Prevents mediocre late-pick C/Low-Sample commons from firing just because the pack's on-colour card is a D/F.
+    // Flag a strong off-colour card worth switching for:
+    // - Pack 1: full pivot window for genuine B+/A-tier bombs.
+    // - Early Pack 2 (pool.len() <= 18, i.e. <= ~43% through draft): only fire if it's a
+    //   true A-tier bomb OR your pool already has >= 3 supporting cards in that colour.
+    // - Mid Pack 2 onward (pool.len() > 18) & Pack 3: NEVER suggest switching colours — too late to rebuild.
     let mut pivot_flag: Option<PickHighlight> = None;
     if let (Some(pair), Some(best_ov), Some(best_on)) =
         (target_pair.as_deref(), best_overall_card.as_ref(), best_on_color_card.as_ref())
     {
+        let is_a_tier_bomb = best_ov.overall_score >= 0.95
+            && match best_ov.rank_method.as_str() {
+                "unrated" => false,
+                "ata" => best_ov.ata.is_some_and(|a| a <= 1.8),
+                _ => best_ov
+                    .letter_grade
+                    .as_deref()
+                    .is_some_and(|g| g.starts_with('A')),
+            };
         let is_genuine_bomb = best_ov.overall_score >= 0.75
             && match best_ov.rank_method.as_str() {
                 "unrated" => false,
@@ -2003,8 +2013,47 @@ pub fn evaluate_pack_pure(
                     .as_deref()
                     .is_some_and(|g| g.starts_with('A') || g == "B+"),
             };
+
+        let ov_card = pack.iter().find(|c| c.grp_id == best_ov.grp_id);
+        let pair_chars: HashSet<char> = pair.chars().collect();
+        let off_colors: Vec<char> = ov_card
+            .map(|c| {
+                let mut cols: Vec<char> = card_color_set(c)
+                    .into_iter()
+                    .filter(|ch| !pair_chars.contains(ch))
+                    .collect();
+                cols.sort();
+                cols
+            })
+            .unwrap_or_default();
+
+        // Count how many non-land cards in the pool already support those off-colour(s).
+        let support_count = if off_colors.is_empty() {
+            0
+        } else {
+            pool.iter()
+                .filter(|c| {
+                    c.known
+                        && !c
+                            .card_type
+                            .as_deref()
+                            .unwrap_or("")
+                            .to_ascii_lowercase()
+                            .contains("land")
+                        && card_color_set(c).iter().any(|ch| off_colors.contains(ch))
+                })
+                .count()
+        };
+        let splashable = ov_card.is_some_and(|c| is_card_splashable(c, pair));
+
+        let within_pivot_window = match pack_number {
+            1 => true,
+            2 => pool.len() <= 18 && (is_a_tier_bomb || support_count >= 3),
+            _ => false,
+        };
+
         if !best_ov.is_on_color
-            && pack_number <= 2
+            && within_pivot_window
             && is_genuine_bomb
             && (best_ov.overall_score - best_on.overall_score) >= 0.65
         {
@@ -2012,15 +2061,83 @@ pub fn evaluate_pack_pure(
                 entry.is_pivot_candidate = true;
             }
             let delta_str = match (best_ov.gih_wr, best_on.gih_wr) {
-                (Some(ov_w), Some(on_w)) => format!("+{:.1}% WR over best {pair} card", (ov_w - on_w) * 100.0),
+                (Some(ov_w), Some(on_w)) => {
+                    format!("+{:.1}% WR over best {pair} card", (ov_w - on_w) * 100.0)
+                }
                 _ => format!("much stronger than best {pair} card"),
             };
+
+            let off_color_name = |c: char| -> &'static str {
+                match c {
+                    'W' => "White",
+                    'U' => "Blue",
+                    'B' => "Black",
+                    'R' => "Red",
+                    'G' => "Green",
+                    _ => "off-colour",
+                }
+            };
+            let off_label = if off_colors.is_empty() {
+                "off-colour".to_string()
+            } else {
+                off_colors
+                    .iter()
+                    .map(|&c| off_color_name(c))
+                    .collect::<Vec<_>>()
+                    .join("/")
+            };
+
+            // Check if the bomb matches any active synergy theme or tribe in the pool.
+            let matching_theme: Option<String> = ov_card.and_then(|c| {
+                let mut sigs = card_theme_signals(c);
+                sigs.retain(|s| s != "_tempo");
+                if let Some(t) = sigs.into_iter().find(|s| active_themes.contains_key(s)) {
+                    return Some(t);
+                }
+                let subs = creature_subtypes(c);
+                for (tribe, _) in &active_tribes {
+                    if subs.iter().any(|s| s.eq_ignore_ascii_case(tribe)) {
+                        return Some(format!("{tribe} Tribal"));
+                    }
+                }
+                None
+            });
+
+            let support_str = if support_count >= 3 {
+                format!("You already have {support_count} {off_label} cards to pivot into")
+            } else if support_count >= 1 {
+                if splashable {
+                    format!(
+                        "Only {support_count} {off_label} card{} in pool — consider splashing over a full switch",
+                        if support_count == 1 { "" } else { "s" }
+                    )
+                } else {
+                    format!(
+                        "Only {support_count} {off_label} card{} in pool — early pivot risk",
+                        if support_count == 1 { "" } else { "s" }
+                    )
+                }
+            } else if splashable {
+                format!("0 {off_label} cards in pool — splash candidate, not a full switch")
+            } else {
+                format!("0 {off_label} cards in pool — hard colour pivot")
+            };
+
+            let theme_part = matching_theme
+                .map(|t| format!(" · matches {t}"))
+                .unwrap_or_default();
+            let window_part = if pack_number == 2 {
+                " (early P2 cutoff)"
+            } else {
+                ""
+            };
+
             pivot_flag = Some(PickHighlight {
                 grp_id: best_ov.grp_id,
                 card_name: name_of(best_ov.grp_id),
                 letter_grade: best_ov.letter_grade.clone(),
                 gih_wr: best_ov.gih_wr,
-                reason: format!("Strong off-colour bomb ({delta_str}) — worth switching for"),
+                reason: format!("{delta_str} · {support_str}{theme_part}{window_part}"),
             });
         }
     }
@@ -2363,7 +2480,11 @@ mod tests {
         // With 8 picks in UB, colour weighting favors UB card 11 OR flags card 10 as pivot!
         assert!(eval.pivot_flag.is_some());
         assert_eq!(eval.pivot_flag.as_ref().unwrap().grp_id, 10);
-        assert!(eval.pivot_flag.as_ref().unwrap().reason.contains("worth switching for"));
+        let pivot_reason = &eval.pivot_flag.as_ref().unwrap().reason;
+        assert!(
+            pivot_reason.contains("over best UB card") && pivot_reason.contains("Green"),
+            "expected WR delta and Green pool support context, got: {pivot_reason}"
+        );
     }
 
     #[test]
@@ -2604,6 +2725,36 @@ mod tests {
         assert!(
             eval.pivot_flag.is_none(),
             "late common should not trigger pivot_flag: {:?}",
+            eval.pivot_flag
+        );
+    }
+
+    #[test]
+    fn mid_pack2_cutoff_blocks_late_worth_switching_for() {
+        // Past pool.len() > 18 in Pack 2 (~45% through draft), never suggest switching colours.
+        let pool: Vec<DraftCardInfo> = (100..120)
+            .map(|i| mk_card(i, &format!("UR Card {i}"), if i % 2 == 0 { "U" } else { "R" }))
+            .collect();
+        let pack = vec![
+            mk_card(401, "Green Bomb", "G"),
+            mk_card(402, "Red Filler", "R"),
+        ];
+        let mut all = HashMap::new();
+        all.insert(401, mk_rating(401, "Green Bomb", Some(0.62), 2000, Some(1.6), Some("A"), 1.5, "all_decks_gih_wr"));
+        all.insert(402, mk_rating(402, "Red Filler", Some(0.54), 2000, Some(7.0), Some("C"), -0.3, "all_decks_gih_wr"));
+        let ds = DraftRatingsDatasetSummary {
+            expansion: "TRK".into(),
+            format: "PremierDraftCombined".into(),
+            dataset_date: "2026-12-25".into(),
+            fetched_at: "2026-12-25T00:00:00Z".into(),
+            card_count: 2,
+            is_test_fixture: false,
+            fallback_label: None,
+        };
+        let eval = evaluate_pack_pure(&pack, &pool, 2, "ALL", &all, &HashMap::new(), &HashMap::new(), Some(ds), None);
+        assert!(
+            eval.pivot_flag.is_none(),
+            "past pool.len() > 18 in Pack 2 must not suggest switching colours: {:?}",
             eval.pivot_flag
         );
     }
