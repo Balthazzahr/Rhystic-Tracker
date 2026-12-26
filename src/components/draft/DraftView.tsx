@@ -22,6 +22,7 @@ import {
   alsaToneClass,
   mtgRarityColor,
   findCheekyRareDraft,
+  buildPackRowHighlightStyle,
 } from './DraftGradeBadge';
 import { SetSymbol } from '../common/SetSymbol';
 
@@ -1249,7 +1250,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     grade: string | null;
                     gihWr: number | null;
                     reasonNode: React.ReactNode;
-                    tone: 'teal' | 'sky' | 'amber' | 'purple';
+                    tone: 'yellow' | 'sky' | 'orange' | 'purple';
                   }
 
                   const spotlights: SpotlightCardSpec[] = [];
@@ -1268,7 +1269,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           pipSize={12}
                         />
                       ),
-                      tone: 'teal',
+                      tone: 'yellow',
                     });
                   }
                   if (evaluation.best_for_colors) {
@@ -1300,7 +1301,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       reasonNode: (
                         <DraftReasonText text={evaluation.pivot_flag.reason} pipSize={12} />
                       ),
-                      tone: 'amber',
+                      tone: 'orange',
                     });
                   }
                   if (rareDraft) {
@@ -1320,23 +1321,23 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     SpotlightCardSpec['tone'],
                     { box: string; title: string; reason: string }
                   > = {
-                    teal: {
-                      box: 'border-teal-500/45 bg-teal-500/[0.06] hover:bg-teal-500/[0.10]',
-                      title: 'text-teal-300',
+                    yellow: {
+                      box: 'border-yellow-400/60 bg-yellow-500/[0.08] hover:bg-yellow-500/[0.13]',
+                      title: 'text-yellow-300',
                       reason: 'text-neutral-200',
                     },
                     sky: {
-                      box: 'border-sky-500/45 bg-sky-500/[0.06] hover:bg-sky-500/[0.10]',
+                      box: 'border-sky-400/60 bg-sky-500/[0.08] hover:bg-sky-500/[0.13]',
                       title: 'text-sky-300',
                       reason: 'text-neutral-200',
                     },
-                    amber: {
-                      box: 'border-amber-400/55 bg-amber-500/[0.09] hover:bg-amber-500/[0.13]',
-                      title: 'text-amber-300',
-                      reason: 'text-amber-100/90',
+                    orange: {
+                      box: 'border-orange-400/60 bg-orange-500/[0.10] hover:bg-orange-500/[0.14]',
+                      title: 'text-orange-300',
+                      reason: 'text-orange-100/90',
                     },
                     purple: {
-                      box: 'border-purple-400/60 bg-purple-500/[0.10] hover:bg-purple-500/[0.14]',
+                      box: 'border-purple-400/65 bg-purple-500/[0.10] hover:bg-purple-500/[0.15]',
                       title: 'text-purple-300',
                       reason: 'text-purple-100/90',
                     },
@@ -1545,6 +1546,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       const isBestOverall = evaluation?.best_overall?.grp_id === card.grp_id;
                       const isBestColors = evaluation?.best_for_colors?.grp_id === card.grp_id;
                       const isPivot = evaluation?.pivot_flag?.grp_id === card.grp_id;
+                      const isRareDraft = card.known && card.rarity >= 4 && card.owned_count === 0;
                       const compactType = shortCardType(card.card_type);
                       const rColor = card.known ? mtgRarityColor(card.rarity) : '#FB7185';
                       const rFull = !card.known
@@ -1556,55 +1558,28 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         : card.rarity === 3
                         ? 'Uncommon'
                         : 'Common';
-                      const isBothTopAndDeck = isBestOverall && isBestColors;
-                      const rowBg = isSelected
-                        ? 'rgba(20, 184, 166, 0.18)'
-                        : isBothTopAndDeck
-                        ? 'rgba(45, 212, 191, 0.10)'
-                        : isBestOverall
-                        ? 'rgba(20, 184, 166, 0.10)'
-                        : isBestColors
-                        ? 'rgba(56, 189, 248, 0.09)'
-                        : isPivot
-                        ? 'rgba(251, 191, 36, 0.08)'
-                        : !card.known
+                      const fallbackRowBg = !card.known
                         ? 'rgba(244, 63, 94, 0.10)'
                         : card.rarity >= 5
-                        ? 'rgba(249, 115, 22, 0.07)'
+                        ? 'rgba(249, 115, 22, 0.06)'
                         : card.rarity === 4
-                        ? 'rgba(251, 191, 36, 0.05)'
+                        ? 'rgba(251, 191, 36, 0.04)'
                         : undefined;
-                      const leftAccent = isSelected
-                        ? '#2DD4BF'
-                        : card.known && card.rarity >= 4
-                        ? rColor
-                        : 'rgba(255, 255, 255, 0.06)';
-                      // When a card is BOTH Best Overall and Best For Your Deck, draw a bold 2px
-                      // alternating teal + sky-blue dashed border and subtle diagonal stripe fill.
-                      const highlightStyle: React.CSSProperties = isBothTopAndDeck
-                        ? {
-                            backgroundImage:
-                              'repeating-linear-gradient(-45deg, rgba(20, 184, 166, 0.17) 0px, rgba(20, 184, 166, 0.17) 10px, rgba(56, 189, 248, 0.17) 10px, rgba(56, 189, 248, 0.17) 20px)',
-                            borderTop: '2px solid #2DD4BF',
-                            borderRight: '2px solid #2DD4BF',
-                            borderBottom: '2px solid #2DD4BF',
-                            borderLeft: `3px solid ${leftAccent}`,
-                            outline: '2px dashed #38BDF8',
-                            outlineOffset: '-2px',
-                          }
-                        : {
-                            backgroundColor: rowBg,
-                            borderLeft: `3px solid ${leftAccent}`,
-                          };
-                      const highlightOutline = isBothTopAndDeck
-                        ? ''
-                        : isBestOverall
-                        ? 'ring-2 ring-inset ring-teal-400/85'
-                        : isBestColors
-                        ? 'ring-2 ring-inset ring-sky-400/85'
-                        : isPivot
-                        ? 'ring-2 ring-inset ring-amber-400/85'
-                        : '';
+                      const leftAccent =
+                        card.known && card.rarity >= 4
+                          ? rColor
+                          : 'rgba(255, 255, 255, 0.06)';
+                      const highlightStyle = buildPackRowHighlightStyle(
+                        {
+                          isSelected,
+                          isBestOverall,
+                          isBestDeck: isBestColors,
+                          isRareDraft,
+                          isPivot,
+                        },
+                        fallbackRowBg,
+                        leftAccent
+                      );
 
                       return (
                         <div
@@ -1613,7 +1588,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           onMouseEnter={(e) => showCardPreview(card, e)}
                           onMouseLeave={() => setHoveredCard(null)}
                           style={highlightStyle}
-                          className={`flex items-center gap-1.5 px-2 py-1.5 text-[13px] transition-colors cursor-pointer hover:bg-white/[0.07] ${highlightOutline}`}
+                          className="flex items-center gap-1.5 px-2 py-1.5 text-[13px] transition-colors cursor-pointer hover:brightness-110"
                         >
                           <div
                             className="w-5 shrink-0 flex items-center justify-center"
@@ -1647,24 +1622,24 @@ export const DraftView: React.FC<DraftViewProps> = ({
                               {card.name}
                             </span>
                             {isBestOverall && (
-                              <span className="shrink-0 border border-teal-400/60 bg-teal-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-teal-200">
+                              <span className="shrink-0 border border-yellow-400/75 bg-yellow-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-yellow-200">
                                 Top
                               </span>
                             )}
                             {isBestColors && (
-                              <span className="shrink-0 border border-sky-400/60 bg-sky-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-sky-200">
+                              <span className="shrink-0 border border-sky-400/75 bg-sky-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-sky-200">
                                 Deck
                               </span>
                             )}
                             {isPivot && (
-                              <span className="shrink-0 border border-amber-400/60 bg-amber-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-amber-200">
+                              <span className="shrink-0 border border-orange-400/75 bg-orange-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-orange-200">
                                 Switch?
                               </span>
                             )}
-                            {card.known && card.rarity >= 4 && card.owned_count === 0 && (
+                            {isRareDraft && (
                               <span
                                 title={`Unowned ${card.rarity >= 5 ? 'Mythic Rare' : 'Rare'} (0 of 4 in collection)`}
-                                className="shrink-0 border border-purple-400/70 bg-purple-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-purple-200"
+                                className="shrink-0 border border-purple-400/75 bg-purple-500/20 px-1 py-0 text-[10px] font-mono font-bold uppercase text-purple-200"
                               >
                                 Shiny
                               </span>

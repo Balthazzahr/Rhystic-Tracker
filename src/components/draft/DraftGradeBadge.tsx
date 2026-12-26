@@ -292,6 +292,85 @@ export function findCheekyRareDraft<
   };
 }
 
+export interface PackRowHighlightFlags {
+  isBestOverall?: boolean;
+  isBestDeck?: boolean;
+  isRareDraft?: boolean;
+  isPivot?: boolean;
+  isSelected?: boolean;
+}
+
+/**
+ * High-contrast, zero-filter pack row styling supporting 1, 2, or 3 simultaneous
+ * pick highlights:
+ * - Best Overall = Yellow (#FACC15)
+ * - Best For Your Deck = Blue (#38BDF8)
+ * - Rare-Draft Greed = Purple (#C084FC)
+ * - Worth Switching For = Orange (#FB923C, only when not already Yellow)
+ *
+ * When 2 or 3 categories overlap on the same card, renders bold, unmistakable
+ * diagonal background stripes + crisp alternating multi-colour dashed borders
+ * via CSS `border-image` (works cleanly on sharp `rounded-none` corners with
+ * zero WebKitGTK filter lag).
+ */
+export function buildPackRowHighlightStyle(
+  flags: PackRowHighlightFlags,
+  fallbackBg?: string,
+  fallbackLeftBorder: string = 'rgba(255,255,255,0.06)'
+): React.CSSProperties {
+  if (flags.isSelected) {
+    return {
+      backgroundColor: 'rgba(20, 184, 166, 0.22)',
+      border: '2px solid #2DD4BF',
+    };
+  }
+
+  const active: { solid: string; bg: string }[] = [];
+  if (flags.isBestOverall) {
+    active.push({ solid: '#FACC15', bg: 'rgba(250, 204, 21, 0.22)' });
+  }
+  if (flags.isBestDeck) {
+    active.push({ solid: '#38BDF8', bg: 'rgba(56, 189, 248, 0.24)' });
+  }
+  if (flags.isRareDraft) {
+    active.push({ solid: '#C084FC', bg: 'rgba(192, 132, 252, 0.25)' });
+  }
+  if (flags.isPivot && !flags.isBestOverall) {
+    active.push({ solid: '#FB923C', bg: 'rgba(251, 146, 60, 0.22)' });
+  }
+
+  if (active.length === 0) {
+    return {
+      backgroundColor: fallbackBg,
+      borderLeft: `3px solid ${fallbackLeftBorder}`,
+    };
+  }
+
+  if (active.length === 1) {
+    return {
+      backgroundColor: active[0].bg,
+      border: `2px solid ${active[0].solid}`,
+    };
+  }
+
+  if (active.length === 2) {
+    const [a, b] = active;
+    return {
+      backgroundImage: `repeating-linear-gradient(-45deg, ${a.bg} 0px, ${a.bg} 18px, ${b.bg} 18px, ${b.bg} 36px)`,
+      border: '2px solid transparent',
+      borderImage: `repeating-linear-gradient(-45deg, ${a.solid} 0px, ${a.solid} 14px, ${b.solid} 14px, ${b.solid} 28px) 1`,
+    };
+  }
+
+  // 3 simultaneous categories (Yellow + Blue + Purple!)
+  const [a, b, c] = active;
+  return {
+    backgroundImage: `repeating-linear-gradient(-45deg, ${a.bg} 0px, ${a.bg} 15px, ${b.bg} 15px, ${b.bg} 30px, ${c.bg} 30px, ${c.bg} 45px)`,
+    border: '2px solid transparent',
+    borderImage: `repeating-linear-gradient(-45deg, ${a.solid} 0px, ${a.solid} 11px, ${b.solid} 11px, ${b.solid} 22px, ${c.solid} 22px, ${c.solid} 33px) 1`,
+  };
+}
+
 const GUILD_PAIR_RE = /\b(WU|UB|BR|RG|GW|WB|UR|BG|RW|GU)\b/g;
 
 function capitalizeFirst(s: string): string {

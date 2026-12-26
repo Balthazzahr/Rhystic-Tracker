@@ -21,6 +21,7 @@ import {
   alsaToneClass,
   mtgRarityColor,
   findCheekyRareDraft,
+  buildPackRowHighlightStyle,
 } from './DraftGradeBadge';
 
 interface DraftCardInfo {
@@ -604,14 +605,14 @@ export const DraftOverlayView: React.FC = () => {
           const renderSplitCard = (
             hl: PickHighlight,
             label: string,
-            tone: 'teal' | 'sky'
+            tone: 'yellow' | 'sky'
           ) => {
             const cardInfo = packByGrp.get(hl.grp_id);
             const borderCls =
-              tone === 'teal'
-                ? 'border-teal-500/50 bg-teal-500/[0.06]'
-                : 'border-sky-500/50 bg-sky-500/[0.06]';
-            const labelCls = tone === 'teal' ? 'text-teal-300' : 'text-sky-300';
+              tone === 'yellow'
+                ? 'border-yellow-400/65 bg-yellow-500/[0.08]'
+                : 'border-sky-400/65 bg-sky-500/[0.08]';
+            const labelCls = tone === 'yellow' ? 'text-yellow-300' : 'text-sky-300';
             return (
               <div
                 onMouseEnter={(e) =>
@@ -702,9 +703,11 @@ export const DraftOverlayView: React.FC = () => {
                       onMouseLeave={() => setHoveredCard(null)}
                       title={`${bestOv.card_name} — ${reasonText}`}
                       style={{
-                        border: '1px solid rgba(45, 212, 191, 0.65)',
+                        border: '2px solid transparent',
+                        borderImage:
+                          'repeating-linear-gradient(-45deg, #FACC15 0px, #FACC15 14px, #38BDF8 14px, #38BDF8 28px) 1',
                         backgroundImage:
-                          'linear-gradient(90deg, rgba(20, 184, 166, 0.11) 0%, rgba(56, 189, 248, 0.09) 100%)',
+                          'repeating-linear-gradient(-45deg, rgba(250, 204, 21, 0.16) 0px, rgba(250, 204, 21, 0.16) 18px, rgba(56, 189, 248, 0.16) 18px, rgba(56, 189, 248, 0.16) 36px)',
                       }}
                       className="rounded-none p-2 flex items-stretch gap-2.5 cursor-pointer hover:brightness-110 transition-all"
                     >
@@ -721,7 +724,7 @@ export const DraftOverlayView: React.FC = () => {
                       <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5 gap-1">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-sans font-bold uppercase tracking-wider text-[10px] text-teal-300">
+                            <span className="font-sans font-bold uppercase tracking-wider text-[10px] text-yellow-300">
                               Best Overall
                             </span>
                             <span className="text-white/25 text-[10px]">·</span>
@@ -776,7 +779,7 @@ export const DraftOverlayView: React.FC = () => {
                     bestOv && bestDk ? 'grid-cols-2' : 'grid-cols-1'
                   }`}
                 >
-                  {bestOv && renderSplitCard(bestOv, 'Best Overall', 'teal')}
+                  {bestOv && renderSplitCard(bestOv, 'Best Overall', 'yellow')}
                   {bestDk && renderSplitCard(bestDk, 'Best For Deck', 'sky')}
                 </div>
               )}
@@ -791,10 +794,10 @@ export const DraftOverlayView: React.FC = () => {
                       setHoveredCard({ name: pivotInfo.name, set_code: pivotInfo.set_code, x: e.clientX, y: e.clientY })
                     }
                     onMouseLeave={() => setHoveredCard(null)}
-                    className="p-2.5 border border-amber-400/60 bg-amber-500/[0.10] rounded-none space-y-1.5 cursor-pointer hover:brightness-110"
+                    className="p-2.5 border border-orange-400/65 bg-orange-500/[0.10] rounded-none space-y-1.5 cursor-pointer hover:brightness-110"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-sans font-bold uppercase tracking-wider text-amber-300 text-[10px]">
+                      <span className="font-sans font-bold uppercase tracking-wider text-orange-300 text-[10px]">
                         Worth Switching For
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -1066,43 +1069,21 @@ export const DraftOverlayView: React.FC = () => {
                 const isBestOverall = evaluation?.best_overall?.grp_id === card.grp_id;
                 const isBestDeck = evaluation?.best_for_colors?.grp_id === card.grp_id;
                 const isPivot = evaluation?.pivot_flag?.grp_id === card.grp_id;
-                const isBoth = isBestOverall && isBestDeck;
                 const rColor = card.known ? mtgRarityColor(card.rarity) : '#FB7185';
                 const leftAccent =
                   card.known && card.rarity >= 4 ? rColor : 'rgba(255,255,255,0.06)';
                 const isUnownedRare = card.known && card.rarity >= 4 && card.owned_count === 0;
 
-                const rowStyle: React.CSSProperties = isBoth
-                  ? {
-                      backgroundImage:
-                        'repeating-linear-gradient(-45deg, rgba(20, 184, 166, 0.17) 0px, rgba(20, 184, 166, 0.17) 10px, rgba(56, 189, 248, 0.17) 10px, rgba(56, 189, 248, 0.17) 20px)',
-                      borderTop: '2px solid #2DD4BF',
-                      borderRight: '2px solid #2DD4BF',
-                      borderBottom: '2px solid #2DD4BF',
-                      borderLeft: `3px solid ${leftAccent}`,
-                      outline: '2px dashed #38BDF8',
-                      outlineOffset: '-2px',
-                    }
-                  : {
-                      backgroundColor: isBestOverall
-                        ? 'rgba(20, 184, 166, 0.10)'
-                        : isBestDeck
-                        ? 'rgba(56, 189, 248, 0.09)'
-                        : isPivot
-                        ? 'rgba(251, 191, 36, 0.08)'
-                        : undefined,
-                      borderLeft: `3px solid ${leftAccent}`,
-                    };
-
-                const ringClass = isBoth
-                  ? ''
-                  : isBestOverall
-                  ? 'ring-2 ring-inset ring-teal-400/85'
-                  : isBestDeck
-                  ? 'ring-2 ring-inset ring-sky-400/85'
-                  : isPivot
-                  ? 'ring-2 ring-inset ring-amber-400/85'
-                  : '';
+                const rowStyle = buildPackRowHighlightStyle(
+                  {
+                    isBestOverall,
+                    isBestDeck,
+                    isRareDraft: isUnownedRare,
+                    isPivot,
+                  },
+                  undefined,
+                  leftAccent
+                );
 
                 return (
                   <div
@@ -1113,7 +1094,7 @@ export const DraftOverlayView: React.FC = () => {
                     }
                     onMouseLeave={() => setHoveredCard(null)}
                     style={rowStyle}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] hover:bg-white/[0.06] ${ringClass}`}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] hover:brightness-110"
                   >
                     <div className="w-4 shrink-0 flex items-center justify-center">
                       {card.known ? (
@@ -1150,12 +1131,12 @@ export const DraftOverlayView: React.FC = () => {
                         </span>
                       )}
                       {isBestOverall && (
-                        <span className="shrink-0 border border-teal-400/60 bg-teal-500/20 px-1 text-[9px] font-mono font-bold uppercase text-teal-200">
+                        <span className="shrink-0 border border-yellow-400/75 bg-yellow-500/20 px-1 text-[9px] font-mono font-bold uppercase text-yellow-200">
                           Top
                         </span>
                       )}
                       {isBestDeck && (
-                        <span className="shrink-0 border border-sky-400/60 bg-sky-500/20 px-1 text-[9px] font-mono font-bold uppercase text-sky-200">
+                        <span className="shrink-0 border border-sky-400/75 bg-sky-500/20 px-1 text-[9px] font-mono font-bold uppercase text-sky-200">
                           Deck
                         </span>
                       )}
