@@ -88,12 +88,22 @@ jobs:
             src-tauri/target/x86_64-apple-darwin/release/rhystic-memread \
             -output src-tauri/target/universal-apple-darwin/release/rhystic-memread
           chmod +x src-tauri/target/universal-apple-darwin/release/rhystic-memread
-          npx @tauri-apps/cli bundle --target universal-apple-darwin --features production-env
+          # Build only the .app bundle; create the DMG directly with hdiutil.
+          # Tauri's bundle_dmg.sh relies on Finder/AppleScript helpers that can
+          # fail on headless macOS CI runners.
+          npx @tauri-apps/cli bundle --target universal-apple-darwin --features production-env --bundles app
+          DMG_DIR="src-tauri/target/universal-apple-darwin/release/bundle/dmg"
+          mkdir -p "$DMG_DIR"
+          STAGING_DIR="$(mktemp -d)"
+          cp -R "src-tauri/target/universal-apple-darwin/release/bundle/macos/Rhystic Tracker.app" "$STAGING_DIR/Rhystic Tracker.app"
+          ln -s /Applications "$STAGING_DIR/Applications"
+          hdiutil create -volname "Rhystic Tracker" -srcfolder "$STAGING_DIR" -ov -format UDZO "$DMG_DIR/rhystic-tracker-macos-universal.dmg"
+          rm -rf "$STAGING_DIR"
 
       - name: Package macOS Artifacts
         run: |
           mkdir -p dist-release
-          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg dist-release/rhystic-tracker-macos-universal.dmg
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/rhystic-tracker-macos-universal.dmg dist-release/rhystic-tracker-macos-universal.dmg
           tar -czvf dist-release/rhystic-tracker-macos-universal-app.tar.gz -C "src-tauri/target/universal-apple-darwin/release/bundle/macos" "Rhystic Tracker.app"
 
       - name: Upload macOS DMG Artifact
