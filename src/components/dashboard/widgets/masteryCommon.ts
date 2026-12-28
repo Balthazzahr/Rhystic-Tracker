@@ -48,6 +48,7 @@ export interface MasteryPassStatus {
   rewards_known: boolean;
   rewards: MasteryLevelRewards[];
   claimed_levels: number[];
+  expiration_time?: string | null;
   updated_at: string;
 }
 

@@ -131,26 +131,40 @@ def extract_avatars(raw_dir=None, out_dir=None, log_path=None):
         print(f"Error: Missing ALT or AssetBundle directory under {downloads_dir}", file=sys.stderr)
         return 0
 
-    # 1. Parse ALT for NodeId -> RelativePath and AvatarID -> RelativePath
+    # 1. Parse ALT for NodeId -> RelativePath and AvatarID -> RelativePath.
+    # Newer clients use ALT_Avatar.CosmeticData with payload entries like
+    # {"Bust": {"RelativePath": ...}}; older clients used ALT_Avatar.BustPayload
+    # with {"Reference": {"RelativePath": ...}}. Support both layouts.
     alt_data = json.load(open(sorted(alt_files)[-1]))
     node_to_rel = {}
-    for node in alt_data.get("ALT_Avatar.BustPayload", {}).get("Nodes", []):
-        nid = node.get("NodeId")
-        ref = node.get("Payload", {}).get("Reference", {})
-        if nid and ref.get("RelativePath"):
-            node_to_rel[nid] = ref.get("RelativePath")
-
     rel_to_avatar_ids = {}
-    for conn in alt_data.get("ALT_Avatar.BustPayload", {}).get("Connections", []):
-        child = conn.get("Child")
-        if isinstance(child, dict):
-            for av_id, nid in child.items():
-                if nid in node_to_rel:
-                    rel = node_to_rel[nid]
-                    rel_to_avatar_ids.setdefault(rel.lower(), []).append(av_id)
+    for payload_key in ("ALT_Avatar.BustPayload", "ALT_Avatar.CosmeticData"):
+        section = alt_data.get(payload_key, {}) or {}
+        for node in section.get("Nodes", []) or []:
+            nid = node.get("NodeId")
+            if not nid:
+                continue
+            payload = node.get("Payload", {}) or {}
+            rel = None
+            if isinstance(payload.get("Reference"), dict):
+                rel = payload["Reference"].get("RelativePath")
+            if not rel and isinstance(payload.get("Bust"), dict):
+                rel = payload["Bust"].get("RelativePath")
+            if rel:
+                node_to_rel[nid] = rel
+        for conn in section.get("Connections", []) or []:
+            child = conn.get("Child")
+            if isinstance(child, dict):
+                for av_id, nid in child.items():
+                    if nid in node_to_rel:
+                        rel = node_to_rel[nid]
+                        rel_to_avatar_ids.setdefault(rel.lower(), []).append(av_id)
 
     # 2. Extract using exact m_PathID from m_Container
-    bust_bundles = glob.glob(os.path.join(bundle_dir, "Bucket_Avatar.BustPayload_*.mtga"))
+    bust_bundles = sorted(set(
+        glob.glob(os.path.join(bundle_dir, "Bucket_Avatar.BustPayload_*.mtga"))
+        + glob.glob(os.path.join(bundle_dir, "Bucket_Avatar.CosmeticData_*.mtga"))
+    ))
     total_saved = 0
 
     for b_path in bust_bundles:
@@ -161,6 +175,10 @@ def extract_avatars(raw_dir=None, out_dir=None, log_path=None):
                 if obj.type.name == "AssetBundle":
                     ab_data = obj.read()
                     for rel_path, asset_info in ab_data.m_Container:
+                        # Only extract profile bust crops (the avatar tiles used by
+                        # Rhystic). Full-body/store/thumbnails are unnecessary bulk.
+                        if "AvatarBust" not in rel_path and "Avatar_Bust" not in rel_path:
+                            continue
                         pid = asset_info.asset.m_PathID
                         path_id_to_rel[pid] = rel_path
 

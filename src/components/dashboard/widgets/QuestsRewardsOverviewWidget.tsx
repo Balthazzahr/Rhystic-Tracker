@@ -12,6 +12,8 @@ export const QuestsRewardsOverviewWidget: React.FC<WidgetProps> = React.memo(({ 
   const [modalOpen, setModalOpen] = useState(false);
 
   const quests = questsData?.quests ?? [];
+  const activeQuestCount = quests.filter((q) => q.status === "active").length;
+  const completedQuestCount = quests.filter((q) => q.status !== "active").length;
   const canSwap = questsData?.can_swap ?? false;
   const dailyWins = Math.max(0, tracksStatus?.daily_wins ?? 0);
   const weeklyWins = Math.max(0, tracksStatus?.weekly_wins ?? 0);
@@ -56,7 +58,7 @@ export const QuestsRewardsOverviewWidget: React.FC<WidgetProps> = React.memo(({ 
                 <span>Active Daily Quests</span>
               </span>
               <span className="text-[10px] font-mono text-neutral-500">
-                {quests.length} / 3 Active
+                {activeQuestCount} / 3 Active{completedQuestCount > 0 ? ` · ${completedQuestCount} Completed` : ""}
               </span>
             </div>
 

@@ -12,14 +12,17 @@ import { SetSymbol } from "../../common/SetSymbol";
 interface FoilBoosterPackProps {
   setCode: string;
   className?: string;
+  size?: "md" | "lg";
 }
 
-const FoilBoosterPack: React.FC<FoilBoosterPackProps> = ({ setCode, className = "" }) => {
+export const FoilBoosterPack: React.FC<FoilBoosterPackProps> = ({ setCode, className = "", size = "md" }) => {
   const isGolden = setCode.toUpperCase() === "GOLDEN";
+  const dims = size === "lg" ? "w-[72px] h-[110px]" : "w-[54px] h-[82px]";
+  const logoSize = size === "lg" ? "50px" : "38px";
 
   return (
     <div
-      className={`w-[54px] h-[82px] rounded-[1px] ${
+      className={`${dims} relative rounded-[1px] ${
         isGolden
           ? "bg-gradient-to-b from-amber-700/60 via-amber-950 to-yellow-950 border border-yellow-400/90 shadow-[0_0_14px_rgba(245,158,11,0.4)]"
           : "bg-gradient-to-b from-neutral-800 via-neutral-900 to-neutral-950 border border-amber-400/50 shadow-md"
@@ -52,7 +55,7 @@ const FoilBoosterPack: React.FC<FoilBoosterPackProps> = ({ setCode, className = 
         {isGolden ? (
           <span
             className="ms ms-planeswalker text-amber-300 leading-none group-hover:text-amber-200 group-hover:scale-105 transition-transform duration-150"
-            style={{ fontSize: "38px" }}
+            style={{ fontSize: logoSize }}
           />
         ) : (
           <SetSymbol
@@ -94,23 +97,25 @@ const FoilBoosterPack: React.FC<FoilBoosterPackProps> = ({ setCode, className = 
  */
 interface BoosterPackGroupProps {
   booster: BoosterPack;
+  large?: boolean;
 }
 
-const BoosterPackGroup: React.FC<BoosterPackGroupProps> = ({ booster }) => {
+export const BoosterPackGroup: React.FC<BoosterPackGroupProps> = ({ booster, large = false }) => {
   const count = booster.count;
 
   return (
     <div
-      className="flex flex-col items-center justify-start group cursor-default shrink-0 select-none w-28"
+      className={`flex flex-col items-center justify-start group cursor-default shrink-0 select-none ${large ? "w-36" : "w-28"}`}
       title={`${booster.count}x ${booster.set_name || booster.set_code} (${
         booster.count === 1 ? "1 Pack" : `${booster.count} Packs`
       })`}
     >
       {/* Visual Booster Fanning Area — All cards anchored to exact bottom-center (left: 50%, bottom: 0, origin-bottom) */}
-      <div className="relative w-full h-[88px]">
+      <div className={`relative w-full ${large ? "h-[120px]" : "h-[88px]"}`}>
         {count === 1 && (
           <FoilBoosterPack
             setCode={booster.set_code}
+            size={large ? "lg" : "md"}
             className="absolute bottom-0 left-1/2 -translate-x-1/2 origin-bottom rotate-0 z-10 shadow-lg group-hover:scale-105 group-hover:-translate-y-1"
           />
         )}
@@ -120,11 +125,13 @@ const BoosterPackGroup: React.FC<BoosterPackGroupProps> = ({ booster }) => {
             {/* Right Pack (underneath, angled diagonally up to the right from bottom center) */}
             <FoilBoosterPack
               setCode={booster.set_code}
+              size={large ? "lg" : "md"}
               className="absolute bottom-0 left-1/2 -translate-x-1/2 origin-bottom rotate-[14deg] opacity-90 shadow-md z-0 group-hover:rotate-[17deg] pointer-events-none"
             />
             {/* Left Pack (in front, angled diagonally up to the left from bottom center) */}
             <FoilBoosterPack
               setCode={booster.set_code}
+              size={large ? "lg" : "md"}
               className="absolute bottom-0 left-1/2 -translate-x-1/2 origin-bottom -rotate-[14deg] shadow-xl z-10 group-hover:-rotate-[17deg] group-hover:-translate-y-0.5"
             />
           </>
@@ -135,16 +142,19 @@ const BoosterPackGroup: React.FC<BoosterPackGroupProps> = ({ booster }) => {
             {/* Left Pack (underneath, fanning diagonally up and out to the left from bottom center) */}
             <FoilBoosterPack
               setCode={booster.set_code}
+              size={large ? "lg" : "md"}
               className="absolute bottom-0 left-1/2 -translate-x-1/2 origin-bottom -rotate-[20deg] opacity-90 shadow-md z-0 group-hover:-rotate-[24deg] pointer-events-none"
             />
             {/* Right Pack (underneath, fanning diagonally up and out to the right from bottom center) */}
             <FoilBoosterPack
               setCode={booster.set_code}
+              size={large ? "lg" : "md"}
               className="absolute bottom-0 left-1/2 -translate-x-1/2 origin-bottom rotate-[20deg] opacity-90 shadow-md z-0 group-hover:rotate-[24deg] pointer-events-none"
             />
             {/* Center Pack (front and center, straight upright, same size as single cards) */}
             <FoilBoosterPack
               setCode={booster.set_code}
+              size={large ? "lg" : "md"}
               className="absolute bottom-0 left-1/2 -translate-x-1/2 origin-bottom rotate-0 shadow-2xl z-10 group-hover:-translate-y-1"
             />
           </>
@@ -154,7 +164,7 @@ const BoosterPackGroup: React.FC<BoosterPackGroupProps> = ({ booster }) => {
       {/* Set Title & Count Underneath — Consistent height for uniform horizontal layout */}
       <div className="mt-2 flex flex-col items-center justify-start w-full min-h-[36px] text-center">
         <span
-          className="text-neutral-200 text-[11px] font-sans font-semibold line-clamp-2 leading-tight group-hover:text-amber-200 transition-colors"
+          className={`text-neutral-200 ${large ? "text-xs" : "text-[11px]"} font-sans font-semibold line-clamp-2 leading-tight group-hover:text-amber-200 transition-colors`}
           title={booster.set_name || booster.set_code}
         >
           {booster.set_name || booster.set_code}

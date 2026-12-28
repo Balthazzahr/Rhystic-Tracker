@@ -29,6 +29,7 @@ import { ManaPip } from './ManaPip';
 import { ManaFontPip } from './ManaFontPip';
 import { parseMtgaManaCost } from '../utils/manaUtils';
 import { CustomDropdown } from './CustomDropdown';
+import { CollectionCompletionPanel } from './CollectionCompletionPanel';
 
 interface CollectionViewProps {
   palette: any;
@@ -136,6 +137,13 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
   const [serverTotalOwned, setServerTotalOwned] = useState(0);
   const [serverTotalOwnedCopies, setServerTotalOwnedCopies] = useState(0);
 
+  const [collectionTab, setCollectionTab] = useState<'cards' | 'completion'>(() => {
+    const saved = localStorage.getItem('rhystic_collection_tab');
+    return saved === 'completion' ? saved : 'cards';
+  });
+  useEffect(() => {
+    localStorage.setItem('rhystic_collection_tab', collectionTab);
+  }, [collectionTab]);
   const [search, setSearch] = useState('');
   const [ownedFilter, setOwnedFilter] = useState<'all' | 'owned' | 'unowned'>(() => {
     const saved = localStorage.getItem('collectionOwnedFilter');
@@ -978,13 +986,37 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
           <h1 className="text-[26px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
             CARD LIBRARY
           </h1>
+          <div className="flex items-center bg-white/[0.03] p-0.5 gap-0.5 ml-2">
+            <button
+              type="button"
+              onClick={() => setCollectionTab('cards')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer rounded-none ${
+                collectionTab === 'cards' ? 'bg-white/[0.12] text-white' : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <span className="ms ms-library text-xs leading-none" /> Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => setCollectionTab('completion')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer rounded-none ${
+                collectionTab === 'completion' ? 'bg-white/[0.12] text-white' : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <span className="ms ms-ability-kicker text-xs leading-none" /> Completion
+            </button>
+          </div>
           <span className="text-xs text-neutral-400 font-sans ml-2">
-            ({serverTotalCards.toLocaleString()} cards · {serverTotalOwned.toLocaleString()} collected · {serverTotalOwnedCopies.toLocaleString()} copies)
+            {collectionTab === 'completion'
+              ? '(set completion & wildcard crafting planner)'
+              : `(${serverTotalCards.toLocaleString()} cards · ${serverTotalOwned.toLocaleString()} collected · ${serverTotalOwnedCopies.toLocaleString()} copies)`}
           </span>
         </div>
         {error && <span className="text-[11px] font-mono text-rose-400">{error}</span>}
       </div>
 
+      {collectionTab === 'cards' && (
+        <>
       {/* 2. TOP FILTER & CONTROLS TOOLBAR */}
       <div
         ref={topBarRef}
@@ -1235,6 +1267,12 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
           </span>
         }
       />
+
+        </>
+      )}
+      {collectionTab === 'completion' && (
+        <CollectionCompletionPanel palette={palette} onShowCard={(card) => onShowCard(card, false)} />
+      )}
 
       {/* 3. ADVANCED FILTERS MODAL */}
       {showAdvModal && (

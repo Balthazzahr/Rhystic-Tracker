@@ -664,6 +664,50 @@ pub async fn extract_avatars_from_mtga_client(app: tauri::AppHandle) -> Result<A
     })
 }
 
+const EMBEDDED_COSMETIC_STYLE_SCRIPT: &str = include_str!("../../scripts/extract_mtga_cosmetic_style_art.py");
+
+/// Extract actual MTGA CardArt textures for card-style variants into the local
+/// cosmetics cache. Returns a map of art_id string -> PNG path.
+#[tauri::command]
+pub async fn extract_cosmetic_style_art(
+    app: tauri::AppHandle,
+    art_ids: Vec<u32>,
+) -> Result<serde_json::Value, String> {
+    if art_ids.is_empty() {
+        return Ok(serde_json::json!({}));
+    }
+    let cfg_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let out_dir = cfg_dir.join("cosmetic_styles");
+    std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+    let scripts_dir = cfg_dir.join("scripts");
+    let _ = std::fs::create_dir_all(&scripts_dir);
+    let script_path = scripts_dir.join("extract_mtga_cosmetic_style_art.py");
+    std::fs::write(&script_path, EMBEDDED_COSMETIC_STYLE_SCRIPT)
+        .map_err(|e| format!("Failed to materialize cosmetic art script: {}", e))?;
+    let raw_arg = crate::card_db::find_latest_raw_card_db()
+        .and_then(|f| f.parent().map(|p| p.to_path_buf()))
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let py_bin = match resolve_or_bootstrap_python(&app) {
+        Ok(p) => p,
+        Err(_) => return Ok(serde_json::json!({})),
+    };
+    let ids_json = serde_json::to_string(&art_ids).map_err(|e| e.to_string())?;
+    let output = std::process::Command::new(&py_bin)
+        .arg(&script_path)
+        .arg(&raw_arg)
+        .arg(&out_dir)
+        .arg(&ids_json)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let parsed: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|_| serde_json::json!({}));
+    Ok(parsed)
+}
+
 #[tauri::command]
 pub fn save_avatar_image(app: tauri::AppHandle, avatar_id: String, data: Vec<u8>) -> Result<String, String> {
     let dir = avatar_cache_dir(&app)?;

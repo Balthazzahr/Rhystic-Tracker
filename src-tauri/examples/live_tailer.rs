@@ -149,6 +149,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ParsedEvent::ConnectDeck { deck_cards, commander_cards, .. } => {
                     println!("[LIVE TEST RUNNER] ConnectDeck: {} cards, {} commanders", deck_cards.len(), commander_cards.len());
                 }
+                ParsedEvent::CosmeticsUpdate(update) => {
+                    println!("[LIVE TEST RUNNER] Cosmetics: {} owned items", update.items.len());
+                }
+                ParsedEvent::ArenaAchievementsUpdate(update) => {
+                    println!("[LIVE TEST RUNNER] Arena Achievements: {} nodes across {} graphs", update.nodes.len(), update.achievement_sets.len());
+                }
                 ParsedEvent::Unknown => {}
             }
         }

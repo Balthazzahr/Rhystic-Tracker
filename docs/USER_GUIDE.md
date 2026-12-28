@@ -1,6 +1,6 @@
 # Rhystic Tracker — Official User Manual & Setup Guide
 
-Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v2.0.0**. This document explains how Rhystic Tracker operates under the hood, how to configure your Linux, macOS, or Windows environment, how to use every feature and analytical tool (including the **v2.0.0 Live Draft Helper**), and how to troubleshoot common questions.
+Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v2.1.0**. This document explains how Rhystic Tracker operates under the hood, how to configure your Linux, macOS, or Windows environment, how to use every feature and analytical tool (including the **v2.1.0 Packs, Cosmetics & Profile features** and **v2.0.0 Live Draft Helper**), and how to troubleshoot common questions.
 
 ---
 
@@ -22,6 +22,7 @@ Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v
    - [Wayland, XWayland, and Steam Deck Guidelines](#wayland-xwayland-and-steam-deck-guidelines)
    - [Dual-Environment Architecture (Test vs. Production)](#dual-environment-architecture-test-vs-production)
 6. [Feature Guide](#6-feature-guide)
+   - [Packs, Cosmetics, Collection Completion & Arena Achievements (v2.1.0)](#packs-cosmetics-collection-completion--arena-achievements-v210)
    - [Live Draft Helper, Overlay, 40-Card Deck Builder & Pick Replay (v2.0.0)](#live-draft-helper-overlay-40-card-deck-builder--pick-replay-v200)
    - [Global Card Achievements & Trophy Case](#global-card-achievements--trophy-case)
    - [All-Time Leaderboards & Hall of Fame](#all-time-leaderboards--hall-of-fame)
@@ -537,6 +538,34 @@ Click **Restore → Confirm Restore** to roll collection ownership back. Restori
 
 #### Platform Notes & What's Next
 Live Library Sync memory reading is currently **Linux-only**; macOS and Windows continue using log-derived collection and telemetry. **Windows and macOS memory-reading support is on the roadmap** alongside historical pack-opening capture and an in-app deck building environment. The helper `rhystic-memread` is bundled with Linux release packages and requires `CAP_SYS_PTRACE` only when the kernel denies direct access.
+
+---
+
+### Packs, Cosmetics, Collection Completion & Arena Achievements (v2.1.0)
+
+#### 📦 Packs & Pack Opening History
+The **Packs** sidebar page tracks booster openings from MTGA's `Player.log` (`CrackBoostersV3` / `cardsOpened`) and, on Linux, directly from memory `inventory_updates` (`Booster Open` source 23), collection diffs, wildcard wheel crossings, Vault progress and gem deltas via Live Library Sync.
+- **Unopened Packs & Progress:** Displays unopened boosters plus Uncommon/Rare-Mythic wildcard wheels, Vault progress, and Golden Pack progress.
+- **Pack Openings Analytics:** Shared 7D/30D/90D/1Y/All filter; 15 top KPIs; per-set stacked **Packs Opened Over Time** chart with set legend; segmented **Card Rarity Breakdown** bar with legend; **By Set Breakdown** and clickable **Top Pulls** in the right sidebar.
+- **Accurate 8-Card Accounting & First Pulls:** Every pack counts as 8 cards. Unlogged duplicates are reconciled using Vault progress/common-uncommon slot inference so rarity totals add up. First-copy pulls are marked with **First** badges in Top Pulls, history highlights, and opening details.
+- **Pack Opening History:** Search/filter toolbar with a 10-openings-per-page limit. **All** shows every logged card, **Rares / Mythics** shows only rare/mythic cards, and **Duplicates** shows logged duplicates or a note for unlogged duplicates converted to Vault/gems. Click any opening for the full detail modal.
+
+#### 🎨 Cosmetics
+Click **Cosmetics** in the sidebar (directly under Packs). It loads owned items from Arena plus unowned catalogs with Owned / Not Owned / All filters.
+- **Card Styles:** Actual Arena CardArt previews extracted locally with Parallax and Alternate Art filters; Parallax styles animate on hover.
+- **Avatars:** Centered artwork; owned avatars plus available unowned catalog entries (unowned items are dimmed).
+- **Pets & Sleeves:** Compact 4-column cards with larger icons, release dates, and equipped highlights.
+- **Titles:** Flourished gold plaque frames (flat bottom, symmetrical curled top).
+- **Emotes & Stickers:** Stickers render as die-cut sticker tiles at the top; phrase emotes show localized speech bubbles (including Basic Good Game / Hello without internal prefixes). Pagination caps rendering at 40 cards per page.
+
+#### 🏅 Collection Completion
+Available under **Card Library → Completion** at the top. Shows an Arena-inspired set gallery with large set-symbol progress rings, gold (1+ copy) / emerald (full playset) completion states, sky playset progress, wildcard crafting costs, set-type/status filters and sorts. Click a set for the detail modal with missing-only checkbox, rarity/color/type filters, collector numbers, and click-through to Card Inspector.
+
+#### 🏆 Arena Achievements
+Available under **Achievements**. Native Arena achievement graphs are localized and grouped like the client (Core Achievements, Color Masteries, Wizards Play Network, Star Trek, Reality Fracture). Categories open to subgroup headings, achievement groups are collapsed by default, and expanded/collapsed state is remembered across tabs and restarts. Completion shows left-to-right fills (gold Core, mana colors, amber WPN, set colors for TRK/FRA) and completed cards are highlighted in emerald.
+
+#### 🧮 Mastery XP Calculator & Profile Sync
+Open the **XP Calc** action in the Mastery Pass widget to estimate XP to any target level from remaining daily/weekly win rewards, active quests, and season expiry. Live Library Sync captures periodic reward reset timestamps, Mastery progression, richer rank snapshots (draws, percentile, Mythic leaderboard) and per-section diagnostics. **Arena Decks** has been removed; Tracker Decks remains the deck library.
 
 ---
 

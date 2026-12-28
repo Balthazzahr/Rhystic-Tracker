@@ -10,5 +10,7 @@ pub mod settings;
 pub mod deck_list;
 pub mod dashboard;
 pub mod client_loc;
+pub mod cosmetic_meta;
+pub mod arena_achievement_meta;
 pub mod quest_catalog;
 pub mod draft;

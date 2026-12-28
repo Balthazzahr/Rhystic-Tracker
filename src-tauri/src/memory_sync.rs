@@ -18,8 +18,10 @@
 
 use crate::db::{CollectionRestoreResult, CollectionSnapshotSummary, DatabaseManager};
 use crate::memread::{
-    self, CollectionSection, InventorySection, MasteryRewardsSection,
-    MemoryMasteryReward, MemStatus, QuestsSection, RankSection, RewardTracksSection, Section,
+    self, ArenaAchievementsSection, CollectionSection, CosmeticsSection,
+    InventorySection, InventoryUpdatesSection, MasteryProgressSection,
+    MasteryRewardsSection, MemoryArenaAchievementNode, MemoryMasteryReward, MemStatus,
+    PeriodicRewardsSection, QuestsSection, RankSection, RewardTracksSection, Section,
     SectionError, Snapshot,
 };
 use crate::parser::{BoosterPackItem, PlayerEconomyRecord, PlayerRankRecord, RawQuestData};
@@ -193,6 +195,11 @@ pub struct LiveSyncReport {
     pub quests: SectionOutcome,
     pub reward_tracks: SectionOutcome,
     pub mastery_rewards: SectionOutcome,
+    pub periodic_rewards: SectionOutcome,
+    pub mastery_progress: SectionOutcome,
+    pub arena_achievements: SectionOutcome,
+    pub cosmetics: SectionOutcome,
+    pub inventory_updates: SectionOutcome,
 }
 
 impl LiveSyncReport {
@@ -203,6 +210,11 @@ impl LiveSyncReport {
             || self.quests.is_updated()
             || self.reward_tracks.is_updated()
             || self.mastery_rewards.is_updated()
+            || self.periodic_rewards.is_updated()
+            || self.mastery_progress.is_updated()
+            || self.arena_achievements.is_updated()
+            || self.cosmetics.is_updated()
+            || self.inventory_updates.is_updated()
     }
 }
 
@@ -470,6 +482,10 @@ fn classify_section_error(err: &SectionError) -> SectionOutcome {
             "not_visible",
             "Open the Mastery Pass screen in Arena to capture its reward schedule",
         ),
+        "unsupported" => SectionOutcome::skipped(
+            "unsupported",
+            "Update the rhystic-memread helper to read this section",
+        ),
         other => SectionOutcome::failed(other, err.detail.clone()),
     }
 }
@@ -635,9 +651,21 @@ pub fn map_inventory(
     Ok(MappedInventory { economy, mastery_orbs })
 }
 
+#[derive(Debug, Clone, PartialEq)]
+struct MappedRankSide {
+    tier: String,
+    level: i32,
+    step: i32,
+    wins: i32,
+    losses: i32,
+    draws: i32,
+    percentile: f32,
+    leaderboard_place: i32,
+}
+
 /// Map the memory rank section onto the existing rank record shape.
 pub fn map_rank(data: &RankSection) -> Result<PlayerRankRecord, String> {
-    fn side(s: &memread::RankSide, label: &str) -> Result<(String, i32, i32, i32, i32), String> {
+    fn side(s: &memread::RankSide, label: &str) -> Result<MappedRankSide, String> {
         if s.season_ordinal < 0 {
             return Err(format!("{label} season ordinal was negative"));
         }
@@ -647,8 +675,14 @@ pub fn map_rank(data: &RankSection) -> Result<PlayerRankRecord, String> {
         if !(0..=4).contains(&s.level) || !(0..=50).contains(&s.step) {
             return Err(format!("{label} rank level/step was implausible ({}/{})", s.level, s.step));
         }
-        if s.wins < 0 || s.losses < 0 {
+        if s.wins < 0 || s.losses < 0 || s.draws < 0 {
             return Err(format!("{label} rank record was negative"));
+        }
+        if !s.percentile.is_finite() || !(0.0..=100.0).contains(&s.percentile) {
+            return Err(format!("{label} rank percentile was implausible ({})", s.percentile));
+        }
+        if !(0..=10_000_000).contains(&s.leaderboard_place) {
+            return Err(format!("{label} leaderboard place was implausible ({})", s.leaderboard_place));
         }
         let tier = match s.class_value {
             -1 => "Bronze",
@@ -663,7 +697,16 @@ pub fn map_rank(data: &RankSection) -> Result<PlayerRankRecord, String> {
             _ => "Bronze",
         };
         let level = if s.level == 0 { 4 } else { s.level };
-        Ok((tier.to_string(), level, s.step, s.wins, s.losses))
+        Ok(MappedRankSide {
+            tier: tier.to_string(),
+            level,
+            step: s.step,
+            wins: s.wins,
+            losses: s.losses,
+            draws: s.draws,
+            percentile: s.percentile,
+            leaderboard_place: s.leaderboard_place,
+        })
     }
 
     let season_ordinal = if data.constructed.season_ordinal > 0 {
@@ -674,22 +717,480 @@ pub fn map_rank(data: &RankSection) -> Result<PlayerRankRecord, String> {
     if season_ordinal <= 0 {
         return Err("rank data has no season ordinal yet".to_string());
     }
-    let (constructed_tier, constructed_level, constructed_step, constructed_wins, constructed_losses) =
-        side(&data.constructed, "constructed")?;
-    let (limited_tier, limited_level, limited_step, limited_wins, limited_losses) =
-        side(&data.limited, "limited")?;
+    let constructed = side(&data.constructed, "constructed")?;
+    let limited = side(&data.limited, "limited")?;
     Ok(PlayerRankRecord {
         season_ordinal,
-        constructed_tier,
-        constructed_level,
-        constructed_step,
-        constructed_wins,
-        constructed_losses,
-        limited_tier,
-        limited_level,
-        limited_step,
-        limited_wins,
-        limited_losses,
+        constructed_tier: constructed.tier,
+        constructed_level: constructed.level,
+        constructed_step: constructed.step,
+        constructed_wins: constructed.wins,
+        constructed_losses: constructed.losses,
+        constructed_draws: constructed.draws,
+        constructed_percentile: constructed.percentile,
+        constructed_leaderboard_place: constructed.leaderboard_place,
+        limited_tier: limited.tier,
+        limited_level: limited.level,
+        limited_step: limited.step,
+        limited_wins: limited.wins,
+        limited_losses: limited.losses,
+        limited_draws: limited.draws,
+        limited_percentile: limited.percentile,
+        limited_leaderboard_place: limited.leaderboard_place,
+    })
+}
+
+fn fnv1a64_hex(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+/// Validate and map owned cosmetics read from memory.
+pub fn map_cosmetics(
+    data: &CosmeticsSection,
+) -> Result<(Vec<crate::parser::CosmeticEntryRecord>, crate::parser::CosmeticEquippedRecord), String> {
+    fn clean_opt(raw: &Option<String>, max: usize, label: &str) -> Result<Option<String>, String> {
+        match raw {
+            None => Ok(None),
+            Some(s) => {
+                let t = s.trim();
+                if t.len() > max || t.chars().any(|c| c.is_control()) {
+                    return Err(format!("cosmetic {label} was implausible"));
+                }
+                Ok((!t.is_empty()).then(|| t.to_string()))
+            }
+        }
+    }
+    let mut items = Vec::new();
+    let mut seen = HashSet::new();
+    for st in &data.art_styles {
+        let id = st.id.trim();
+        if id.is_empty() || id.len() > 160 || id.chars().any(|c| c.is_control()) {
+            return Err("card style had an invalid id".to_string());
+        }
+        if st.art_id > 10_000_000 {
+            return Err(format!("card style {id} art id was implausible"));
+        }
+        if st.variant.len() > 40 || st.variant.chars().any(|c| c.is_control()) {
+            return Err(format!("card style {id} variant was implausible"));
+        }
+        if !(0..=1_000_000).contains(&st.acquisition_flags) {
+            return Err(format!("card style {id} flags were implausible"));
+        }
+        for &g in &st.explicit_grp_ids {
+            if g == 0 || g > 10_000_000 {
+                return Err(format!("card style {id} explicit grp id was implausible"));
+            }
+        }
+        if !seen.insert(("style".to_string(), id.to_string())) {
+            return Err(format!("duplicate card style {id}"));
+        }
+        items.push(crate::parser::CosmeticEntryRecord {
+            kind: "style".to_string(),
+            item_id: id.to_string(),
+            art_id: Some(st.art_id),
+            variant: (!st.variant.trim().is_empty()).then(|| st.variant.trim().to_string()),
+            name: None,
+            category: None,
+            loc_key: None,
+            explicit_grp_ids: st.explicit_grp_ids.clone(),
+            acquisition_flags: st.acquisition_flags,
+        });
+    }
+    let mut push_list = |kind: &str, list: &[memread::MemoryCosmeticItem]| -> Result<(), String> {
+        if list.len() > 3000 {
+            return Err(format!("{kind} list had {} entries", list.len()));
+        }
+        for it in list {
+            let id = it.id.trim();
+            if id.is_empty() || id.len() > 160 || id.chars().any(|c| c.is_control()) {
+                return Err(format!("{kind} had an invalid id"));
+            }
+            if !(0..=1_000_000).contains(&it.acquisition_flags) {
+                return Err(format!("{kind} {id} flags were implausible"));
+            }
+            if !seen.insert((kind.to_string(), id.to_string())) {
+                return Err(format!("duplicate {kind} {id}"));
+            }
+            let variant = clean_opt(&it.variant, 40, "variant")?;
+            let name = clean_opt(&it.name, 160, "name")?;
+            let category = clean_opt(&it.category, 120, "category")?;
+            let loc_key = clean_opt(&it.loc_key, 200, "loc key")?;
+            items.push(crate::parser::CosmeticEntryRecord {
+                kind: kind.to_string(),
+                item_id: id.to_string(),
+                art_id: None,
+                variant,
+                name,
+                category,
+                loc_key,
+                explicit_grp_ids: Vec::new(),
+                acquisition_flags: it.acquisition_flags,
+            });
+        }
+        Ok(())
+    };
+    push_list("avatar", &data.avatars)?;
+    push_list("pet", &data.pets)?;
+    push_list("sleeve", &data.sleeves)?;
+    push_list("emote", &data.emotes)?;
+    push_list("title", &data.titles)?;
+    if items.is_empty() {
+        return Err("cosmetics snapshot was empty".to_string());
+    }
+    items.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.item_id.cmp(&b.item_id)));
+    let equipped = crate::parser::CosmeticEquippedRecord {
+        avatar: clean_opt(&data.equipped.avatar, 160, "equipped avatar")?,
+        card_back: clean_opt(&data.equipped.card_back, 160, "equipped card back")?,
+        pet: clean_opt(&data.equipped.pet, 160, "equipped pet")?,
+        title: clean_opt(&data.equipped.title, 160, "equipped title")?,
+        emotes: data
+            .equipped
+            .emotes
+            .iter()
+            .filter_map(|s| {
+                let t = s.trim();
+                (!t.is_empty() && t.len() <= 160 && !t.chars().any(|c| c.is_control()))
+                    .then(|| t.to_string())
+            })
+            .take(64)
+            .collect(),
+    };
+    Ok((items, equipped))
+}
+
+pub fn inventory_update_source_label(source: i32) -> &'static str {
+    match source {
+        0 => "Unknown",
+        1 => "Quest Reward",
+        2 => "Daily Win",
+        3 => "Weekly Win",
+        4 => "Login Grant",
+        5 => "Mastery Level Up",
+        6 => "Mastery Tree",
+        7 => "Early Progression",
+        8 => "Early Mastery Tree",
+        9 => "Progression Tier",
+        10 => "Renewal Reward",
+        11 => "Store Purchase",
+        12 => "Store Chest",
+        13 => "Store Booster",
+        14 => "Event Reward",
+        15 => "Redeem Voucher",
+        16 => "Inventory Adjustment",
+        17 => "Open Chest",
+        18 => "Mass Open Chest",
+        19 => "Basic Land Update",
+        20 => "Complete Vault",
+        21 => "Cosmetic Purchase",
+        22 => "Wildcard Craft",
+        23 => "Booster Open",
+        24 => "Starter Deck Upgrade",
+        25 => "Ranked Season Reward",
+        26 => "Event Entry",
+        27 => "Banned Card Grant",
+        28 => "Restricted Card Grant",
+        29 => "Event Entry Reward",
+        30 => "Catalog Purchase",
+        31 => "Campaign Reward",
+        32 => "Event Refund",
+        33 => "Cleanup",
+        34 => "Login Grant",
+        35 => "Support Grant",
+        36 => "Entry Reward",
+        37 => "Event Card Pool",
+        38 => "Campaign Payout",
+        39 => "Campaign Auto Payout",
+        40 => "Campaign Purchase",
+        41 => "Campaign Tiered Payout",
+        42 => "Accumulative Payout",
+        43 => "Mail Letter",
+        44 => "Cross-Platform Reward",
+        _ => "Other",
+    }
+}
+
+/// Validate and map the recent inventory activity feed from memory.
+pub fn map_inventory_updates(
+    data: &InventoryUpdatesSection,
+) -> Result<Vec<crate::db::InventoryUpdateRecord>, String> {
+    if data.updates.len() > 200 {
+        return Err(format!("inventory update list had {} entries", data.updates.len()));
+    }
+    let mut out = Vec::with_capacity(data.updates.len());
+    let mut seen_counts: HashMap<String, u32> = HashMap::new();
+    for u in &data.updates {
+        if !(-1..=200).contains(&u.source) {
+            return Err(format!("inventory update source {} implausible", u.source));
+        }
+        let clean_opt = |raw: &Option<String>, label: &str| -> Result<Option<String>, String> {
+            match raw {
+                None => Ok(None),
+                Some(s) => {
+                    let t = s.trim();
+                    if t.len() > 160 || t.chars().any(|c| c.is_control()) {
+                        return Err(format!("inventory update {label} was implausible"));
+                    }
+                    Ok((!t.is_empty()).then(|| t.to_string()))
+                }
+            }
+        };
+        if !(0..=1_000_000).contains(&u.xp_gained) {
+            return Err(format!("inventory update XP {} implausible", u.xp_gained));
+        }
+        if !(-1_000_000_000..=1_000_000_000).contains(&u.gold_delta)
+            || !(-1_000_000_000..=1_000_000_000).contains(&u.gems_delta)
+        {
+            return Err("inventory currency delta was implausible".to_string());
+        }
+        for d in [
+            u.wc_common_delta,
+            u.wc_uncommon_delta,
+            u.wc_rare_delta,
+            u.wc_mythic_delta,
+        ] {
+            if !(-100_000..=100_000).contains(&d) {
+                return Err("inventory wildcard delta was implausible".to_string());
+            }
+        }
+        if let Some(pos) = u.wc_track_position {
+            if !(0..=100_000).contains(&pos) {
+                return Err("inventory wildcard track position was implausible".to_string());
+            }
+        }
+        if u.booster_changes.len() > 50 || u.cards_added.len() > 500
+            || u.vanity_items_added.len() > 100 || u.art_skins_added.len() > 100
+        {
+            return Err("inventory update array was too large".to_string());
+        }
+        let mut boosters = Vec::with_capacity(u.booster_changes.len());
+        for b in &u.booster_changes {
+            if !(0..=1_000_000).contains(&b.collation_id) || !(-1_000_000..=1_000_000).contains(&b.count) {
+                return Err("inventory booster change was implausible".to_string());
+            }
+            boosters.push(crate::db::InventoryBoosterChangeRecord {
+                collation_id: b.collation_id,
+                count: b.count,
+            });
+        }
+        let mut cards = Vec::with_capacity(u.cards_added.len());
+        for &g in &u.cards_added {
+            if g == 0 || g > 10_000_000 {
+                return Err(format!("inventory update card grpId {g} implausible"));
+            }
+            cards.push(g);
+        }
+        let mut vanity = Vec::new();
+        for s in &u.vanity_items_added {
+            let t = s.trim();
+            if t.len() > 160 || t.chars().any(|c| c.is_control()) {
+                return Err("inventory update vanity item was implausible".to_string());
+            }
+            if !t.is_empty() {
+                vanity.push(t.to_string());
+            }
+        }
+        let mut skins = Vec::new();
+        for s in &u.art_skins_added {
+            if s.art_id > 10_000_000 || s.ccv.len() > 40 || s.ccv.chars().any(|c| c.is_control()) {
+                return Err("inventory update art skin was implausible".to_string());
+            }
+            skins.push(crate::db::InventoryArtSkinRecord { art_id: s.art_id, ccv: s.ccv.trim().to_string() });
+        }
+        let mut rec = crate::db::InventoryUpdateRecord {
+            update_key: String::new(),
+            source: u.source,
+            source_label: inventory_update_source_label(u.source).to_string(),
+            source_id: clean_opt(&u.source_id, "source id")?,
+            parent_context: clean_opt(&u.parent_context, "parent context")?,
+            xp_gained: u.xp_gained,
+            gold_delta: u.gold_delta,
+            gems_delta: u.gems_delta,
+            wc_common_delta: u.wc_common_delta,
+            wc_uncommon_delta: u.wc_uncommon_delta,
+            wc_rare_delta: u.wc_rare_delta,
+            wc_mythic_delta: u.wc_mythic_delta,
+            wc_track_position: u.wc_track_position,
+            booster_changes: boosters,
+            cards_added: cards,
+            vanity_items_added: vanity,
+            art_skins_added: skins,
+        };
+        let canonical = serde_json::to_string(&rec).map_err(|e| e.to_string())?;
+        let hash = fnv1a64_hex(canonical.as_bytes());
+        let count = seen_counts.entry(hash.clone()).or_insert(0);
+        *count += 1;
+        rec.update_key = if *count == 1 { hash } else { format!("{hash}-{count}") };
+        out.push(rec);
+    }
+    Ok(out)
+}
+
+/// Map memory Arena achievement nodes onto validated parser records.
+pub fn map_arena_achievements(
+    data: &ArenaAchievementsSection,
+) -> Result<Vec<crate::parser::ArenaAchievementRecord>, String> {
+    if data.nodes.len() > 2000 {
+        return Err(format!("arena achievements node count {} was implausible", data.nodes.len()));
+    }
+    let mut out = Vec::with_capacity(data.nodes.len());
+    for n in &data.nodes {
+        let graph = n.graph_id.trim();
+        let node = n.node_id.trim();
+        if graph.is_empty() || node.is_empty() || graph.len() > 160 || node.len() > 200 {
+            return Err("arena achievement had an invalid graph/node id".to_string());
+        }
+        if graph.chars().any(|c| c.is_control()) || node.chars().any(|c| c.is_control()) {
+            return Err("arena achievement id contained control characters".to_string());
+        }
+        if let Some(status) = n.status {
+            if !(-1..=10).contains(&status) {
+                return Err(format!("arena achievement status {status} was implausible"));
+            }
+        }
+        let label = n.status_label.trim().to_ascii_lowercase();
+        if label.len() > 32 || label.chars().any(|c| c.is_control()) {
+            return Err("arena achievement status label was implausible".to_string());
+        }
+        let progress_kind = match n.progress_kind.as_deref().map(str::trim) {
+            Some("") | None => None,
+            Some(k) if k.len() <= 32 && !k.chars().any(|c| c.is_control()) => Some(k.to_string()),
+            Some(_) => return Err("arena achievement progress kind was implausible".to_string()),
+        };
+        for (name, value) in [
+            ("current_progress", n.current_progress),
+            ("max_progress", n.max_progress),
+        ] {
+            if let Some(v) = value {
+                if !(0..=1_000_000_000).contains(&v) {
+                    return Err(format!("arena achievement {name} {v} was implausible"));
+                }
+            }
+        }
+        if let Some(t) = n.threshold_progress {
+            if !t.is_finite() || !(0.0..=1_000_000.0).contains(&t) {
+                return Err(format!("arena achievement threshold {t} was implausible"));
+            }
+        }
+        if let Some(ts) = n.completed_at.as_deref() {
+            chrono::DateTime::parse_from_rfc3339(ts)
+                .map_err(|e| format!("arena achievement completion time was invalid: {e}"))?;
+        }
+        out.push(crate::parser::ArenaAchievementRecord {
+            graph_id: graph.to_string(),
+            node_id: node.to_string(),
+            status: n.status,
+            status_label: if label.is_empty() { "unknown".to_string() } else { label },
+            progress_kind,
+            current_progress: n.current_progress,
+            max_progress: n.max_progress,
+            threshold_progress: n.threshold_progress,
+            completed_at: n.completed_at.clone(),
+            is_close_to_complete: n.is_close_to_complete,
+            is_recently_progressed: n.is_recently_progressed,
+            is_one_shot: n.is_one_shot,
+            is_claimable: n.is_claimable,
+            is_favorite: n.is_favorite,
+        });
+    }
+    Ok(out)
+}
+
+/// Map the memory periodic reward reset schedule to normalized RFC3339 UTC
+/// strings. Rejects unset/implausible dates and schedules where the weekly
+/// reset does not fall after the daily reset.
+pub fn map_periodic_rewards(data: &PeriodicRewardsSection) -> Result<(String, String), String> {
+    fn parse(label: &str, raw: &str) -> Result<chrono::DateTime<chrono::Utc>, String> {
+        let dt = chrono::DateTime::parse_from_rfc3339(raw)
+            .map_err(|e| format!("{label} reset timestamp was invalid ({raw:?}): {e}"))?
+            .with_timezone(&chrono::Utc);
+        use chrono::Datelike;
+        let year = dt.year();
+        if !(2018..=2100).contains(&year) {
+            return Err(format!("{label} reset timestamp year {year} was implausible"));
+        }
+        Ok(dt)
+    }
+    let daily = parse("daily", &data.daily_reset)?;
+    let weekly = parse("weekly", &data.weekly_reset)?;
+    if weekly <= daily {
+        return Err(format!(
+            "weekly reset {} was not after daily reset {}",
+            data.weekly_reset, data.daily_reset
+        ));
+    }
+    let fmt = |dt: chrono::DateTime<chrono::Utc>| {
+        dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    };
+    Ok((fmt(daily), fmt(weekly)))
+}
+
+/// Validate and map Mastery progression read from the persistent provider.
+/// Returns `(exit_or_set_code, ...)` fields via the section type.
+pub fn map_mastery_progress(
+    data: &MasteryProgressSection,
+) -> Result<crate::mastery::MasteryProgressUpdate, String> {
+    let set_code = data.set_code.trim().to_uppercase();
+    if !(2..=6).contains(&set_code.len())
+        || !set_code.chars().all(|c| c.is_ascii_alphanumeric())
+    {
+        return Err(format!("mastery progression set code was implausible ({:?})", data.set_code));
+    }
+    let expected_pass = format!("BattlePass_{set_code}");
+    if !data.pass_id.trim().eq_ignore_ascii_case(&expected_pass) {
+        return Err(format!(
+            "mastery progression pass id {:?} did not match set {}",
+            data.pass_id, set_code
+        ));
+    }
+    if !(1..=300).contains(&data.max_level) {
+        return Err(format!("mastery progression max level {} was implausible", data.max_level));
+    }
+    if !(1..=data.max_level).contains(&data.current_level) {
+        return Err(format!(
+            "mastery progression current level {} was outside 1..={}",
+            data.current_level, data.max_level
+        ));
+    }
+    if data.current_xp > 1_000_000 {
+        return Err(format!("mastery progression XP {} was implausible", data.current_xp));
+    }
+    if !(1..=100_000).contains(&data.xp_per_level) {
+        return Err(format!("mastery XP per level {} was implausible", data.xp_per_level));
+    }
+    for &level in &data.claimed_levels {
+        if level == 0 || level > data.max_level {
+            return Err(format!("mastery claimed level {level} was out of range"));
+        }
+    }
+    if let Some(exp) = data.expiration_time.as_deref() {
+        let dt = chrono::DateTime::parse_from_rfc3339(exp)
+            .map_err(|e| format!("mastery expiration timestamp was invalid ({exp:?}): {e}"))?;
+        use chrono::Datelike;
+        let year = dt.with_timezone(&chrono::Utc).year();
+        if !(2018..=2100).contains(&year) {
+            return Err(format!("mastery expiration year {year} was implausible"));
+        }
+    }
+    if let Some(orbs) = data.orbs {
+        if orbs > 1_000_000 {
+            return Err(format!("mastery orb count {orbs} was implausible"));
+        }
+    }
+    Ok(crate::mastery::MasteryProgressUpdate {
+        set_code,
+        pass_id: expected_pass,
+        current_level: data.current_level,
+        current_xp: data.current_xp,
+        xp_per_level: data.xp_per_level,
+        claimed_levels: data.claimed_levels.clone(),
+        observed_max_level: data.max_level,
+        orbs: data.orbs,
+        expiration_time: data.expiration_time.clone(),
     })
 }
 
@@ -874,6 +1375,15 @@ async fn apply_snapshot(
     let started = Instant::now();
     let at = now();
 
+    // Capture pre-update state for memory-driven booster opening reconstruction.
+    let before_economy = db.get_latest_economy().await.ok().flatten();
+    let before_collection: HashMap<i64, i64> = db
+        .owned_collection()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+
     // ---- Collection -----------------------------------------------------
     let collection = match &snapshot.collection {
         Section::Ok { data } => apply_collection(db, data).await,
@@ -888,6 +1398,29 @@ async fn apply_snapshot(
         },
         Section::Err { error, detail } => section_outcome_from_err(error, detail),
     };
+
+    // ---- Memory-driven booster opening capture ---------------------------
+    let after_economy = db.get_latest_economy().await.ok().flatten();
+    let after_collection: HashMap<i64, i64> = db
+        .owned_collection()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    if let (Some(before), Some(after)) = (&before_economy, &after_economy) {
+        let captured = crate::pack_capture::capture_memory_booster_openings(
+            db,
+            snapshot,
+            before,
+            after,
+            &before_collection,
+            &after_collection,
+        )
+        .await;
+        if captured > 0 {
+            println!("[MEMORY_SYNC] Captured {} booster opening(s) from memory deltas", captured);
+        }
+    }
 
     // ---- Rank ------------------------------------------------------------
     let rank = match &snapshot.rank {
@@ -933,6 +1466,25 @@ async fn apply_snapshot(
             Err(e) if e == "no_daily_quests" => {
                 SectionOutcome::skipped("no_quests", "Arena has not loaded daily quests yet")
             }
+            Err(e) => SectionOutcome::failed("validation", e),
+        },
+        Section::Err { error, detail } => section_outcome_from_err(error, detail),
+    };
+
+    // ---- Periodic reward reset timestamps (memory primary) ---------------
+    let periodic_rewards = match &snapshot.periodic_rewards {
+        Section::Ok { data } => match map_periodic_rewards(data) {
+            Ok((daily_reset, weekly_reset)) => match db
+                .record_reward_tracks_schedule(&daily_reset, &weekly_reset)
+                .await
+            {
+                Ok(true) => SectionOutcome::updated(
+                    Some(1),
+                    format!("Daily reset {daily_reset}, weekly reset {weekly_reset}"),
+                ),
+                Ok(false) => SectionOutcome::unchanged(Some(1), "Reward reset schedule unchanged"),
+                Err(e) => SectionOutcome::failed("db", e.to_string()),
+            },
             Err(e) => SectionOutcome::failed("validation", e),
         },
         Section::Err { error, detail } => section_outcome_from_err(error, detail),
@@ -1008,29 +1560,182 @@ async fn apply_snapshot(
         Section::Err { error, detail } => section_outcome_from_err(error, detail),
     };
 
+    // ---- Mastery progression (persistent provider, no screen required) ----
+    let mastery_progress = match &snapshot.mastery_progress {
+        Section::Ok { data } => match map_mastery_progress(data) {
+            Ok(progress) => match db.record_mastery_progress_update(&progress).await {
+                Ok(true) => SectionOutcome::updated(
+                    Some(progress.claimed_levels.len() as u64),
+                    format!(
+                        "{} level {} ({} XP){}",
+                        progress.set_code,
+                        progress.current_level,
+                        progress.current_xp,
+                        progress
+                            .expiration_time
+                            .as_deref()
+                            .map(|e| format!(", ends {e}"))
+                            .unwrap_or_default()
+                    ),
+                ),
+                Ok(false) => SectionOutcome::unchanged(
+                    Some(progress.claimed_levels.len() as u64),
+                    format!("{} Mastery progression unchanged", progress.set_code),
+                ),
+                Err(e) => SectionOutcome::failed("db", e.to_string()),
+            },
+            Err(e) => SectionOutcome::failed("validation", e),
+        },
+        Section::Err { error, detail } => section_outcome_from_err(error, detail),
+    };
+
+    // ---- Arena native achievements (HomePageAchievements) ----------------
+    let arena_achievements = match &snapshot.arena_achievements {
+        Section::Ok { data } => match map_arena_achievements(data) {
+            Ok(nodes) => match db.upsert_arena_achievements(&nodes, "memory").await {
+                Ok(0) => SectionOutcome::unchanged(
+                    Some(nodes.len() as u64),
+                    "Arena achievements unchanged",
+                ),
+                Ok(changed) => SectionOutcome::updated(
+                    Some(changed as u64),
+                    format!("Arena achievements updated ({} nodes)", nodes.len()),
+                ),
+                Err(e) => SectionOutcome::failed("db", e.to_string()),
+            },
+            Err(e) => SectionOutcome::failed("validation", e),
+        },
+        Section::Err { error, detail } => section_outcome_from_err(error, detail),
+    };
+
+    // ---- Owned cosmetics & recent unlocks ---------------------------------
+    let cosmetics = match &snapshot.cosmetics {
+        Section::Ok { data } => match map_cosmetics(data) {
+            Ok((items, equipped)) => match db
+                .sync_cosmetics(&items, Some(&equipped), "memory")
+                .await
+            {
+                Ok(result) if result.changed => SectionOutcome::updated(
+                    Some(result.total as u64),
+                    format!(
+                        "{} cosmetics ({} added, {} removed, {} new unlocks)",
+                        result.total, result.added, result.removed, result.unlocks_added
+                    ),
+                ),
+                Ok(result) => SectionOutcome::unchanged(
+                    Some(result.total as u64),
+                    format!("{} cosmetics unchanged", result.total),
+                ),
+                Err(e) => SectionOutcome::failed("db", e.to_string()),
+            },
+            Err(e) => SectionOutcome::failed("validation", e),
+        },
+        Section::Err { error, detail } => section_outcome_from_err(error, detail),
+    };
+
+    // ---- Inventory activity feed ------------------------------------------
+    let inventory_updates = match &snapshot.inventory_updates {
+        Section::Ok { data } => match map_inventory_updates(data) {
+            Ok(updates) => match db.insert_inventory_updates(&updates, "memory").await {
+                Ok(0) => SectionOutcome::unchanged(
+                    Some(updates.len() as u64),
+                    "Inventory activity feed unchanged",
+                ),
+                Ok(added) => SectionOutcome::updated(
+                    Some(added as u64),
+                    format!("{} new inventory activity entries", added),
+                ),
+                Err(e) => SectionOutcome::failed("db", e.to_string()),
+            },
+            Err(e) => SectionOutcome::failed("validation", e),
+        },
+        Section::Err { error, detail } => section_outcome_from_err(error, detail),
+    };
+
+    // Persist per-section status for Settings diagnostics.
+    for (name, outcome) in [
+        ("collection", &collection),
+        ("inventory", &inventory),
+        ("rank", &rank),
+        ("quests", &quests),
+        ("reward_tracks", &reward_tracks),
+        ("mastery_rewards", &mastery_rewards),
+        ("periodic_rewards", &periodic_rewards),
+        ("mastery_progress", &mastery_progress),
+        ("arena_achievements", &arena_achievements),
+        ("cosmetics", &cosmetics),
+        ("inventory_updates", &inventory_updates),
+    ] {
+        let _ = db
+            .record_profile_sync_section(
+                name,
+                "memory",
+                &outcome.outcome,
+                outcome.error.as_deref(),
+                outcome.detail.as_deref(),
+                outcome.count,
+            )
+            .await;
+    }
+
     let any_updated = collection.is_updated()
         || inventory.is_updated()
         || rank.is_updated()
         || quests.is_updated()
         || reward_tracks.is_updated()
-        || mastery_rewards.is_updated();
+        || mastery_rewards.is_updated()
+        || periodic_rewards.is_updated()
+        || mastery_progress.is_updated()
+        || arena_achievements.is_updated()
+        || cosmetics.is_updated()
+        || inventory_updates.is_updated();
     let any_ok = collection.is_ok()
         || inventory.is_ok()
         || rank.is_ok()
         || quests.is_ok()
         || reward_tracks.is_ok()
-        || mastery_rewards.is_ok();
+        || mastery_rewards.is_ok()
+        || periodic_rewards.is_ok()
+        || mastery_progress.is_ok()
+        || arena_achievements.is_ok()
+        || cosmetics.is_ok()
+        || inventory_updates.is_ok();
     let any_failed = collection.is_failed()
         || inventory.is_failed()
         || rank.is_failed()
         || quests.is_failed()
         || reward_tracks.is_failed()
-        || mastery_rewards.is_failed();
-    let all_in_match = [&collection, &inventory, &rank, &quests, &reward_tracks]
+        || mastery_rewards.is_failed()
+        || periodic_rewards.is_failed()
+        || mastery_progress.is_failed()
+        || arena_achievements.is_failed()
+        || cosmetics.is_failed()
+        || inventory_updates.is_failed();
+    let all_in_match = [&collection, &inventory, &rank, &quests, &reward_tracks, &periodic_rewards]
         .iter()
         .all(|s| s.outcome == "skipped" && s.error.as_deref() == Some("in_match"))
         && mastery_rewards.outcome == "skipped"
-        && matches!(mastery_rewards.error.as_deref(), Some("in_match") | Some("not_visible"));
+        && matches!(mastery_rewards.error.as_deref(), Some("in_match") | Some("not_visible"))
+        && mastery_progress.outcome == "skipped"
+        && matches!(
+            mastery_progress.error.as_deref(),
+            Some("in_match") | Some("not_visible") | Some("not_logged_in")
+        )
+        && arena_achievements.outcome == "skipped"
+        && matches!(
+            arena_achievements.error.as_deref(),
+            Some("in_match") | Some("not_visible") | Some("not_logged_in")
+        )
+        && cosmetics.outcome == "skipped"
+        && matches!(
+            cosmetics.error.as_deref(),
+            Some("in_match") | Some("not_visible") | Some("not_logged_in")
+        )
+        && inventory_updates.outcome == "skipped"
+        && matches!(
+            inventory_updates.error.as_deref(),
+            Some("in_match") | Some("not_visible") | Some("not_logged_in")
+        );
 
     let outcome = if any_updated && any_failed {
         SyncOutcome::Partial
@@ -1060,6 +1765,11 @@ async fn apply_snapshot(
         quests,
         reward_tracks,
         mastery_rewards,
+        periodic_rewards,
+        mastery_progress,
+        arena_achievements,
+        cosmetics,
+        inventory_updates,
     }
 }
 
@@ -1135,7 +1845,12 @@ fn failed_report(transport: &str, error: &str, detail: &str) -> LiveSyncReport {
         rank: section.clone(),
         quests: section.clone(),
         reward_tracks: section.clone(),
-        mastery_rewards: section,
+        mastery_rewards: section.clone(),
+        periodic_rewards: section.clone(),
+        mastery_progress: section.clone(),
+        arena_achievements: section.clone(),
+        cosmetics: section.clone(),
+        inventory_updates: section,
     }
 }
 
@@ -1309,6 +2024,15 @@ pub async fn sync_live_library_elevated(app: tauri::AppHandle) -> Result<LiveSyn
 }
 
 #[tauri::command]
+pub async fn get_profile_sync_sections(
+    app: tauri::AppHandle,
+) -> Result<Vec<crate::db::ProfileSyncSectionRow>, String> {
+    let _ = app;
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    db.get_profile_sync_sections().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn get_collection_sync_authority() -> Result<String, String> {
     let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
     Ok(db.collection_authority().await)
@@ -1346,7 +2070,7 @@ pub async fn restore_collection_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::memread::{MemoryBooster, MemoryQuest, RankSide};
+    use crate::memread::{MemoryArtSkin, MemoryBooster, MemoryBoosterChange, MemoryCardStyle, MemoryCosmeticItem, MemoryEquippedCosmetics, MemoryInventoryUpdate, MemoryQuest, RankSide};
     use std::collections::BTreeMap;
 
     fn inv() -> InventorySection {
@@ -1592,6 +2316,27 @@ mod tests {
                 error: "not_visible".to_string(),
                 detail: "Mastery screen not open".to_string(),
             },
+            periodic_rewards: Section::Err {
+                error: "not_logged_in".to_string(),
+                detail: "no schedule yet".to_string(),
+            },
+            mastery_progress: Section::Err {
+                error: "not_visible".to_string(),
+                detail: "Mastery provider not ready".to_string(),
+            },
+            arena_achievements: Section::Err {
+                error: "unsupported".to_string(),
+                detail: "test".to_string(),
+            },
+            arena_decks: Section::Err { error: "removed".to_string(), detail: "removed".to_string() },
+            cosmetics: Section::Err {
+                error: "unsupported".to_string(),
+                detail: "test".to_string(),
+            },
+            inventory_updates: Section::Err {
+                error: "unsupported".to_string(),
+                detail: "test".to_string(),
+            },
         };
 
         let first = apply_snapshot(&db, &snapshot, "test").await;
@@ -1640,6 +2385,12 @@ mod tests {
                 error: "not_visible".to_string(),
                 detail: "Mastery screen not open".to_string(),
             },
+            periodic_rewards: in_match(),
+            mastery_progress: in_match(),
+            arena_achievements: in_match(),
+            arena_decks: Section::Err { error: "removed".to_string(), detail: "removed".to_string() },
+            cosmetics: in_match(),
+            inventory_updates: in_match(),
         };
         let report = apply_snapshot(&db, &snapshot, "test").await;
         assert_eq!(report.outcome, SyncOutcome::Unchanged, "{report:?}");
@@ -1670,6 +2421,12 @@ mod tests {
             quests: Section::Err { error: "in_match".to_string(), detail: "menus".to_string() },
             reward_tracks: Section::Err { error: "in_match".to_string(), detail: "menus".to_string() },
             mastery_rewards: Section::Err { error: "not_visible".to_string(), detail: "menus".to_string() },
+            periodic_rewards: Section::Err { error: "in_match".to_string(), detail: "menus".to_string() },
+            mastery_progress: Section::Err { error: "in_match".to_string(), detail: "menus".to_string() },
+            arena_achievements: Section::Err { error: "in_match".to_string(), detail: "menus".to_string() },
+            arena_decks: Section::Err { error: "removed".to_string(), detail: "removed".to_string() },
+            cosmetics: Section::Err { error: "in_match".to_string(), detail: "menus".to_string() },
+            inventory_updates: Section::Err { error: "in_match".to_string(), detail: "menus".to_string() },
         };
         let report = apply_snapshot(&db, &snapshot, "test").await;
         assert_eq!(report.collection.outcome, "failed");
@@ -1690,8 +2447,432 @@ mod tests {
             quests: Section::Err { error: "in_match".to_string(), detail: "x".to_string() },
             reward_tracks: Section::Err { error: "in_match".to_string(), detail: "x".to_string() },
             mastery_rewards: Section::Err { error: "not_visible".to_string(), detail: "x".to_string() },
+            periodic_rewards: Section::Err { error: "not_visible".to_string(), detail: "x".to_string() },
+            mastery_progress: Section::Err { error: "not_visible".to_string(), detail: "x".to_string() },
+            arena_achievements: Section::Err { error: "not_visible".to_string(), detail: "x".to_string() },
+            arena_decks: Section::Err { error: "removed".to_string(), detail: "removed".to_string() },
+            cosmetics: Section::Err { error: "not_visible".to_string(), detail: "x".to_string() },
+            inventory_updates: Section::Err { error: "not_visible".to_string(), detail: "x".to_string() },
         };
         let encoded = serde_json::to_vec(&snap).unwrap();
         assert_eq!(parse_helper_snapshot(&encoded).unwrap(), snap);
     }
+    #[test]
+    fn map_rank_carries_draws_percentile_and_placement() {
+        let mut constructed = rank_side(96, 7, 4, 5);
+        constructed.draws = 2;
+        constructed.percentile = 72.5;
+        constructed.leaderboard_place = 1234;
+        let mut limited = rank_side(96, 3, 4, 5);
+        limited.draws = 1;
+        limited.percentile = 12.5;
+        limited.leaderboard_place = 0;
+        let rec = map_rank(&RankSection { constructed, limited }).unwrap();
+        assert_eq!(rec.constructed_draws, 2);
+        assert_eq!(rec.constructed_percentile, 72.5);
+        assert_eq!(rec.constructed_leaderboard_place, 1234);
+        assert_eq!(rec.limited_draws, 1);
+        assert_eq!(rec.limited_percentile, 12.5);
+        assert_eq!(rec.limited_leaderboard_place, 0);
+    }
+
+    #[test]
+    fn map_periodic_rewards_normalizes_and_validates() {
+        let data = PeriodicRewardsSection {
+            daily_reset: "2026-12-28T09:00:00+00:00".to_string(),
+            weekly_reset: "2027-01-03T09:00:00+00:00".to_string(),
+        };
+        let (daily, weekly) = map_periodic_rewards(&data).unwrap();
+        assert_eq!(daily, "2026-12-28T09:00:00Z");
+        assert_eq!(weekly, "2027-01-03T09:00:00Z");
+
+        let bad = PeriodicRewardsSection {
+            daily_reset: "2027-01-03T09:00:00+00:00".to_string(),
+            weekly_reset: "2026-12-28T09:00:00+00:00".to_string(),
+        };
+        assert!(map_periodic_rewards(&bad).is_err());
+        let bad_parse = PeriodicRewardsSection {
+            daily_reset: "not-a-date".to_string(),
+            weekly_reset: "2027-01-03T09:00:00+00:00".to_string(),
+        };
+        assert!(map_periodic_rewards(&bad_parse).is_err());
+    }
+
+    #[test]
+    fn map_mastery_progress_validates_and_maps() {
+        let data = MasteryProgressSection {
+            set_code: "trk".to_string(),
+            pass_id: "BattlePass_TRK".to_string(),
+            current_level: 54,
+            current_xp: 575,
+            xp_per_level: 1000,
+            claimed_levels: (1..=53).collect(),
+            max_level: 80,
+            orbs: Some(1),
+            player_hit_max_level: false,
+            expiration_time: Some("2027-02-02T12:00:00+00:00".to_string()),
+        };
+        let mapped = map_mastery_progress(&data).unwrap();
+        assert_eq!(mapped.set_code, "TRK");
+        assert_eq!(mapped.pass_id, "BattlePass_TRK");
+        assert_eq!(mapped.current_level, 54);
+        assert_eq!(mapped.claimed_levels.len(), 53);
+
+        let mut bad = data.clone();
+        bad.pass_id = "BattlePass_FRA".to_string();
+        assert!(map_mastery_progress(&bad).is_err());
+        let mut bad_level = data.clone();
+        bad_level.current_level = 81;
+        assert!(map_mastery_progress(&bad_level).is_err());
+    }
+
+    #[tokio::test]
+    async fn apply_snapshot_persists_periodic_rewards_and_mastery_progress() {
+        let db = DatabaseManager::init().await.unwrap();
+        fn skipped_section<T>() -> Section<T> {
+            Section::Err { error: "in_match".to_string(), detail: "menus only".to_string() }
+        }
+        let snapshot = Snapshot {
+            pid: Some(1),
+            fatal: None,
+            collection: skipped_section(),
+            inventory: skipped_section(),
+            rank: skipped_section(),
+            quests: skipped_section(),
+            reward_tracks: skipped_section(),
+            mastery_rewards: Section::Err {
+                error: "not_visible".to_string(),
+                detail: "Mastery screen not open".to_string(),
+            },
+            periodic_rewards: Section::Ok {
+                data: PeriodicRewardsSection {
+                    daily_reset: "2026-12-28T09:00:00+00:00".to_string(),
+                    weekly_reset: "2027-01-03T09:00:00+00:00".to_string(),
+                },
+            },
+            mastery_progress: Section::Ok {
+                data: MasteryProgressSection {
+                    set_code: "TRK".to_string(),
+                    pass_id: "BattlePass_TRK".to_string(),
+                    current_level: 54,
+                    current_xp: 575,
+                    xp_per_level: 1000,
+                    claimed_levels: (1..=53).collect(),
+                    max_level: 80,
+                    orbs: Some(1),
+                    player_hit_max_level: false,
+                    expiration_time: Some("2027-02-02T12:00:00+00:00".to_string()),
+                },
+            },
+            arena_achievements: Section::Ok {
+                data: ArenaAchievementsSection {
+                    nodes: vec![MemoryArenaAchievementNode {
+                        graph_id: "Achievements_Core".to_string(),
+                        node_id: "StandardMageTier2".to_string(),
+                        status: Some(1),
+                        status_label: "in_progress".to_string(),
+                        progress_kind: Some("match".to_string()),
+                        current_progress: Some(136),
+                        max_progress: None,
+                        threshold_progress: None,
+                        completed_at: None,
+                        is_close_to_complete: true,
+                        is_recently_progressed: false,
+                        is_one_shot: false,
+                        is_claimable: false,
+                        is_favorite: false,
+                    }],
+                    achievement_sets: vec!["Achievements_Core".to_string()],
+                },
+            },
+            arena_decks: Section::Err { error: "removed".to_string(), detail: "removed".to_string() },
+            cosmetics: Section::Err {
+                error: "unsupported".to_string(),
+                detail: "test".to_string(),
+            },
+            inventory_updates: Section::Err {
+                error: "unsupported".to_string(),
+                detail: "test".to_string(),
+            },
+        };
+        let first = apply_snapshot(&db, &snapshot, "test").await;
+        assert_eq!(first.outcome, SyncOutcome::Synced, "{first:?}");
+        assert_eq!(first.periodic_rewards.outcome, "updated");
+        assert_eq!(first.mastery_progress.outcome, "updated");
+        assert_eq!(first.arena_achievements.outcome, "updated");
+        assert_eq!(first.collection.outcome, "skipped");
+        let arena = db.get_arena_achievements().await.unwrap();
+        assert_eq!(arena.len(), 1);
+        assert_eq!(arena[0].node_id, "StandardMageTier2");
+        assert_eq!(arena[0].current_progress, Some(136));
+        assert!(arena[0].is_close_to_complete);
+
+        let tracks = db.get_reward_tracks_status().await.unwrap();
+        assert!(tracks.daily_reset_timestamp.starts_with("2026-12-28T09:00:00"));
+        assert!(tracks.weekly_reset_timestamp.starts_with("2027-01-03T09:00:00"));
+        let pass = db.get_mastery_pass_status().await.unwrap().unwrap();
+        assert_eq!(pass.set_code, "TRK");
+        assert_eq!(pass.current_level, 54);
+        assert_eq!(pass.current_xp, 575);
+        assert_eq!(pass.claimed_levels.len(), 53);
+        assert_eq!(pass.orbs, 1);
+        assert_eq!(pass.expiration_time.as_deref(), Some("2027-02-02T12:00:00+00:00"));
+
+        let sections = db.get_profile_sync_sections().await.unwrap();
+        assert!(sections.iter().any(|r| r.section == "periodic_rewards" && r.outcome == "updated"));
+        assert!(sections.iter().any(|r| r.section == "mastery_progress" && r.outcome == "updated"));
+        assert!(sections.iter().any(|r| r.section == "collection" && r.outcome == "skipped"));
+
+        let second = apply_snapshot(&db, &snapshot, "test").await;
+        assert_eq!(second.outcome, SyncOutcome::Unchanged, "{second:?}");
+        assert_eq!(second.periodic_rewards.outcome, "unchanged");
+        assert_eq!(second.mastery_progress.outcome, "unchanged");
+        assert_eq!(second.arena_achievements.outcome, "unchanged");
+    }
+
+    #[test]
+    fn map_arena_achievements_validates() {
+        let data = ArenaAchievementsSection {
+            nodes: vec![MemoryArenaAchievementNode {
+                graph_id: "Achievements_Core".to_string(),
+                node_id: "StandardMageTier2".to_string(),
+                status: Some(1),
+                status_label: "in_progress".to_string(),
+                progress_kind: Some("match".to_string()),
+                current_progress: Some(136),
+                max_progress: None,
+                threshold_progress: None,
+                completed_at: None,
+                is_close_to_complete: true,
+                is_recently_progressed: false,
+                is_one_shot: false,
+                is_claimable: false,
+                is_favorite: false,
+            }],
+            achievement_sets: vec!["Achievements_Core".to_string()],
+        };
+        let mapped = map_arena_achievements(&data).unwrap();
+        assert_eq!(mapped.len(), 1);
+        assert_eq!(mapped[0].node_id, "StandardMageTier2");
+        assert_eq!(mapped[0].current_progress, Some(136));
+
+        let mut bad = data.clone();
+        bad.nodes[0].node_id = String::new();
+        assert!(map_arena_achievements(&bad).is_err());
+        let mut bad_status = data;
+        bad_status.nodes[0].status = Some(99);
+        assert!(map_arena_achievements(&bad_status).is_err());
+    }
+
+    #[test]
+    fn map_cosmetics_validates_and_normalizes() {
+        let data = CosmeticsSection {
+            art_styles: vec![MemoryCardStyle {
+                id: "94623.DA".to_string(),
+                art_id: 94623,
+                variant: "DA".to_string(),
+                explicit_grp_ids: vec![123],
+                acquisition_flags: 4,
+            }],
+            avatars: vec![MemoryCosmeticItem {
+                id: "Avatar_Basic_Kilo_EOE".to_string(),
+                ..Default::default()
+            }],
+            pets: vec![MemoryCosmeticItem {
+                id: "M20_BattlePass.Level1".to_string(),
+                name: Some("M20_BattlePass".to_string()),
+                variant: Some("Level1".to_string()),
+                acquisition_flags: 8,
+                ..Default::default()
+            }],
+            sleeves: vec![MemoryCosmeticItem { id: "CardBack_Winter2025".to_string(), ..Default::default() }],
+            emotes: vec![MemoryCosmeticItem {
+                id: "Phrase_Basic_Hello".to_string(),
+                category: Some("Greeting".to_string()),
+                ..Default::default()
+            }],
+            titles: vec![MemoryCosmeticItem {
+                id: "Title_TRK_OfBorg".to_string(),
+                loc_key: Some("Titles/TRK/OfBorg".to_string()),
+                ..Default::default()
+            }],
+            equipped: MemoryEquippedCosmetics {
+                avatar: Some("Avatar_Basic_Kilo_EOE".to_string()),
+                card_back: Some("Cardback_Winter2025".to_string()),
+                pet: Some("EOE_Mastery.Level3".to_string()),
+                title: Some("Title_TRK_OfBorg".to_string()),
+                emotes: vec!["Phrase_Basic_Hello".to_string()],
+            },
+        };
+        let (items, equipped) = map_cosmetics(&data).unwrap();
+        assert_eq!(items.len(), 6);
+        assert_eq!(items.iter().filter(|i| i.kind == "style").count(), 1);
+        assert_eq!(equipped.avatar.as_deref(), Some("Avatar_Basic_Kilo_EOE"));
+        assert_eq!(equipped.emotes, vec!["Phrase_Basic_Hello".to_string()]);
+
+        let mut bad = data.clone();
+        bad.art_styles[0].art_id = 99_999_999;
+        assert!(map_cosmetics(&bad).is_err());
+        let mut dup = data.clone();
+        dup.avatars.push(dup.avatars[0].clone());
+        assert!(map_cosmetics(&dup).is_err());
+    }
+
+    #[tokio::test]
+    async fn apply_snapshot_syncs_cosmetics_and_tracks_real_unlocks() {
+        let db = DatabaseManager::init().await.unwrap();
+        fn skipped_section<T>() -> Section<T> {
+            Section::Err { error: "in_match".to_string(), detail: "menus only".to_string() }
+        }
+        let base_cosmetics = CosmeticsSection {
+            art_styles: vec![MemoryCardStyle {
+                id: "94623.DA".to_string(),
+                art_id: 94623,
+                variant: "DA".to_string(),
+                explicit_grp_ids: vec![],
+                acquisition_flags: 0,
+            }],
+            avatars: vec![MemoryCosmeticItem { id: "Avatar_Basic_Kilo_EOE".to_string(), ..Default::default() }],
+            pets: vec![],
+            sleeves: vec![],
+            emotes: vec![],
+            titles: vec![],
+            equipped: MemoryEquippedCosmetics {
+                avatar: Some("Avatar_Basic_Kilo_EOE".to_string()),
+                ..Default::default()
+            },
+        };
+        let make_snapshot = |cosmetics: CosmeticsSection| Snapshot {
+            pid: Some(1),
+            fatal: None,
+            collection: skipped_section(),
+            inventory: skipped_section(),
+            rank: skipped_section(),
+            quests: skipped_section(),
+            reward_tracks: skipped_section(),
+            mastery_rewards: Section::Err { error: "not_visible".to_string(), detail: "x".to_string() },
+            periodic_rewards: skipped_section(),
+            mastery_progress: skipped_section(),
+            arena_achievements: skipped_section(),
+            arena_decks: Section::Err { error: "removed".to_string(), detail: "removed".to_string() },
+            cosmetics: Section::Ok { data: cosmetics },
+            inventory_updates: skipped_section(),
+        };
+        let first = apply_snapshot(&db, &make_snapshot(base_cosmetics.clone()), "test").await;
+        assert_eq!(first.outcome, SyncOutcome::Synced, "{first:?}");
+        assert_eq!(first.cosmetics.outcome, "updated");
+        let inv = db.get_cosmetics_inventory().await.unwrap();
+        assert_eq!(inv.items.len(), 2);
+        assert!(inv.unlocks.is_empty(), "initial seed must not fabricate unlock history");
+        assert_eq!(inv.equipped.avatar.as_deref(), Some("Avatar_Basic_Kilo_EOE"));
+
+        let mut updated = base_cosmetics.clone();
+        updated.sleeves.push(MemoryCosmeticItem { id: "CardBack_Winter2025".to_string(), ..Default::default() });
+        let second = apply_snapshot(&db, &make_snapshot(updated.clone()), "test").await;
+        assert_eq!(second.cosmetics.outcome, "updated");
+        let inv2 = db.get_cosmetics_inventory().await.unwrap();
+        assert_eq!(inv2.items.len(), 3);
+        assert_eq!(inv2.unlocks.len(), 1);
+        assert_eq!(inv2.unlocks[0].kind, "sleeve");
+        assert_eq!(inv2.unlocks[0].item_id, "CardBack_Winter2025");
+
+        let third = apply_snapshot(&db, &make_snapshot(updated), "test").await;
+        assert_eq!(third.outcome, SyncOutcome::Unchanged, "{third:?}");
+        assert_eq!(third.cosmetics.outcome, "unchanged");
+    }
+
+    #[test]
+    fn map_inventory_updates_validates_and_keys() {
+        let data = InventoryUpdatesSection {
+            updates: vec![
+                MemoryInventoryUpdate {
+                    source: 1,
+                    xp_gained: 500,
+                    gold_delta: 750,
+                    ..Default::default()
+                },
+                MemoryInventoryUpdate {
+                    source: 23,
+                    source_id: Some("TRK_Pack".to_string()),
+                    xp_gained: 0,
+                    booster_changes: vec![MemoryBoosterChange { collation_id: 100064, count: -1 }],
+                    cards_added: vec![91234, 91235],
+                    vanity_items_added: vec!["CardBack_Winter2025".to_string()],
+                    art_skins_added: vec![MemoryArtSkin { art_id: 91234, ccv: "DA".to_string() }],
+                    wc_rare_delta: 1,
+                    ..Default::default()
+                },
+                MemoryInventoryUpdate {
+                    source: 1,
+                    xp_gained: 500,
+                    gold_delta: 750,
+                    ..Default::default()
+                },
+            ],
+        };
+        let mapped = map_inventory_updates(&data).unwrap();
+        assert_eq!(mapped.len(), 3);
+        assert_eq!(mapped[0].source_label, "Quest Reward");
+        assert_eq!(mapped[1].source_label, "Booster Open");
+        assert_eq!(mapped[1].cards_added, vec![91234, 91235]);
+        assert_eq!(mapped[1].booster_changes[0].collation_id, 100064);
+        assert_eq!(mapped[1].art_skins_added[0].ccv, "DA");
+        assert_ne!(mapped[0].update_key, mapped[2].update_key);
+
+        let mut bad = data.clone();
+        bad.updates[0].xp_gained = -1;
+        assert!(map_inventory_updates(&bad).is_err());
+        let mut bad2 = data;
+        bad2.updates[0].cards_added = vec![0];
+        assert!(map_inventory_updates(&bad2).is_err());
+    }
+
+    #[tokio::test]
+    async fn apply_snapshot_inserts_inventory_feed_deduped() {
+        let db = DatabaseManager::init().await.unwrap();
+        fn skipped_section<T>() -> Section<T> {
+            Section::Err { error: "in_match".to_string(), detail: "menus only".to_string() }
+        }
+        let snapshot = Snapshot {
+            pid: Some(1),
+            fatal: None,
+            collection: skipped_section(),
+            inventory: skipped_section(),
+            rank: skipped_section(),
+            quests: skipped_section(),
+            reward_tracks: skipped_section(),
+            mastery_rewards: Section::Err { error: "not_visible".to_string(), detail: "x".to_string() },
+            periodic_rewards: skipped_section(),
+            mastery_progress: skipped_section(),
+            arena_achievements: skipped_section(),
+            arena_decks: Section::Err { error: "removed".to_string(), detail: "removed".to_string() },
+            cosmetics: skipped_section(),
+            inventory_updates: Section::Ok {
+                data: InventoryUpdatesSection {
+                    updates: vec![MemoryInventoryUpdate {
+                        source: 2,
+                        xp_gained: 25,
+                        gold_delta: 250,
+                        ..Default::default()
+                    }],
+                },
+            },
+        };
+        let first = apply_snapshot(&db, &snapshot, "test").await;
+        assert_eq!(first.outcome, SyncOutcome::Synced, "{first:?}");
+        assert_eq!(first.inventory_updates.outcome, "updated");
+        let rows = db.get_recent_inventory_updates(50).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].source_label, "Daily Win");
+        assert_eq!(rows[0].xp_gained, 25);
+        assert_eq!(rows[0].gold_delta, 250);
+        assert_eq!(rows[0].source_channel, "memory");
+
+        let second = apply_snapshot(&db, &snapshot, "test").await;
+        assert_eq!(second.outcome, SyncOutcome::Unchanged, "{second:?}");
+        assert_eq!(second.inventory_updates.outcome, "unchanged");
+        let rows2 = db.get_recent_inventory_updates(50).await.unwrap();
+        assert_eq!(rows2.len(), 1);
+    }
+
 }

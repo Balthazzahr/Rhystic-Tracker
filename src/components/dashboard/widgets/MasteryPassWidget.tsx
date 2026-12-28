@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState, useMemo } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Sparkles, Check, ChevronLeft, ChevronRight, Lock, Crown, User, PawPrint, Layers, Coins, Gem, Ticket } from "lucide-react";
+import { Sparkles, Check, ChevronLeft, ChevronRight, Lock, Crown, User, PawPrint, Layers, Coins, Gem, Ticket, Calculator } from "lucide-react";
 import { WidgetProps } from "../types";
 import { WidgetShell } from "../WidgetShell";
 import { MasteryLevelRewards, useMasteryPass } from "./masteryCommon";
@@ -309,11 +309,13 @@ export const RewardVisual: React.FC<{
 };
 
 import { MasteryLevelModal } from "./MasteryLevelModal";
+import { MasteryCalculatorModal } from "./MasteryCalculatorModal";
 
 export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) => {
   const { pass, loading } = useMasteryPass();
   const railScrollRef = useRef<HTMLDivElement>(null);
   const [selectedModalLevel, setSelectedModalLevel] = useState<number | null>(null);
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
 
   const currentLevel = pass?.current_level ?? 1;
   const currentXp = pass?.current_xp ?? 0;
@@ -331,6 +333,14 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
   const trackMetadataVerified = pass?.track_metadata_verified ?? false;
   const rewardsKnown = pass?.rewards_known ?? false;
   const hasPremiumBonusLevels = Boolean(pass?.premium_bonus_levels && isPremium);
+  const expirationLabel = pass?.expiration_time
+    ? (() => {
+        const d = new Date(pass.expiration_time as string);
+        return Number.isNaN(d.getTime())
+          ? ""
+          : ` · Ends ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+      })()
+    : "";
   const premiumBonusStart = pass?.premium_max_level ?? 0;
 
   const allLevels = useMemo(() => {
@@ -368,7 +378,7 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
   return (
     <WidgetShell
       title={passName}
-      subtitle={`${isPremium ? "Mastery Pass Unlocked" : "Free Track"} · ${currentLevel} / ${maxTrackLevel}`}
+      subtitle={`${isPremium ? "Mastery Pass Unlocked" : "Free Track"} · ${currentLevel} / ${maxTrackLevel}${expirationLabel}`}
       titleIcon={
         setCode ? (
           <SetSymbol
@@ -416,6 +426,14 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
       }
       headerActions={
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCalculatorOpen(true)}
+            className="flex items-center gap-1 px-2 py-1 text-[10px] font-mono uppercase tracking-wider border border-white/15 hover:bg-white/10 text-neutral-300 hover:text-white transition-colors cursor-pointer rounded-none"
+            title="Open Mastery XP Calculator"
+          >
+            <Calculator className="w-3 h-3" /> <span className="hidden lg:inline">XP Calc</span>
+          </button>
           {/* Spend Orbs Badge */}
           <div
             className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-none border"
@@ -782,6 +800,10 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
           pass={pass}
           onClose={() => setSelectedModalLevel(null)}
           onSelectLevel={(newLevel) => setSelectedModalLevel(newLevel)}
+        />
+        <MasteryCalculatorModal
+          isOpen={calculatorOpen}
+          onClose={() => setCalculatorOpen(false)}
         />
       </div>
     </WidgetShell>

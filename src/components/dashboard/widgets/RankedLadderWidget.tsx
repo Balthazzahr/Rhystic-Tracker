@@ -175,6 +175,10 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
   const step = isLimited ? rank?.limited_step ?? 0 : rank?.constructed_step ?? 0;
   const wins = isLimited ? rank?.limited_wins ?? 0 : rank?.constructed_wins ?? 0;
   const losses = isLimited ? rank?.limited_losses ?? 0 : rank?.constructed_losses ?? 0;
+  const draws = isLimited ? rank?.limited_draws ?? 0 : rank?.constructed_draws ?? 0;
+  const leaderboardPlace = isLimited
+    ? rank?.limited_leaderboard_place ?? 0
+    : rank?.constructed_leaderboard_place ?? 0;
   const total = wins + losses;
   const winRate = total > 0 ? Math.round((wins / total) * 100) : 0;
   const theme = getTierTheme(tier);
@@ -920,7 +924,7 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
               {/* Record / Win Rate */}
               <div className="flex items-center gap-2 font-mono text-xs shrink-0">
                 <span className="text-white font-bold">
-                  {wins}W - {losses}L
+                  {wins}W - {losses}L{draws > 0 ? ` - ${draws}D` : ""}
                 </span>
                 {total > 0 && (
                   <span
@@ -995,7 +999,9 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
               </span>
               <span className="text-neutral-500 text-[8.5px]">
                 {tier.toLowerCase() === "mythic"
-                  ? "Mythic Leaderboard Active"
+                  ? leaderboardPlace > 0
+                    ? `Mythic Leaderboard #${leaderboardPlace.toLocaleString()}`
+                    : "Mythic Leaderboard Active"
                   : isLimited
                   ? "Draft & Sealed Advancement"
                   : "Ranked Tier Advancement"}

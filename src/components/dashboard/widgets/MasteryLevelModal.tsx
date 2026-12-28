@@ -334,7 +334,10 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
                 <ChevronRight className="w-4 h-4" style={{ color: setTheme.accentBright }} />
                 <span>Up next at <strong>Level {level + 1}</strong>:</span>
                 <span className="text-neutral-200">
-                  {nextRewards?.premium[0]?.label || nextRewards?.free[0]?.label || (rewardsKnown ? "Mastery Reward" : "Progression")}
+                  {(isPremium
+                    ? nextRewards?.premium[0]?.label || nextRewards?.free[0]?.label
+                    : nextRewards?.free[0]?.label || nextRewards?.premium[0]?.label) ||
+                    (rewardsKnown ? "Mastery Reward" : "Progression")}
                 </span>
               </div>
               {onSelectLevel && level < maxLevel && (

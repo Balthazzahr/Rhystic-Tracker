@@ -156,6 +156,148 @@ pub async fn get_recent_booster_openings(limit: Option<i64>) -> Result<Vec<crate
 }
 
 #[tauri::command]
+pub async fn get_pack_openings(limit: Option<i64>) -> Result<serde_json::Value, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    let openings = db
+        .get_recent_booster_openings(limit.unwrap_or(500))
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mut grp_ids: Vec<i64> = Vec::new();
+    for o in &openings {
+        for &g in &o.cards {
+            grp_ids.push(g as i64);
+        }
+    }
+    grp_ids.sort_unstable();
+    grp_ids.dedup();
+
+    let mut meta = std::collections::HashMap::<i64, serde_json::Value>::new();
+    if !grp_ids.is_empty() {
+        let placeholders = grp_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "SELECT grp_id, COALESCE(NULLIF(alt_name, ''), name) AS name, mana_cost, cmc, card_type, rarity, set_code, colors, color_identity FROM cards_cache WHERE grp_id IN ({placeholders})"
+        );
+        let mut q = sqlx::query(&sql);
+        for g in &grp_ids {
+            q = q.bind(*g);
+        }
+        if let Ok(rows) = q.fetch_all(db.pool()).await {
+            for r in rows {
+                let gid: i64 = r.get("grp_id");
+                meta.insert(gid, serde_json::json!({
+                    "name": r.get::<Option<String>, _>("name"),
+                    "mana_cost": r.get::<Option<String>, _>("mana_cost"),
+                    "cmc": r.get::<Option<i64>, _>("cmc").unwrap_or(0),
+                    "card_type": r.get::<Option<String>, _>("card_type"),
+                    "rarity": r.get::<Option<i64>, _>("rarity").unwrap_or(0),
+                    "card_set_code": r.get::<Option<String>, _>("set_code"),
+                    "colors": r.get::<Option<String>, _>("colors"),
+                    "color_identity": r.get::<Option<String>, _>("color_identity"),
+                }));
+            }
+        }
+    }
+
+    let mut set_names = std::collections::HashMap::<String, String>::new();
+    if let Ok(rows) = sqlx::query("SELECT set_code, name FROM sets_metadata").fetch_all(db.pool()).await {
+        for r in rows {
+            let code: String = r.get("set_code");
+            let name: String = r.get("name");
+            set_names.insert(code.to_uppercase(), name);
+        }
+    }
+
+    let out: Vec<serde_json::Value> = openings
+        .into_iter()
+        .map(|o| {
+            let detail_source: Vec<crate::parser::BoosterCardDetail> = if !o.cards_detail.is_empty() {
+                o.cards_detail.clone()
+            } else {
+                o.cards
+                    .iter()
+                    .map(|&g| crate::parser::BoosterCardDetail {
+                        grp_id: g,
+                        added_to_inventory: true,
+                        ..Default::default()
+                    })
+                    .collect()
+            };
+            let cards: Vec<serde_json::Value> = detail_source
+                .into_iter()
+                .map(|d| {
+                    let m = meta.get(&(d.grp_id as i64));
+                    let mut v = serde_json::json!({
+                        "grp_id": d.grp_id,
+                        "added_to_inventory": d.added_to_inventory,
+                        "is_first": d.is_first,
+                        "vault_progress": d.vault_progress,
+                        "gold_awarded": d.gold_awarded,
+                        "gems_awarded": d.gems_awarded,
+                        "set_code": d.set_code,
+                    });
+                    if let (Some(obj), Some(m)) = (v.as_object_mut(), m) {
+                        for (k, val) in m.as_object().unwrap() {
+                            obj.insert(k.clone(), val.clone());
+                        }
+                    }
+                    v
+                })
+                .collect();
+            let set_code = o.set_code.clone().or_else(|| {
+                cards
+                    .iter()
+                    .find_map(|c| c.get("set_code").and_then(|v| v.as_str()).map(|s| s.to_string()))
+                    .or_else(|| {
+                        cards
+                            .iter()
+                            .find_map(|c| c.get("card_set_code").and_then(|v| v.as_str()).map(|s| s.to_string()))
+                    })
+            });
+            let set_name = set_code
+                .as_deref()
+                .and_then(|c| set_names.get(&c.to_uppercase()).cloned());
+            serde_json::json!({
+                "id": o.id,
+                "timestamp": o.timestamp,
+                "pack_id": o.pack_id,
+                "set_code": set_code,
+                "set_name": set_name,
+                "pack_kind": o.pack_kind,
+                "pack_count": o.pack_count,
+                "cards_added": o.cards,
+                "wildcards": o.wildcards,
+                "vault_delta": o.vault_delta,
+                "gold_awarded": o.gold_awarded,
+                "gems_awarded": o.gems_awarded,
+                "cards": cards,
+                "capture_source": o.capture_source,
+                "collation_id": o.collation_id,
+                "cards_opened_count": o
+                    .pack_count
+                    .max(1)
+                    .saturating_mul(8)
+                    .max(o.cards_opened_count)
+                    .max(o.cards_detail.len() as u32)
+                    .max(o.cards.len() as u32),
+                "wheel_rewards": o.wheel_rewards,
+            })
+        })
+        .collect();
+    Ok(serde_json::json!(out))
+}
+
+#[tauri::command]
+pub async fn get_recent_inventory_updates(
+    limit: Option<i64>,
+) -> Result<Vec<crate::db::InventoryUpdateRow>, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    db.get_recent_inventory_updates(limit.unwrap_or(100))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn get_active_quests() -> Result<crate::db::ActiveQuestsResponse, String> {
     let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
     db.get_active_quests().await.map_err(|e| e.to_string())
@@ -183,6 +325,16 @@ pub async fn get_player_rank_status() -> Result<Option<crate::db::PlayerRankStat
 pub async fn get_player_rank_history(limit: Option<i64>) -> Result<Vec<crate::db::PlayerRankSnapshotDbRecord>, String> {
     let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
     db.get_rank_history(limit.unwrap_or(50)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_mastery_calculator(
+    target_level: Option<u32>,
+) -> Result<Option<serde_json::Value>, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    db.get_mastery_calculator(target_level)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

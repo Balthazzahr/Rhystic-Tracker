@@ -750,4 +750,137 @@ impl<'p> Runtime<'p> {
         }
         Ok(out)
     }
+    /// Reads a `Dictionary<string, T>` of reference-type values (24-byte entry
+    /// layout: hashCode@0, next@4, string key@8, object pointer@16).
+    pub fn dictionary_string_objects(
+        &self,
+        dict: Object,
+        max_entries: usize,
+    ) -> Result<Vec<(String, Option<Object>)>> {
+        const ENTRY: usize = 24;
+        let (raw, count, free) = self.dictionary_raw(dict, ENTRY, max_entries)?;
+        let mut out = Vec::new();
+        for e in raw.chunks_exact(ENTRY) {
+            if i32::from_le_bytes(e[0..4].try_into().unwrap()) < 0 {
+                continue;
+            }
+            let key_ptr = u64::from_le_bytes(e[8..16].try_into().unwrap());
+            let val_ptr = u64::from_le_bytes(e[16..24].try_into().unwrap());
+            if key_ptr == 0 {
+                return Err(WalkError::Layout("dictionary string key was null".into()));
+            }
+            let key = self.mono_string(Object(key_ptr))?;
+            out.push((key, (val_ptr != 0).then_some(Object(val_ptr))));
+        }
+        if out.len() != (count - free) as usize {
+            return Err(WalkError::Layout(format!(
+                "{} live entries, expected {}",
+                out.len(),
+                count - free
+            )));
+        }
+        Ok(out)
+    }
+
+    fn format_guid_bytes(b: &[u8]) -> String {
+        let d1 = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        let d2 = u16::from_le_bytes([b[4], b[5]]);
+        let d3 = u16::from_le_bytes([b[6], b[7]]);
+        format!(
+            "{d1:08x}-{d2:04x}-{d3:04x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+            b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
+        )
+    }
+
+    /// Reads `Dictionary<Guid, T>` of reference-type values (32-byte entry:
+    /// hashCode@0, next@4, Guid key@8..24, value pointer@24..32).
+    pub fn dictionary_guid_objects(
+        &self,
+        dict: Object,
+        max_entries: usize,
+    ) -> Result<Vec<(String, Option<Object>)>> {
+        const ENTRY: usize = 32;
+        let (raw, count, free) = self.dictionary_raw(dict, ENTRY, max_entries)?;
+        let mut out = Vec::new();
+        for e in raw.chunks_exact(ENTRY) {
+            if i32::from_le_bytes(e[0..4].try_into().unwrap()) < 0 {
+                continue;
+            }
+            let key = Self::format_guid_bytes(&e[8..24]);
+            let val_ptr = u64::from_le_bytes(e[24..32].try_into().unwrap());
+            if key == "00000000-0000-0000-0000-000000000000" {
+                return Err(WalkError::Layout("dictionary Guid key was empty".into()));
+            }
+            out.push((key, (val_ptr != 0).then_some(Object(val_ptr))));
+        }
+        if out.len() != (count - free) as usize {
+            return Err(WalkError::Layout(format!(
+                "{} live entries, expected {}",
+                out.len(),
+                count - free
+            )));
+        }
+        Ok(out)
+    }
+
+    /// Reads `Dictionary<int, T>` of reference-type values (24-byte entry:
+    /// hashCode@0, next@4, int key@8, padding@12, value pointer@16..24).
+    pub fn dictionary_i32_objects(
+        &self,
+        dict: Object,
+        max_entries: usize,
+    ) -> Result<Vec<(i32, Option<Object>)>> {
+        const ENTRY: usize = 24;
+        let (raw, count, free) = self.dictionary_raw(dict, ENTRY, max_entries)?;
+        let mut out = Vec::new();
+        for e in raw.chunks_exact(ENTRY) {
+            if i32::from_le_bytes(e[0..4].try_into().unwrap()) < 0 {
+                continue;
+            }
+            let key = i32::from_le_bytes(e[8..12].try_into().unwrap());
+            let val_ptr = u64::from_le_bytes(e[16..24].try_into().unwrap());
+            out.push((key, (val_ptr != 0).then_some(Object(val_ptr))));
+        }
+        if out.len() != (count - free) as usize {
+            return Err(WalkError::Layout(format!(
+                "{} live entries, expected {}",
+                out.len(),
+                count - free
+            )));
+        }
+        Ok(out)
+    }
+
+    /// Reads a `List<T>` of 8-byte value-type elements (two little-endian
+    /// u32 fields, e.g. `Client_DeckCard { uint Id; uint Quantity; }`).
+    pub fn list_struct_u32_pairs(&self, list: Object, max: usize) -> Result<Vec<(u32, u32)>> {
+        let items = self
+            .object_field(list, "_items")?
+            .ok_or_else(|| WalkError::Layout("struct list _items was null".into()))?;
+        let size = self.instance_i32(list, "_size")?;
+        if size < 0 || size as usize > max {
+            return Err(WalkError::Layout(format!("struct list size {size} implausible")));
+        }
+        if size == 0 {
+            return Ok(Vec::new());
+        }
+        let array_len = self.ptr(items.0 + ARRAY_LENGTH)?;
+        if size as u64 > array_len {
+            return Err(WalkError::Layout(format!(
+                "struct list size {size} exceeds array length {array_len}"
+            )));
+        }
+        let mut raw = vec![0u8; size as usize * 8];
+        self.read(items.0 + ARRAY_DATA, &mut raw)?;
+        Ok(raw
+            .chunks_exact(8)
+            .map(|c| {
+                (
+                    u32::from_le_bytes(c[0..4].try_into().unwrap()),
+                    u32::from_le_bytes(c[4..8].try_into().unwrap()),
+                )
+            })
+            .collect())
+    }
+
 }

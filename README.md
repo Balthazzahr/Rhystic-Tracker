@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.0.0-38BDF8?style=flat-square&logo=git" alt="Version 2.0.0" /></a>
+  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.1.0-38BDF8?style=flat-square&logo=git" alt="Version 2.1.0" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Steam%20Deck-1793D1?style=flat-square&logo=linux" alt="Cross-Platform" />
   <img src="https://img.shields.io/badge/built%20with-Tauri%20v2%20%7C%20Rust%20%7C%20React-24C8D8?style=flat-square&logo=tauri" alt="Tauri" />
   <img src="https://img.shields.io/badge/database-SQLite-003B57?style=flat-square&logo=sqlite" alt="SQLite" />
@@ -32,7 +32,19 @@ Built with **Tauri v2**, **Rust**, **React 18**, and **TypeScript**, it delivers
 
 ---
 
-## 🃏 New in v2.0.0: The Live Draft Helper (Public Beta)
+## ✨ New in v2.1.0: Packs, Cosmetics, Collection Completion & Arena Achievements
+
+**Rhystic Tracker 2.1** adds a dedicated **Packs** workspace with live Linux memory-driven booster capture, a full **Cosmetics** gallery, redesigned **Collection Completion**, native **Arena Achievements**, and a **Mastery XP Calculator** with deeper read-only Live Library Sync profile telemetry.
+
+- 📦 **Packs & Live Capture:** Memory-driven booster detection (`Booster Open` + snapshot diffs + wheel/vault/gems), accurate 8-card pack accounting (including reconciled duplicate rarity slots), **First** pull badges for any rarity, clickable Top Pulls, per-set stacked pack chart + rarity breakdown, 15-KPI strip, and paginated **Pack Opening History** with All / Rares-Mythics / Duplicates filters.
+- 🎨 **Cosmetics Gallery:** Dedicated sidebar page below Packs with real Arena CardArt style previews (Parallax & Alternate Art filters), refreshed avatar extraction supporting current client bundles, 4-column pet/sleeve cards with release dates, flourished title frames, die-cut sticker tiles, localized emote phrases, and owned/unowned/all catalogs.
+- 🏅 **Collection Completion:** Arena-style set gallery with large completion rings, gold/emerald/sky progress states, 1+ copy vs full playset metrics, dark sharp dropdowns, and filterable set detail modal.
+- 🏆 **Arena Achievements:** Localized Arena achievement graphs with collapsible category/subgroup accordions, persisted expanded state, set/mana color completion fills and enhanced completed cards.
+- 🧮 **Mastery XP Calculator & Profile Sync:** Calculate XP to target levels with periodic reset timestamps, Mastery progression memory reads, richer rank snapshots and per-section sync diagnostics; Arena Decks removed and quest/season fixes included.
+
+---
+
+## 🃏 Also Included — v2.0.0: The Live Draft Helper (Public Beta)
 
 **Rhystic Tracker 2.0 brings a complete, local-first Draft Companion to Magic: The Gathering Arena**, built for Linux, macOS, and Windows with zero cloud accounts, zero paywalls, and automatic multi-set 17Lands CC BY 4.0 ratings.
 

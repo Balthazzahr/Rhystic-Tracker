@@ -2,6 +2,26 @@
 
 All notable changes to Rhystic Tracker are documented here.
 
+## [2.1.0] - 2026-12-28 — ✨ Packs, Cosmetics, Collection Completion & Arena Achievements
+
+### 📦 Packs & Memory Capture
+- **Packs Page & Live Booster Capture:** Dedicated **Packs** sidebar page (renamed from Pack Openings) with unopened pack shelf, wildcard wheel/vault/golden progress cards, and rebuilt analytics. Linux memory capture (`pack_capture.rs`) reconstructs booster openings from `inventory_updates` source 23 (`Booster Open`), collection/economy snapshot diffs, wheel crossings, vault and gem deltas, idempotently via `memory_update_key`.
+- **8-Card Pack Accounting:** Every pack counts as 8 cards; unlogged duplicate slots reconciled via Vault progress and standard 8-card layout (including basic lands in common slots) so Commons/Uncommons/Rares/Mythics and Cards Opened always add up.
+- **First Pulls & Clickable Highlights:** `is_first` tracking (`owned_before == 0`) adds **First** pull badges for any rarity across Top Pulls, history highlights and opening details; Top Pulls open Card Inspector. Stacked per-set chart + set legend, segmented rarity bar + legend, merged top KPI strip, right sidebar with By Set Breakdown + Top Pulls.
+- **Pack Opening History:** Dedicated heading left of search, 10 openings per page with Prev/Next pagination, and filter-aware strips (All = all logged cards, Rares/Mythics = only rare/mythic, Duplicates = logged duplicates or unlogged note).
+
+### 🎨 Cosmetics
+- **Dedicated Sidebar Page:** Cosmetics moved out of Card Library beneath Packs; Card Library retains Cards + Completion tabs.
+- **Card Styles, Avatars, Pets, Sleeves, Titles, Emotes & Stickers:** Real Arena CardArt style extraction with Parallax/Alternate filters and Scryfall fallback; updated avatar extractor for `ALT_Avatar.CosmeticData`/`CosmeticData_*` bundles with refreshed cache and dedupe; owned/unowned catalogs with 4-column dated pet/sleeve cards, flourished flat-bottom/curl-top title frames, localized emote phrases, die-cut sticker tiles, no CSS grayscale filters, and 40 cards/page pagination.
+
+### 🏅 Collection Completion & 🏆 Arena Achievements
+- **Collection Completion Redesign:** Set gallery with large progress rings, gold/emerald/sky completion colors, 1+ copy vs 4× playset metrics, dark `SharpSelect` dropdowns, and filterable set detail modal with layered Card Inspector.
+- **Arena Achievements:** Localized/grouped Core, Color Masteries, WPN, Star Trek and Reality Fracture graphs; category/subgroup accordions with persisted state, larger icons/headers, completion fills by category/mana/set color and enhanced completed cards.
+
+### 🧮 Profile, Mastery & Live Library Sync
+- **Mastery XP Calculator & Progression:** `get_mastery_calculator`, periodic reward reset timestamps, Mastery progression memory reads, active-track “Up next” rewards, bundled TRK reward fallback, auto set theming/icons, virtualized rail.
+- **Profile Robustness:** Richer rank snapshots (draws, percentile, Mythic leaderboard), per-section diagnostics, UTC season normalization, active quest count fix, **Arena Decks removed**, silent throttled refreshes prevent panel flashing.
+
 ## [2.0.0] - 2026-12-26 — 🃏 The Live Draft Helper (Public Beta)
 
 > **Community Beta Note:** Live Arena draft recommendations have had limited real-table testing so far (the dev isn't much of a Limited grinder and has zero intention of spending gold drafting *Star Trek*). Feedback, bug reports, and Pull Requests on [GitHub Issues](https://github.com/Balthazzahr/Rhystic-Tracker/issues) are enthusiastically welcomed!

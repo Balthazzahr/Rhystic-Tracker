@@ -123,6 +123,35 @@ pub struct RewardTracksSection {
     pub weekly_sequence: i32,
 }
 
+/// UTC reset timestamps from `WrapperController.RewardSchedule`
+/// (`RewardScheduleIntermediate.dailyReset` / `weeklyReset`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PeriodicRewardsSection {
+    pub daily_reset: String,
+    pub weekly_reset: String,
+}
+
+/// Current Mastery Pass progression read from the persistent provider
+/// (`PAPA.<MasteryPassProvider>._strategy._currentBpTrack`) so it works
+/// without the RewardTrack screen being open.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct MasteryProgressSection {
+    pub set_code: String,
+    pub pass_id: String,
+    pub current_level: u32,
+    pub current_xp: u32,
+    pub xp_per_level: u32,
+    pub claimed_levels: Vec<u32>,
+    /// Highest level index present on the track (observed max, not track length).
+    pub max_level: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orbs: Option<u32>,
+    #[serde(default)]
+    pub player_hit_max_level: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expiration_time: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct MemoryMasteryReward {
     /// UI reward type: pack, orb, style, mythic, rare, uncommon, common,
@@ -156,8 +185,173 @@ pub struct MasteryRewardsSection {
     pub levels: Vec<MemoryMasteryLevel>,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct MemoryArenaAchievementNode {
+    pub graph_id: String,
+    pub node_id: String,
+    pub status: Option<i32>,
+    pub status_label: String,
+    pub progress_kind: Option<String>,
+    pub current_progress: Option<i64>,
+    pub max_progress: Option<i64>,
+    pub threshold_progress: Option<f64>,
+    pub completed_at: Option<String>,
+    pub is_close_to_complete: bool,
+    pub is_recently_progressed: bool,
+    pub is_one_shot: bool,
+    pub is_claimable: bool,
+    pub is_favorite: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct ArenaAchievementsSection {
+    pub nodes: Vec<MemoryArenaAchievementNode>,
+    pub achievement_sets: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct MemoryArenaDeckCard {
+    pub grp_id: u32,
+    pub quantity: u32,
+    pub pile: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct MemoryArenaDeck {
+    pub deck_id: String,
+    pub name: String,
+    pub format: String,
+    pub description: String,
+    pub deck_tile_id: u32,
+    pub deck_art_id: u32,
+    pub is_favorite: bool,
+    pub is_companion_valid: bool,
+    pub card_back: String,
+    pub avatar: String,
+    pub pet: String,
+    pub last_played: Option<String>,
+    pub last_updated: Option<String>,
+    pub is_net_deck: bool,
+    #[serde(default)]
+    pub has_contents: bool,
+    pub cards: Vec<MemoryArenaDeckCard>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct ArenaDecksSection {
+    pub decks: Vec<MemoryArenaDeck>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct MemoryCardStyle {
+    pub id: String,
+    pub art_id: u32,
+    pub variant: String,
+    pub explicit_grp_ids: Vec<u32>,
+    pub acquisition_flags: i32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct MemoryCosmeticItem {
+    pub id: String,
+    pub name: Option<String>,
+    pub variant: Option<String>,
+    pub category: Option<String>,
+    pub loc_key: Option<String>,
+    pub acquisition_flags: i32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct MemoryEquippedCosmetics {
+    #[serde(default)]
+    pub avatar: Option<String>,
+    #[serde(default)]
+    pub card_back: Option<String>,
+    #[serde(default)]
+    pub pet: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub emotes: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct CosmeticsSection {
+    pub art_styles: Vec<MemoryCardStyle>,
+    pub avatars: Vec<MemoryCosmeticItem>,
+    pub pets: Vec<MemoryCosmeticItem>,
+    pub sleeves: Vec<MemoryCosmeticItem>,
+    pub emotes: Vec<MemoryCosmeticItem>,
+    pub titles: Vec<MemoryCosmeticItem>,
+    #[serde(default)]
+    pub equipped: MemoryEquippedCosmetics,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct MemoryBoosterChange {
+    pub collation_id: i32,
+    pub count: i32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct MemoryArtSkin {
+    pub art_id: u32,
+    pub ccv: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct MemoryInventoryUpdate {
+    pub source: i32,
+    #[serde(default)]
+    pub source_id: Option<String>,
+    #[serde(default)]
+    pub parent_context: Option<String>,
+    pub xp_gained: i32,
+    pub gold_delta: i32,
+    pub gems_delta: i32,
+    pub wc_common_delta: i32,
+    pub wc_uncommon_delta: i32,
+    pub wc_rare_delta: i32,
+    pub wc_mythic_delta: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wc_track_position: Option<i32>,
+    pub booster_changes: Vec<MemoryBoosterChange>,
+    pub cards_added: Vec<u32>,
+    pub vanity_items_added: Vec<String>,
+    pub art_skins_added: Vec<MemoryArtSkin>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct InventoryUpdatesSection {
+    pub updates: Vec<MemoryInventoryUpdate>,
+}
+
+fn unsupported_inventory_updates() -> Section<InventoryUpdatesSection> {
+    Section::err("unsupported", "this memory reader build does not capture inventory updates")
+}
+
+fn unsupported_cosmetics() -> Section<CosmeticsSection> {
+    Section::err("unsupported", "this memory reader build does not capture cosmetics")
+}
+
+fn unsupported_arena_decks() -> Section<ArenaDecksSection> {
+    Section::err("unsupported", "this memory reader build does not capture saved Arena decks")
+}
+
+fn unsupported_arena_achievements() -> Section<ArenaAchievementsSection> {
+    Section::err("unsupported", "this memory reader build does not capture Arena achievements")
+}
+
 fn unsupported_mastery_rewards() -> Section<MasteryRewardsSection> {
     Section::err("unsupported", "this memory reader build does not capture Mastery rewards")
+}
+
+fn unsupported_periodic_rewards() -> Section<PeriodicRewardsSection> {
+    Section::err("unsupported", "this memory reader build does not capture periodic reward resets")
+}
+
+fn unsupported_mastery_progress() -> Section<MasteryProgressSection> {
+    Section::err("unsupported", "this memory reader build does not capture Mastery progress")
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -171,6 +365,18 @@ pub struct Snapshot {
     pub reward_tracks: Section<RewardTracksSection>,
     #[serde(default = "unsupported_mastery_rewards")]
     pub mastery_rewards: Section<MasteryRewardsSection>,
+    #[serde(default = "unsupported_periodic_rewards")]
+    pub periodic_rewards: Section<PeriodicRewardsSection>,
+    #[serde(default = "unsupported_mastery_progress")]
+    pub mastery_progress: Section<MasteryProgressSection>,
+    #[serde(default = "unsupported_arena_achievements")]
+    pub arena_achievements: Section<ArenaAchievementsSection>,
+    #[serde(default = "unsupported_arena_decks")]
+    pub arena_decks: Section<ArenaDecksSection>,
+    #[serde(default = "unsupported_cosmetics")]
+    pub cosmetics: Section<CosmeticsSection>,
+    #[serde(default = "unsupported_inventory_updates")]
+    pub inventory_updates: Section<InventoryUpdatesSection>,
 }
 
 impl Snapshot {
@@ -184,6 +390,12 @@ impl Snapshot {
             quests: Section::err(&error.error, &error.detail),
             reward_tracks: Section::err(&error.error, &error.detail),
             mastery_rewards: Section::err(&error.error, &error.detail),
+            periodic_rewards: Section::err(&error.error, &error.detail),
+            mastery_progress: Section::err(&error.error, &error.detail),
+            arena_achievements: Section::err(&error.error, &error.detail),
+            arena_decks: Section::err(&error.error, &error.detail),
+            cosmetics: Section::err(&error.error, &error.detail),
+            inventory_updates: Section::err(&error.error, &error.detail),
         }
     }
 
@@ -194,6 +406,12 @@ impl Snapshot {
             || self.quests.is_ok()
             || self.reward_tracks.is_ok()
             || self.mastery_rewards.is_ok()
+            || self.periodic_rewards.is_ok()
+            || self.mastery_progress.is_ok()
+            || self.arena_achievements.is_ok()
+            || self.arena_decks.is_ok()
+            || self.cosmetics.is_ok()
+            || self.inventory_updates.is_ok()
     }
 }
 
@@ -584,6 +802,832 @@ mod linux_impl {
             )));
         }
         Ok(RewardTracksSection { daily_sequence, weekly_sequence })
+    }
+
+    /// Read a `System.DateTime` value-type field (stored inline as `_dateData`
+    /// ulong ticks with the top two kind bits masked off) into an RFC3339 UTC
+    /// string. `None` when the value is unset (0 ticks).
+    fn read_dotnet_datetime_opt(
+        rt: &Runtime,
+        obj: Object,
+        field: &str,
+    ) -> Result<Option<String>, WalkError> {
+        let raw: [u8; 8] = rt.instance_bytes(obj, field)?;
+        let date_data = u64::from_le_bytes(raw);
+        const TICKS_MASK: u64 = 0x3fff_ffff_ffff_ffff;
+        const UNIX_EPOCH_TICKS: u64 = 621_355_968_000_000_000;
+        let ticks = date_data & TICKS_MASK;
+        if ticks == 0 {
+            return Ok(None);
+        }
+        if ticks < UNIX_EPOCH_TICKS {
+            return Err(WalkError::Layout(format!(
+                "{field} DateTime ticks {ticks} predate the Unix epoch"
+            )));
+        }
+        let unix_100ns = ticks - UNIX_EPOCH_TICKS;
+        let secs = (unix_100ns / 10_000_000) as i64;
+        let nanos = ((unix_100ns % 10_000_000) * 100) as u32;
+        let dt = chrono::DateTime::<chrono::Utc>::from_timestamp(secs, nanos)
+            .ok_or_else(|| WalkError::Layout(format!("{field} DateTime out of range")))?;
+        use chrono::Datelike;
+        let year = dt.year();
+        if !(2018..=2100).contains(&year) {
+            return Err(WalkError::Layout(format!("{field} DateTime year {year} implausible")));
+        }
+        Ok(Some(dt.to_rfc3339()))
+    }
+
+    fn read_reward_schedule(
+        rt: &Runtime,
+        schedule: Object,
+    ) -> Result<PeriodicRewardsSection, WalkError> {
+        let daily_reset = read_dotnet_datetime_opt(rt, schedule, "dailyReset")?
+            .ok_or_else(|| WalkError::Layout("dailyReset was unset".into()))?;
+        let weekly_reset = read_dotnet_datetime_opt(rt, schedule, "weeklyReset")?
+            .ok_or_else(|| WalkError::Layout("weeklyReset was unset".into()))?;
+        Ok(PeriodicRewardsSection { daily_reset, weekly_reset })
+    }
+
+    fn read_periodic_rewards(
+        rt: &Runtime,
+        wrapper: Object,
+    ) -> Result<PeriodicRewardsSection, WalkError> {
+        let mut first_err: Option<WalkError> = None;
+        match rt.object_field(wrapper, "RewardSchedule") {
+            Ok(Some(schedule)) => match read_reward_schedule(rt, schedule) {
+                Ok(data) => return Ok(data),
+                Err(e) => first_err = Some(e),
+            },
+            Ok(None) => {}
+            Err(e) => first_err = Some(e),
+        }
+        // Fallback: StartHook service cache also holds the same periodic
+        // reward schedule after StartHook has been processed.
+        if let Ok(Some(start)) = rt.object_field(wrapper, "_startHookServiceWrapper") {
+            if let Ok(Some(cache)) = rt.object_field(start, "_cache") {
+                if let Ok(Some(schedule)) = rt.object_field(cache, "ClientPeriodicRewards") {
+                    match read_reward_schedule(rt, schedule) {
+                        Ok(data) => return Ok(data),
+                        Err(e) => {
+                            if first_err.is_none() {
+                                first_err = Some(e);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Err(first_err.unwrap_or(WalkError::NotLoggedIn))
+    }
+
+    fn read_object_field_any(
+        rt: &Runtime,
+        obj: Object,
+        names: &[&str],
+    ) -> Result<Option<Object>, WalkError> {
+        let mut last_err = None;
+        for name in names {
+            match rt.object_field(obj, name) {
+                Ok(Some(o)) => return Ok(Some(o)),
+                Ok(None) => {}
+                Err(e) => last_err = Some(e),
+            }
+        }
+        if let Some(e) = last_err {
+            Err(e)
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn read_arena_achievements(
+        rt: &Runtime,
+        wrapper: Object,
+    ) -> Result<ArenaAchievementsSection, WalkError> {
+        let start = rt
+            .object_field(wrapper, "_startHookServiceWrapper")?
+            .ok_or(WalkError::NotLoggedIn)?;
+        let provider = rt
+            .object_field(start, "_achievementsDataProvider")?
+            .ok_or(WalkError::NotLoggedIn)?;
+        let hpa = rt
+            .object_field(provider, "<HomePageAchievements>k__BackingField")?
+            .ok_or(WalkError::NotVisible)?;
+        let mut flags = std::collections::BTreeMap::new();
+        arena_node_flags(rt, hpa, &mut flags);
+        let mut nodes: std::collections::BTreeMap<(String, String), MemoryArenaAchievementNode> =
+            std::collections::BTreeMap::new();
+        if let Ok(Some(sparse)) =
+            read_object_field_any(rt, hpa, &["SparseStates", "<SparseStates>k__BackingField"])
+        {
+            if let Ok(graphs) = rt.dictionary_string_objects(sparse, 200) {
+                for (graph_id, graph_obj) in graphs {
+                    let Some(g) = graph_obj else { continue };
+                    let Ok(entries) = rt.dictionary_string_objects(g, 1000) else { continue };
+                    for (node_id, node_obj) in entries {
+                        if node_id.starts_with("---META_") || node_id.starts_with("--META_") || node_id.ends_with("Reward") {
+                            continue;
+                        }
+                        let mut n = MemoryArenaAchievementNode {
+                            graph_id: graph_id.clone(),
+                            node_id: node_id.clone(),
+                            status_label: "unknown".to_string(),
+                            ..Default::default()
+                        };
+                        if let Some(o) = node_obj {
+                            read_arena_node_state(rt, o, &mut n);
+                        }
+                        nodes.insert((graph_id.clone(), node_id), n);
+                    }
+                }
+            }
+        }
+        for ((graph, node), (close, recent, one_shot, claimable, favorite)) in flags {
+            let e = nodes
+                .entry((graph.clone(), node.clone()))
+                .or_insert_with(|| MemoryArenaAchievementNode {
+                    graph_id: graph,
+                    node_id: node,
+                    status_label: "unknown".to_string(),
+                    ..Default::default()
+                });
+            e.is_close_to_complete = close;
+            e.is_recently_progressed = recent;
+            e.is_one_shot = one_shot;
+            e.is_claimable = claimable;
+            e.is_favorite = favorite;
+        }
+        let nodes: Vec<MemoryArenaAchievementNode> = nodes.into_values().collect();
+        let mut achievement_sets = Vec::new();
+        if let Ok(Some(meta)) = rt.object_field(provider, "<AchievementsMetadata>k__BackingField") {
+            if let Ok(Some(list)) = rt.object_field(meta, "AchievementSets") {
+                if let Ok(v) = rt.list_strings(list, 100) {
+                    achievement_sets = v
+                        .into_iter()
+                        .filter(|s| !s.trim().is_empty() && s.len() <= 80)
+                        .collect();
+                }
+            }
+        }
+        if nodes.is_empty() {
+            return Err(WalkError::NotVisible);
+        }
+        Ok(ArenaAchievementsSection { nodes, achievement_sets })
+    }
+
+    fn read_inventory_updates(
+        rt: &Runtime,
+        service: Object,
+    ) -> Result<InventoryUpdatesSection, WalkError> {
+        let list = match rt.object_field(service, "_updates")? {
+            Some(l) => l,
+            None => return Ok(InventoryUpdatesSection { updates: Vec::new() }),
+        };
+        let items = rt.list_objects(list, 200)?;
+        let mut updates = Vec::with_capacity(items.len());
+        for item in items {
+            let context = rt.object_field(item, "context")?;
+            let (source, source_id) = match context {
+                Some(ctx) => {
+                    let source = rt.instance_i32(ctx, "source")?;
+                    if !(-1..=200).contains(&source) {
+                        return Err(WalkError::Layout(format!(
+                            "inventory update source {source} implausible"
+                        )));
+                    }
+                    let sid = rt
+                        .object_string(ctx, "sourceId")?
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty() && s.len() <= 160);
+                    (source, sid)
+                }
+                None => (0, None),
+            };
+            let parent_context = rt
+                .object_string(item, "parentcontext")
+                .ok()
+                .flatten()
+                .or_else(|| rt.object_string(item, "parentContext").ok().flatten())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty() && s.len() <= 160);
+            let xp_gained = rt.instance_i32(item, "xpGained").unwrap_or(0);
+            if !(0..=1_000_000).contains(&xp_gained) {
+                return Err(WalkError::Layout(format!("update xpGained {xp_gained} implausible")));
+            }
+            let delta = rt.object_field(item, "delta")?;
+            let mut update = MemoryInventoryUpdate {
+                source,
+                source_id,
+                parent_context,
+                xp_gained,
+                ..Default::default()
+            };
+            if let Some(delta) = delta {
+                let field = |name: &str| rt.instance_i32(delta, name).unwrap_or(0);
+                let range_chk = |name: &str, v: i32, min: i32, max: i32| -> Result<i32, WalkError> {
+                    if (min..=max).contains(&v) {
+                        Ok(v)
+                    } else {
+                        Err(WalkError::Layout(format!("{name} {v} implausible")))
+                    }
+                };
+                update.gems_delta = range_chk("gemsDelta", field("gemsDelta"), -1_000_000_000, 1_000_000_000)?;
+                update.gold_delta = range_chk("goldDelta", field("goldDelta"), -1_000_000_000, 1_000_000_000)?;
+                update.wc_common_delta = range_chk("wcCommonDelta", field("wcCommonDelta"), -100_000, 100_000)?;
+                update.wc_uncommon_delta = range_chk("wcUncommonDelta", field("wcUncommonDelta"), -100_000, 100_000)?;
+                update.wc_rare_delta = range_chk("wcRareDelta", field("wcRareDelta"), -100_000, 100_000)?;
+                update.wc_mythic_delta = range_chk("wcMythicDelta", field("wcMythicDelta"), -100_000, 100_000)?;
+                if let Ok(pos) = rt.instance_i32(delta, "wcTrackPosition") {
+                    if (0..=100_000).contains(&pos) {
+                        update.wc_track_position = Some(pos);
+                    }
+                }
+                if let Some(cards) = rt.object_field(delta, "cardsAdded")? {
+                    let ids = rt.array_u32(cards, 500)?;
+                    for id in ids {
+                        if id == 0 || id > 10_000_000 {
+                            return Err(WalkError::Layout(format!("update card grpId {id} implausible")));
+                        }
+                        update.cards_added.push(id);
+                    }
+                }
+                if let Some(boosters) = rt.object_field(delta, "boosterDelta")? {
+                    for b in rt.array_objects_optional(boosters, 50)?.into_iter().flatten() {
+                        let collation_id = rt.instance_i32(b, "collationId")?;
+                        let count = rt.instance_i32(b, "count")?;
+                        if !(0..=1_000_000).contains(&collation_id) || !(-1_000_000..=1_000_000).contains(&count) {
+                            return Err(WalkError::Layout("inventory booster delta was implausible".into()));
+                        }
+                        update.booster_changes.push(MemoryBoosterChange { collation_id, count });
+                    }
+                }
+                if let Some(v) = rt.object_field(delta, "vanityItemsAdded")? {
+                    for s in rt.array_strings(v, 100)? {
+                        let t = s.trim();
+                        if !t.is_empty() && t.len() <= 160 {
+                            update.vanity_items_added.push(t.to_string());
+                        }
+                    }
+                }
+                if let Some(skins) = rt.object_field(delta, "artSkinsAdded")? {
+                    for s in rt.array_objects_optional(skins, 100)?.into_iter().flatten() {
+                        let art_id = rt.instance_i32(s, "artId").unwrap_or(0);
+                        if !(0..=10_000_000).contains(&art_id) {
+                            return Err(WalkError::Layout(format!("art skin id {art_id} implausible")));
+                        }
+                        let ccv = rt.object_string(s, "ccv")?.unwrap_or_default();
+                        if ccv.len() > 40 {
+                            return Err(WalkError::Layout("art skin ccv too long".into()));
+                        }
+                        update.art_skins_added.push(MemoryArtSkin { art_id: art_id as u32, ccv });
+                    }
+                }
+            }
+            updates.push(update);
+        }
+        Ok(InventoryUpdatesSection { updates })
+    }
+
+    fn read_cosmetics(
+        rt: &Runtime,
+        service: Object,
+        papa: Option<Object>,
+    ) -> Result<CosmeticsSection, WalkError> {
+        let provider = match rt.object_field(service, "_cosmeticsProvider") {
+            Ok(Some(p)) => p,
+            _ => papa
+                .and_then(|p| {
+                    rt.object_field(p, "<CosmeticsProvider>k__BackingField")
+                        .ok()
+                        .flatten()
+                })
+                .ok_or(WalkError::NotLoggedIn)?,
+        };
+        let owned = rt
+            .object_field(provider, "_playerOwnedCosmetics")?
+            .ok_or(WalkError::NotLoggedIn)?;
+
+        let read_item = |obj: Object,
+                         id_field: &str,
+                         name_field: &str,
+                         variant_field: &str,
+                         category_field: &str,
+                         loc_field: &str,
+                         flags_field: &str|
+         -> Result<MemoryCosmeticItem, WalkError> {
+            let id = rt
+                .object_string(obj, id_field)?
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty() && s.len() <= 160)
+                .ok_or_else(|| WalkError::Layout("cosmetic item id was missing".into()))?;
+            let clean = |s: Option<String>| -> Option<String> {
+                s.map(|x| x.trim().to_string())
+                    .filter(|x| !x.is_empty() && x.len() <= 160)
+            };
+            let opt_str = |field: &str| -> Option<String> {
+                rt.object_string(obj, field).ok().flatten()
+            };
+            let name = clean(opt_str(name_field));
+            let variant = clean(opt_str(variant_field));
+            let category = clean(opt_str(category_field));
+            let loc_key = clean(opt_str(loc_field));
+            let flags = rt.instance_i32(obj, flags_field).unwrap_or(0);
+            if !(0..=1_000_000).contains(&flags) {
+                return Err(WalkError::Layout(format!("cosmetic flags {flags} implausible")));
+            }
+            Ok(MemoryCosmeticItem { id, name, variant, category, loc_key, acquisition_flags: flags })
+        };
+
+        let mut art_styles = Vec::new();
+        if let Some(list) = rt.object_field(owned, "ArtStyles")? {
+            for obj in rt.list_objects(list, 6000)? {
+                let id = rt
+                    .object_string(obj, "Id")?
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty() && s.len() <= 160)
+                    .ok_or_else(|| WalkError::Layout("card style id was missing".into()))?;
+                let art_id = rt.instance_i32(obj, "ArtId").unwrap_or(0);
+                if !(0..=10_000_000).contains(&art_id) {
+                    return Err(WalkError::Layout(format!("card style art id {art_id} implausible")));
+                }
+                let variant = rt.object_string(obj, "Variant")?.unwrap_or_default().trim().to_string();
+                let variant = variant.chars().take(40).collect::<String>();
+                let mut explicit_grp_ids = Vec::new();
+                if let Some(list) = rt.object_field(obj, "ExplicitGrpIds")? {
+                    explicit_grp_ids = rt.list_u32(list, 50)?;
+                    explicit_grp_ids.retain(|g| *g > 0 && *g < 10_000_000);
+                }
+                let flags = rt.instance_i32(obj, "AcquisitionFlags").unwrap_or(0);
+                if !(0..=1_000_000).contains(&flags) {
+                    return Err(WalkError::Layout(format!("card style flags {flags} implausible")));
+                }
+                art_styles.push(MemoryCardStyle {
+                    id,
+                    art_id: art_id as u32,
+                    variant,
+                    explicit_grp_ids,
+                    acquisition_flags: flags,
+                });
+            }
+        }
+
+        let read_list = |field: &str,
+                             id_field: &str,
+                             name_field: &str,
+                             variant_field: &str,
+                             category_field: &str,
+                             loc_field: &str,
+                             flags_field: &str|
+         -> Result<Vec<MemoryCosmeticItem>, WalkError> {
+            let mut out = Vec::new();
+            if let Some(list) = rt.object_field(owned, field)? {
+                for obj in rt.list_objects(list, 2000)? {
+                    out.push(read_item(
+                        obj,
+                        id_field,
+                        name_field,
+                        variant_field,
+                        category_field,
+                        loc_field,
+                        flags_field,
+                    )?);
+                }
+            }
+            Ok(out)
+        };
+
+        let mut avatars = read_list("Avatars", "id_", "name_", "variant_", "category_", "loc_key_", "acquisitionFlagsInternal_")?;
+        let mut pets = read_list("Pets", "id_", "name_", "variant_", "category_", "loc_key_", "acquisitionFlagsInternal_")?;
+        let mut sleeves = read_list("Sleeves", "id_", "name_", "variant_", "category_", "loc_key_", "acquisitionFlagsInternal_")?;
+        let mut emotes = read_list("Emotes", "id_", "name_", "variant_", "category_", "loc_key_", "acquisitionFlagsInternal_")?;
+        let mut titles = read_list("Titles", "id_", "internalName_", "variant_", "category_", "locKey_", "acquisitionFlagsInternal_")?;
+
+        if art_styles.is_empty() && avatars.is_empty() && pets.is_empty()
+            && sleeves.is_empty() && emotes.is_empty() && titles.is_empty()
+        {
+            return Err(WalkError::NotLoggedIn);
+        }
+
+        let mut equipped = MemoryEquippedCosmetics::default();
+        if let Some(vanity) = rt.object_field(provider, "_vanitySelections")? {
+            let clean = |s: Option<String>| -> Option<String> {
+                s.map(|x| x.trim().to_string()).filter(|x| !x.is_empty() && x.len() <= 160)
+            };
+            equipped.avatar = clean(rt.object_string(vanity, "avatarSelection")?);
+            equipped.card_back = clean(rt.object_string(vanity, "cardBackSelection")?);
+            equipped.title = clean(rt.object_string(vanity, "titleSelection")?);
+            if let Some(list) = rt.object_field(vanity, "emoteSelections")? {
+                equipped.emotes = rt
+                    .list_strings(list, 32)?
+                    .into_iter()
+                    .filter(|s| !s.is_empty() && s.len() <= 160)
+                    .collect();
+            }
+            if let Some(pet) = rt.object_field(vanity, "petSelection")? {
+                let name = rt.object_string(pet, "name")?.unwrap_or_default();
+                let variant = rt.object_string(pet, "variant")?.unwrap_or_default();
+                let combined = match (name.trim().is_empty(), variant.trim().is_empty()) {
+                    (false, false) => format!("{}.{}", name.trim(), variant.trim()),
+                    (false, true) => name.trim().to_string(),
+                    (true, false) => variant.trim().to_string(),
+                    (true, true) => String::new(),
+                };
+                if !combined.is_empty() && combined.len() <= 160 {
+                    equipped.pet = Some(combined);
+                }
+            }
+        }
+
+        art_styles.sort_by(|a, b| a.id.cmp(&b.id));
+        avatars.sort_by(|a, b| a.id.cmp(&b.id));
+        pets.sort_by(|a, b| a.id.cmp(&b.id));
+        sleeves.sort_by(|a, b| a.id.cmp(&b.id));
+        emotes.sort_by(|a, b| a.id.cmp(&b.id));
+        titles.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(CosmeticsSection { art_styles, avatars, pets, sleeves, emotes, titles, equipped })
+    }
+
+    fn read_arena_deck_contents(
+        rt: &Runtime,
+        contents: Object,
+    ) -> Result<(bool, Vec<MemoryArenaDeckCard>), WalkError> {
+        let Some(piles) = rt.object_field(contents, "Piles")? else {
+            return Ok((false, Vec::new()));
+        };
+        let pile_entries = rt.dictionary_i32_objects(piles, 16)?;
+        let mut cards = Vec::new();
+        let mut has_pile_data = false;
+        for (pile_key, list_obj) in pile_entries {
+            let pile = match pile_key {
+                1 => "main",
+                2 => "sideboard",
+                3 => "command",
+                4 => "companion",
+                _ => continue,
+            };
+            let Some(list_obj) = list_obj else { continue };
+            has_pile_data = true;
+            for (id, qty) in rt.list_struct_u32_pairs(list_obj, 400)? {
+                if !(1..=10_000_000).contains(&id) || !(1..=100).contains(&qty) {
+                    return Err(WalkError::Layout(format!(
+                        "implausible deck card id={id} qty={qty}"
+                    )));
+                }
+                cards.push(MemoryArenaDeckCard {
+                    grp_id: id,
+                    quantity: qty,
+                    pile: pile.to_string(),
+                });
+                if cards.len() > 500 {
+                    return Err(WalkError::Layout("deck had more than 500 card entries".into()));
+                }
+            }
+        }
+        cards.sort_by(|a, b| {
+            a.pile
+                .cmp(&b.pile)
+                .then(a.grp_id.cmp(&b.grp_id))
+        });
+        Ok((has_pile_data, cards))
+    }
+
+    fn read_arena_decks(rt: &Runtime, wrapper: Object) -> Result<ArenaDecksSection, WalkError> {
+        let start = rt
+            .object_field(wrapper, "_startHookServiceWrapper")?
+            .ok_or(WalkError::NotLoggedIn)?;
+        let cache = rt.object_field(start, "_cache")?.ok_or(WalkError::NotLoggedIn)?;
+        let summaries_obj = rt
+            .object_field(cache, "DeckSummaries")?
+            .ok_or(WalkError::NotLoggedIn)?;
+        let summary_items = rt.list_objects(summaries_obj, 500)?;
+        if summary_items.is_empty() {
+            return Err(WalkError::NotLoggedIn);
+        }
+        let mut contents_by_id: std::collections::BTreeMap<String, Object> =
+            std::collections::BTreeMap::new();
+        match rt.object_field(cache, "Decks") {
+            Ok(Some(dict)) => match rt.dictionary_guid_objects(dict, 500) {
+                Ok(entries) => {
+                    for (id, obj) in entries {
+                        if let Some(o) = obj {
+                            contents_by_id.insert(id, o);
+                        }
+                    }
+                }
+                Err(_) => {}
+            },
+            Ok(None) => {}
+            Err(_) => {}
+        }
+        let mut decks = Vec::with_capacity(summary_items.len());
+        for item in summary_items {
+            let raw_guid: [u8; 16] = rt.instance_bytes(item, "DeckId")?;
+            if raw_guid.iter().all(|&b| b == 0) {
+                return Err(WalkError::Layout("deck summary had empty Guid".into()));
+            }
+            let deck_id = format_dotnet_guid(raw_guid);
+            let name = rt
+                .object_string(item, "Name")?
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty() && s.len() <= 200)
+                .ok_or_else(|| WalkError::Layout("deck summary name was missing".into()))?;
+            let mut attrs = std::collections::HashMap::new();
+            if let Some(dict) = rt.object_field(item, "Attributes")? {
+                attrs = rt.dictionary_string_string(dict)?.into_iter().collect();
+            }
+            let attr = |key: &str| attrs.get(key).cloned().unwrap_or_default();
+            let clean_date = |raw: String| -> Option<String> {
+                let s = raw.trim().trim_matches('"').trim().to_string();
+                if s.is_empty() || s.len() > 80 {
+                    None
+                } else {
+                    Some(s)
+                }
+            };
+            let format = attr("Format").trim().to_string();
+            let format = if format.len() > 60 { format[..60].to_string() } else { format };
+            let is_favorite = attr("IsFavorite").eq_ignore_ascii_case("true");
+            let description = rt.object_string(item, "Description")?.unwrap_or_default();
+            let description = description.chars().take(1000).collect::<String>();
+            let deck_tile_id = rt
+                .instance_i32(item, "DeckTileId")
+                .ok()
+                .filter(|v| (0..=10_000_000).contains(v))
+                .unwrap_or(0) as u32;
+            let deck_art_id = rt
+                .instance_i32(item, "DeckArtId")
+                .ok()
+                .filter(|v| (0..=10_000_000).contains(v))
+                .unwrap_or(0) as u32;
+            let is_companion_valid = rt.instance_bool(item, "IsCompanionValid").unwrap_or(false);
+            let is_net_deck = rt.instance_bool(item, "IsNetDeck").unwrap_or(false);
+            let card_back = rt.object_string(item, "CardBack")?.unwrap_or_default();
+            let avatar = rt.object_string(item, "Avatar")?.unwrap_or_default();
+            let pet = rt.object_string(item, "Pet")?.unwrap_or_default();
+            let (has_contents, cards) = match contents_by_id.get(&deck_id) {
+                Some(contents) => match read_arena_deck_contents(rt, *contents) {
+                    Ok(v) => v,
+                    Err(_) => (false, Vec::new()),
+                },
+                None => (false, Vec::new()),
+            };
+            decks.push(MemoryArenaDeck {
+                deck_id,
+                name,
+                format,
+                description,
+                deck_tile_id,
+                deck_art_id,
+                is_favorite,
+                is_companion_valid,
+                card_back: card_back.chars().take(120).collect(),
+                avatar: avatar.chars().take(120).collect(),
+                pet: pet.chars().take(120).collect(),
+                last_played: clean_date(attr("LastPlayed")),
+                last_updated: clean_date(attr("LastUpdated")),
+                is_net_deck,
+                has_contents,
+                cards,
+            });
+        }
+        decks.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.deck_id.cmp(&b.deck_id)));
+        Ok(ArenaDecksSection { decks })
+    }
+
+    fn arena_node_flags(
+        rt: &Runtime,
+        hpa: Object,
+        flags: &mut std::collections::BTreeMap<(String, String), (bool, bool, bool, bool, bool)>,
+    ) {
+        for (field, slot) in [
+            ("CloseToComplete", 0usize), ("RecentlyProgressed", 1), ("OneShots", 2),
+            ("Claimable", 3), ("Favorites", 4),
+        ] {
+            let list = read_object_field_any(
+                rt,
+                hpa,
+                &[field, &format!("<{field}>k__BackingField")],
+            )
+            .ok()
+            .flatten();
+            let Some(list) = list else { continue };
+            let Ok(items) = rt.list_objects(list, 500) else { continue };
+            for item in items {
+                let Ok(Some(graph)) = rt.object_string(item, "GraphId") else { continue };
+                let Ok(Some(node)) = rt.object_string(item, "NodeId") else { continue };
+                if graph.is_empty() || node.is_empty() || graph.len() > 128 || node.len() > 160 {
+                    continue;
+                }
+                let e = flags.entry((graph, node)).or_insert((false, false, false, false, false));
+                match slot {
+                    0 => e.0 = true, 1 => e.1 = true, 2 => e.2 = true, 3 => e.3 = true,
+                    _ => e.4 = true,
+                }
+            }
+        }
+    }
+
+    fn read_arena_node_state(
+        rt: &Runtime,
+        node: Object,
+        out: &mut MemoryArenaAchievementNode,
+    ) {
+        if let Ok(status) = rt.instance_i32(node, "Status") {
+            if (-1..=10).contains(&status) {
+                out.status = Some(status);
+                out.status_label = match status {
+                    2 => "completed", 1 => "in_progress", 0 => "locked", _ => "unknown",
+                }.to_string();
+            }
+        }
+        if out.progress_kind.is_none() {
+            let attempts: [(&str, &str, &str); 6] = [
+                ("MatchAchievementNodeState", "CurrentProgress", "match"),
+                ("ProgressNodeState", "CurrentProgress", "progress"),
+                ("QuestNodeState", "CurrentProgress", "quest"),
+                ("CPCMessageNodeState", "CurrentProgress", "progress"),
+                ("FamiliarMatchState", "MatchesPlayed", "match"),
+                ("QueueMatchState", "SuccessfulAttempts", "match"),
+            ];
+            for (obj_field, value_field, kind) in attempts {
+                if let Ok(Some(sub)) = rt.object_field(node, obj_field) {
+                    if let Ok(v) = rt.instance_i32(sub, value_field) {
+                        if (0..=1_000_000_000).contains(&v) {
+                            out.progress_kind = Some(kind.to_string());
+                            out.current_progress = Some(v as i64);
+                            break;
+                        }
+                    }
+                }
+            }
+            if out.progress_kind.is_none() {
+                if let Ok(Some(sub)) = rt.object_field(node, "ThresholdNodeState") {
+                    if let Ok(v) = rt.instance_f64(sub, "LatestProgress") {
+                        if v.is_finite() && (0.0..=1_000_000.0).contains(&v) {
+                            out.progress_kind = Some("threshold".to_string());
+                            out.threshold_progress = Some(v);
+                            if let Ok(i) = rt.instance_i32(sub, "IntegerProgress") {
+                                if (0..=1_000_000_000).contains(&i) {
+                                    out.current_progress = Some(i as i64);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if out.completed_at.is_none() {
+            if let Ok(Some(hist)) = rt.object_field(node, "ProgressionHistoryStateDataState") {
+                if let Ok(Some(ts)) = read_dotnet_datetime_opt(rt, hist, "progressedDateTimeUTC") {
+                    out.completed_at = Some(ts);
+                }
+            }
+        }
+    }
+
+    fn read_mastery_progress(
+        rt: &Runtime,
+        papa: Option<Object>,
+    ) -> Result<MasteryProgressSection, WalkError> {
+        let papa = papa.ok_or(WalkError::NotLoggedIn)?;
+        let provider = rt
+            .object_field(papa, "<MasteryPassProvider>k__BackingField")?
+            .ok_or(WalkError::NotLoggedIn)?;
+        let strategy = rt
+            .object_field(provider, "_strategy")?
+            .ok_or(WalkError::NotLoggedIn)?;
+        let track = rt
+            .object_field(strategy, "_currentBpTrack")?
+            .ok_or(WalkError::NotVisible)?;
+
+        let pass_id = rt
+            .object_string(track, "<Name>k__BackingField")?
+            .or_else(|| rt.object_string(track, "Name").ok().flatten())
+            .filter(|s| s.starts_with("BattlePass_"))
+            .ok_or_else(|| WalkError::Layout("current BattlePass track name was missing".into()))?;
+        let set_code = pass_id
+            .strip_prefix("BattlePass_")
+            .map(|s| s.to_uppercase())
+            .filter(|s| (2..=6).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric()))
+            .ok_or_else(|| WalkError::Layout(format!("implausible mastery track {pass_id:?}")))?;
+
+        let levels_obj = read_object_field_any(
+            rt,
+            track,
+            &["<Levels>k__BackingField", "Levels"],
+        )?
+        .ok_or(WalkError::NotVisible)?;
+        let levels = rt.list_objects(levels_obj, 300)?;
+        if levels.len() < 30 {
+            return Err(WalkError::Layout(format!(
+                "mastery progression track has only {} levels",
+                levels.len()
+            )));
+        }
+
+        let mut parsed: Vec<(u32, i32, bool, Option<u32>)> = Vec::with_capacity(levels.len());
+        let mut claimed_levels = Vec::new();
+        let mut max_level = 0u32;
+        for (i, level_obj) in levels.iter().enumerate() {
+            let raw_level = rt.instance_i32(*level_obj, "RawLevel")?;
+            if raw_level < 1 || raw_level > 300 {
+                return Err(WalkError::Layout(format!(
+                    "mastery progression level at index {i} was {raw_level}"
+                )));
+            }
+            let exp = rt.instance_i32(*level_obj, "EXPProgressIfIsCurrent")?;
+            if !(0..=1_000_000).contains(&exp) {
+                return Err(WalkError::Layout(format!(
+                    "mastery level {raw_level} EXP progress was implausible ({exp})"
+                )));
+            }
+            let complete = rt.instance_bool(*level_obj, "IsProgressionComplete")?;
+            let xp_for_level = rt
+                .object_field(*level_obj, "ServerLevel")
+                .ok()
+                .flatten()
+                .and_then(|server| rt.instance_i32(server, "xpToComplete").ok())
+                .filter(|v| (1..=100_000).contains(v))
+                .map(|v| v as u32);
+            let raw_u = raw_level as u32;
+            max_level = max_level.max(raw_u);
+            if complete {
+                claimed_levels.push(raw_u);
+            }
+            parsed.push((raw_u, exp, complete, xp_for_level));
+        }
+        parsed.sort_by_key(|(level, _, _, _)| *level);
+
+        let prop_current_level = rt
+            .instance_i32(track, "<CurrentLevel>k__BackingField")
+            .ok()
+            .filter(|v| (0..=300).contains(v))
+            .map(|v| v as u32);
+        let prop_current_index = rt
+            .instance_i32(track, "<CurrentLevelIndex>k__BackingField")
+            .ok()
+            .filter(|v| (-1..=300).contains(v));
+
+        let mut current = prop_current_level
+            .filter(|lvl| *lvl > 0)
+            .and_then(|lvl| parsed.iter().find(|(level, _, _, _)| *level == lvl).copied());
+        if current.is_none() {
+            if let Some(idx) = prop_current_index {
+                if idx >= 0 {
+                    current = parsed.get(idx as usize).copied();
+                }
+            }
+        }
+        if current.is_none() {
+            current = parsed.iter().find(|(_, _, complete, _)| !*complete).copied();
+        }
+        if current.is_none() {
+            current = parsed.last().copied();
+        }
+        let (current_level, current_xp, _, xp_for_level) = current.ok_or_else(|| {
+            WalkError::Layout("mastery progression track had no usable level".into())
+        })?;
+        // `IsProgressionComplete` is not populated on every client state;
+        // levels below the current level are complete in Arena, matching the
+        // graph's `Completed` nodes.
+        for (raw_u, _, complete, _) in &parsed {
+            if *complete || *raw_u < current_level {
+                claimed_levels.push(*raw_u);
+            }
+        }
+        claimed_levels.sort_unstable();
+        claimed_levels.dedup();
+        let xp_per_level = xp_for_level.unwrap_or(1000);
+
+        let orbs = rt
+            .instance_i32(track, "<NumberOrbs>k__BackingField")
+            .ok()
+            .filter(|v| (0..=1_000_000).contains(v))
+            .map(|v| v as u32);
+        let player_hit_max_level = rt
+            .instance_bool(track, "<PlayerHitMaxLevel>k__BackingField")
+            .unwrap_or(false);
+        let expiration_time = read_dotnet_datetime_opt(
+            rt,
+            track,
+            "<ExpirationTime>k__BackingField",
+        )
+        .ok()
+        .flatten();
+
+        Ok(MasteryProgressSection {
+            set_code,
+            pass_id,
+            current_level,
+            current_xp: current_xp as u32,
+            xp_per_level,
+            claimed_levels,
+            max_level,
+            orbs,
+            player_hit_max_level,
+            expiration_time,
+        })
     }
 
     static MASTERY_VIEW_CACHE: Mutex<Option<(u32, u64)>> = Mutex::new(None);
@@ -1022,6 +2066,12 @@ mod linux_impl {
             quests: Section::err("uninitialized", "not read"),
             reward_tracks: Section::err("uninitialized", "not read"),
             mastery_rewards: Section::err("uninitialized", "not read"),
+            periodic_rewards: Section::err("uninitialized", "not read"),
+            mastery_progress: Section::err("uninitialized", "not read"),
+            arena_achievements: Section::err("uninitialized", "not read"),
+            arena_decks: Section::err("uninitialized", "not read"),
+            cosmetics: Section::err("uninitialized", "not read"),
+            inventory_updates: Section::err("uninitialized", "not read"),
         };
 
         let mut root_err: Option<SectionError> = None;
@@ -1069,6 +2119,8 @@ mod linux_impl {
             Ok(service) => {
                 snapshot.collection = from_walk(read_collection(&rt, service));
                 snapshot.inventory = from_walk(read_inventory(&rt, service));
+                snapshot.cosmetics = from_walk(read_cosmetics(&rt, service, papa));
+                snapshot.inventory_updates = from_walk(read_inventory_updates(&rt, service));
             }
             Err(e) => {
                 let se = root_err.clone().unwrap_or_else(|| {
@@ -1083,6 +2135,8 @@ mod linux_impl {
                 });
                 snapshot.collection = Section::err(&se.error, &se.detail);
                 snapshot.inventory = Section::err(&se.error, &se.detail);
+                snapshot.cosmetics = Section::err(&se.error, &se.detail);
+                snapshot.inventory_updates = Section::err(&se.error, &se.detail);
             }
         }
 
@@ -1091,6 +2145,9 @@ mod linux_impl {
                 snapshot.rank = from_walk(read_rank(&rt, w));
                 snapshot.quests = from_walk(read_quests(&rt, w));
                 snapshot.reward_tracks = from_walk(read_reward_tracks(&rt, w));
+                snapshot.periodic_rewards = from_walk(read_periodic_rewards(&rt, w));
+                snapshot.arena_achievements = from_walk(read_arena_achievements(&rt, w));
+                snapshot.arena_decks = Section::err("removed", "Arena Decks feature was removed");
                 snapshot.mastery_rewards = if capture_mastery {
                     from_walk(read_mastery_rewards(&rt))
                 } else {
@@ -1105,12 +2162,18 @@ mod linux_impl {
                 snapshot.rank = Section::err(&se.error, &se.detail);
                 snapshot.quests = Section::err(&se.error, &se.detail);
                 snapshot.reward_tracks = Section::err(&se.error, &se.detail);
+                snapshot.periodic_rewards = Section::err(&se.error, &se.detail);
+                snapshot.arena_achievements = Section::err(&se.error, &se.detail);
+                snapshot.arena_decks = Section::err("removed", "Arena Decks feature was removed");
                 snapshot.mastery_rewards = Section::err(
                     "not_visible",
                     "Open the Mastery Pass screen in Arena to capture its reward schedule",
                 );
             }
         }
+        // Mastery progression comes from PAPA's persistent provider and is
+        // available in menus without opening the RewardTrack screen.
+        snapshot.mastery_progress = from_walk(read_mastery_progress(&rt, papa));
 
         snapshot
     }
@@ -1740,6 +2803,106 @@ mod tests {
             rank: Section::err("in_match", "menus only"),
             quests: Section::err("in_match", "menus only"),
             reward_tracks: Section::err("in_match", "menus only"),
+            periodic_rewards: Section::Ok {
+                data: PeriodicRewardsSection {
+                    daily_reset: "2026-12-28T09:00:00Z".to_string(),
+                    weekly_reset: "2027-01-03T09:00:00Z".to_string(),
+                },
+            },
+            mastery_progress: Section::Ok {
+                data: MasteryProgressSection {
+                    set_code: "TRK".to_string(),
+                    pass_id: "BattlePass_TRK".to_string(),
+                    current_level: 54,
+                    current_xp: 575,
+                    xp_per_level: 1000,
+                    claimed_levels: (1..54).collect(),
+                    max_level: 80,
+                    orbs: Some(1),
+                    player_hit_max_level: false,
+                    expiration_time: Some("2027-02-02T12:00:00+00:00".to_string()),
+                },
+            },
+            arena_achievements: Section::Ok {
+                data: ArenaAchievementsSection {
+                    nodes: vec![MemoryArenaAchievementNode {
+                        graph_id: "Achievements_Core".to_string(),
+                        node_id: "StandardMageTier2".to_string(),
+                        status: Some(1),
+                        status_label: "in_progress".to_string(),
+                        progress_kind: Some("match".to_string()),
+                        current_progress: Some(136),
+                        max_progress: None,
+                        threshold_progress: None,
+                        completed_at: None,
+                        is_close_to_complete: true,
+                        is_recently_progressed: false,
+                        is_one_shot: false,
+                        is_claimable: false,
+                        is_favorite: false,
+                    }],
+                    achievement_sets: vec!["Achievements_Core".to_string()],
+                },
+            },
+            arena_decks: Section::Ok {
+                data: ArenaDecksSection {
+                    decks: vec![MemoryArenaDeck {
+                        deck_id: "82aba1f7-058c-47af-bf66-cb5f7dbd070d".to_string(),
+                        name: "Test Arena Deck".to_string(),
+                        format: "HistoricBrawl".to_string(),
+                        description: String::new(),
+                        deck_tile_id: 1,
+                        deck_art_id: 2,
+                        is_favorite: true,
+                        is_companion_valid: false,
+                        card_back: String::new(),
+                        avatar: String::new(),
+                        pet: String::new(),
+                        last_played: Some("2026-11-29T21:38:34".to_string()),
+                        last_updated: None,
+                        is_net_deck: false,
+                        has_contents: true,
+                        cards: vec![MemoryArenaDeckCard {
+                            grp_id: 73820,
+                            quantity: 1,
+                            pile: "main".to_string(),
+                        }],
+                    }],
+                },
+            },
+            cosmetics: Section::Ok {
+                data: CosmeticsSection {
+                    art_styles: vec![MemoryCardStyle {
+                        id: "94623.DA".to_string(),
+                        art_id: 94623,
+                        variant: "DA".to_string(),
+                        explicit_grp_ids: vec![],
+                        acquisition_flags: 0,
+                    }],
+                    avatars: vec![MemoryCosmeticItem {
+                        id: "Avatar_Basic_Kilo_EOE".to_string(),
+                        ..Default::default()
+                    }],
+                    pets: vec![],
+                    sleeves: vec![],
+                    emotes: vec![],
+                    titles: vec![],
+                    equipped: MemoryEquippedCosmetics {
+                        avatar: Some("Avatar_Basic_Kilo_EOE".to_string()),
+                        ..Default::default()
+                    },
+                },
+            },
+            inventory_updates: Section::Ok {
+                data: InventoryUpdatesSection {
+                    updates: vec![MemoryInventoryUpdate {
+                        source: 1,
+                        xp_gained: 500,
+                        gold_delta: 750,
+                        ..Default::default()
+                    }],
+                },
+            },
             mastery_rewards: Section::Ok {
                 data: MasteryRewardsSection {
                     set_code: "TRK".to_string(),

@@ -63,11 +63,94 @@ pub struct PlayerEconomyRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct BoosterCardDetail {
+    pub grp_id: u32,
+    pub added_to_inventory: bool,
+    /// True when this was the player's first copy of the card (owned_count == 0 before opening).
+    #[serde(default)]
+    pub is_first: bool,
+    pub vault_progress: Option<f64>,
+    pub gold_awarded: u32,
+    pub gems_awarded: u32,
+    pub set_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct BoosterOpeningRecord {
     pub pack_id: Option<String>,
     pub cards_added: Vec<u32>,
     pub wildcards: std::collections::HashMap<String, u32>,
     pub vault_progress_delta: Option<f64>,
+    #[serde(default)]
+    pub set_code: Option<String>,
+    #[serde(default)]
+    pub pack_kind: Option<String>,
+    #[serde(default)]
+    pub pack_count: u32,
+    #[serde(default)]
+    pub cards_detail: Vec<BoosterCardDetail>,
+    #[serde(default)]
+    pub gold_awarded: u32,
+    #[serde(default)]
+    pub gems_awarded: u32,
+    #[serde(default)]
+    pub collation_id: Option<u32>,
+    #[serde(default)]
+    pub cards_opened_count: u32,
+    #[serde(default)]
+    pub wheel_rewards: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct CosmeticEntryRecord {
+    pub kind: String,
+    pub item_id: String,
+    pub art_id: Option<u32>,
+    pub variant: Option<String>,
+    pub name: Option<String>,
+    pub category: Option<String>,
+    pub loc_key: Option<String>,
+    pub explicit_grp_ids: Vec<u32>,
+    pub acquisition_flags: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct CosmeticEquippedRecord {
+    pub avatar: Option<String>,
+    pub card_back: Option<String>,
+    pub pet: Option<String>,
+    pub title: Option<String>,
+    pub emotes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct CosmeticsUpdateRecord {
+    pub items: Vec<CosmeticEntryRecord>,
+    pub equipped: Option<CosmeticEquippedRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct ArenaAchievementRecord {
+    pub graph_id: String,
+    pub node_id: String,
+    pub status: Option<i32>,
+    pub status_label: String,
+    pub progress_kind: Option<String>,
+    pub current_progress: Option<i64>,
+    pub max_progress: Option<i64>,
+    pub threshold_progress: Option<f64>,
+    pub completed_at: Option<String>,
+    pub is_close_to_complete: bool,
+    pub is_recently_progressed: bool,
+    pub is_one_shot: bool,
+    pub is_claimable: bool,
+    pub is_favorite: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct ArenaAchievementsUpdate {
+    pub nodes: Vec<ArenaAchievementRecord>,
+    pub achievement_sets: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -90,11 +173,17 @@ pub struct PlayerRankRecord {
     pub constructed_step: i32,       // 0 to 6
     pub constructed_wins: i32,
     pub constructed_losses: i32,
+    pub constructed_draws: i32,
+    pub constructed_percentile: f32,
+    pub constructed_leaderboard_place: i32,
     pub limited_tier: String,
     pub limited_level: i32,
     pub limited_step: i32,
     pub limited_wins: i32,
     pub limited_losses: i32,
+    pub limited_draws: i32,
+    pub limited_percentile: f32,
+    pub limited_leaderboard_place: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -134,6 +223,8 @@ pub enum ParsedEvent {
     MatchCompleted { match_id: String, winning_team_id: u32, reason: String },
     InventoryUpdate(PlayerEconomyRecord),
     BoosterOpened(BoosterOpeningRecord),
+    ArenaAchievementsUpdate(ArenaAchievementsUpdate),
+    CosmeticsUpdate(CosmeticsUpdateRecord),
     QuestUpdate {
         quests: Vec<RawQuestData>,
         can_swap: bool,
@@ -769,38 +860,49 @@ pub fn parse_line(line: &str) -> ParsedEvent {
         }
     }
 
-    // 6. Player Inventory & Periodic Rewards (StartHook / EventJoin / Store / Claim / PeriodicRewardsGetStatus)
+    // 6. Player Inventory, Periodic Rewards & Arena Achievements (StartHook / EventJoin / Store / Claim / PeriodicRewardsGetStatus)
     if line.contains("InventoryInfo")
         || line.contains("inventoryInfo")
         || line.contains("ClientPeriodicRewards")
         || line.contains("clientPeriodicRewards")
         || line.contains("PeriodicRewardsGetStatus")
         || line.contains("_dailyRewardResetTimestamp")
+        || line.contains("HomePageAchievements")
+        || line.contains("UpdatedGraphs")
+        || line.contains("Achievements_")
+        || line.contains("\"Cosmetics\"")
     {
         if let Some(start) = line.find('{') {
             let json_str = &line[start..];
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) {
-                let maybe_eco = extract_inventory_info(&v).map(ParsedEvent::InventoryUpdate);
-                let maybe_rewards = extract_periodic_rewards(&v);
-
-                match (maybe_eco, maybe_rewards) {
-                    (Some(eco), Some(rewards)) => {
-                        return ParsedEvent::Compound(vec![eco, rewards]);
-                    }
-                    (Some(eco), None) => {
-                        return eco;
-                    }
-                    (None, Some(rewards)) => {
-                        return rewards;
-                    }
-                    (None, None) => {}
+                let mut events: Vec<ParsedEvent> = Vec::new();
+                if let Some(eco) = extract_inventory_info(&v) {
+                    events.push(ParsedEvent::InventoryUpdate(eco));
+                }
+                if let Some(rewards) = extract_periodic_rewards(&v) {
+                    events.push(rewards);
+                }
+                if let Some(ach) = extract_arena_achievements(&v) {
+                    events.push(ParsedEvent::ArenaAchievementsUpdate(ach));
+                }
+                if let Some(booster) = extract_booster_opening(&v) {
+                    events.push(ParsedEvent::BoosterOpened(booster));
+                }
+                if let Some(cosmetics) = extract_cosmetics_update(&v) {
+                    events.push(ParsedEvent::CosmeticsUpdate(cosmetics));
+                }
+                if events.len() == 1 {
+                    return events.pop().unwrap();
+                } else if events.len() > 1 {
+                    return ParsedEvent::Compound(events);
                 }
             }
         }
     }
 
-    // 7. Booster Pack Opening (OpenBooster / CardsAdded)
-    if line.contains("OpenBooster") || line.contains("openBooster") || line.contains("CardsAdded") || line.contains("cardsAdded") {
+    // 7. Booster Pack Opening (OpenBooster / CrackBoostersV3 / cardsOpened)
+    if line.contains("OpenBooster") || line.contains("openBooster") || line.contains("CardsAdded") || line.contains("cardsAdded")
+        || line.contains("CrackBoosters") || line.contains("cardsOpened") {
         if let Some(start) = line.find('{') {
             let json_str = &line[start..];
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) {
@@ -911,6 +1013,18 @@ pub fn extract_rank_info(v: &serde_json::Value) -> Option<PlayerRankRecord> {
         .or_else(|| payload.get("ConstructedMatchesLost"))
         .and_then(|l| l.as_i64())
         .unwrap_or(0) as i32;
+    let constructed_draws = payload.get("constructedMatchesDrawn")
+        .or_else(|| payload.get("ConstructedMatchesDrawn"))
+        .and_then(|l| l.as_i64())
+        .unwrap_or(0) as i32;
+    let constructed_percentile = payload.get("constructedPercentile")
+        .or_else(|| payload.get("ConstructedPercentile"))
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0) as f32;
+    let constructed_leaderboard_place = payload.get("constructedLeaderboardPlace")
+        .or_else(|| payload.get("ConstructedLeaderboardPlace"))
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0) as i32;
 
     let limited_tier = payload.get("limitedClass")
         .or_else(|| payload.get("LimitedClass"))
@@ -933,6 +1047,18 @@ pub fn extract_rank_info(v: &serde_json::Value) -> Option<PlayerRankRecord> {
         .or_else(|| payload.get("LimitedMatchesLost"))
         .and_then(|l| l.as_i64())
         .unwrap_or(0) as i32;
+    let limited_draws = payload.get("limitedMatchesDrawn")
+        .or_else(|| payload.get("LimitedMatchesDrawn"))
+        .and_then(|l| l.as_i64())
+        .unwrap_or(0) as i32;
+    let limited_percentile = payload.get("limitedPercentile")
+        .or_else(|| payload.get("LimitedPercentile"))
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0) as f32;
+    let limited_leaderboard_place = payload.get("limitedLeaderboardPlace")
+        .or_else(|| payload.get("LimitedLeaderboardPlace"))
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0) as i32;
 
     Some(PlayerRankRecord {
         season_ordinal,
@@ -941,11 +1067,17 @@ pub fn extract_rank_info(v: &serde_json::Value) -> Option<PlayerRankRecord> {
         constructed_step,
         constructed_wins,
         constructed_losses,
+        constructed_draws,
+        constructed_percentile,
+        constructed_leaderboard_place,
         limited_tier,
         limited_level,
         limited_step,
         limited_wins,
         limited_losses,
+        limited_draws,
+        limited_percentile,
+        limited_leaderboard_place,
     })
 }
 
@@ -962,14 +1094,22 @@ pub fn extract_season_details(v: &serde_json::Value) -> Option<SeasonDetailsReco
     let season_ordinal = current_season.get("seasonOrdinal")
         .or_else(|| current_season.get("SeasonOrdinal"))
         .and_then(|s| s.as_i64())?;
+    fn normalize_utc(raw: &str) -> String {
+        let s = raw.trim();
+        if s.len() == 19 && s.contains('T') && !s.contains('+') && !s.ends_with('Z') {
+            format!("{s}Z")
+        } else {
+            s.to_string()
+        }
+    }
     let season_start_time = current_season.get("seasonStartTime")
         .or_else(|| current_season.get("SeasonStartTime"))
         .and_then(|s| s.as_str())
-        .map(|s| s.to_string());
+        .map(normalize_utc);
     let season_end_time = current_season.get("seasonEndTime")
         .or_else(|| current_season.get("SeasonEndTime"))
         .and_then(|s| s.as_str())
-        .map(|s| s.to_string());
+        .map(normalize_utc);
 
     Some(SeasonDetailsRecord {
         season_ordinal,
@@ -1198,43 +1338,494 @@ pub fn extract_periodic_rewards(v: &serde_json::Value) -> Option<ParsedEvent> {
     None
 }
 
-pub fn extract_booster_opening(v: &serde_json::Value) -> Option<BoosterOpeningRecord> {
-    let payload = v.get("payload")
+fn arena_status(obj: &serde_json::Value) -> (Option<i32>, String) {
+    let status_int = obj
+        .get("StatusInternal")
+        .or_else(|| obj.get("statusInternal"))
+        .or_else(|| obj.get("Status"))
+        .and_then(|v| v.as_i64())
+        .map(|v| v as i32);
+    if let Some(raw) = obj.get("Status").and_then(|v| v.as_str()) {
+        let lower = raw.to_ascii_lowercase();
+        let label = match lower.as_str() {
+            "completed" => "completed",
+            "available" | "in_progress" | "inprogress" => "in_progress",
+            "locked" => "locked",
+            "claimable" => "claimable",
+            _ => "unknown",
+        };
+        return (status_int, label.to_string());
+    }
+    let label = match status_int {
+        Some(2) => "completed",
+        Some(1) => "in_progress",
+        Some(0) => "locked",
+        _ => "unknown",
+    };
+    (status_int, label.to_string())
+}
+
+fn arena_progress(obj: &serde_json::Value) -> (Option<String>, Option<i64>, Option<i64>, Option<f64>) {
+    if let Some(ds) = obj.get("MatchAchievementNodeState").and_then(|v| v.as_object()) {
+        if let Some(cur) = ds.get("CurrentProgress").and_then(|v| v.as_i64()) {
+            return (Some("match".to_string()), Some(cur), None, None);
+        }
+    }
+    if let Some(ds) = obj.get("ProgressNodeState").and_then(|v| v.as_object()) {
+        if let Some(cur) = ds.get("CurrentProgress").and_then(|v| v.as_i64()) {
+            return (Some("progress".to_string()), Some(cur), None, None);
+        }
+    }
+    if let Some(ds) = obj.get("ThresholdNodeState").and_then(|v| v.as_object()) {
+        let latest = ds.get("LatestProgress").and_then(|v| v.as_f64());
+        let integer = ds.get("IntegerProgress").and_then(|v| v.as_i64());
+        if latest.is_some() || integer.is_some() {
+            return (Some("threshold".to_string()), integer, None, latest);
+        }
+    }
+    if let Some(ds) = obj.get("QuestNodeState").and_then(|v| v.as_object()) {
+        if let Some(cur) = ds.get("CurrentProgress").and_then(|v| v.as_i64()) {
+            return (Some("quest".to_string()), Some(cur), None, None);
+        }
+    }
+    if let Some(ds) = obj.get("CPCMessageNodeState").and_then(|v| v.as_object()) {
+        if let Some(cur) = ds.get("CurrentProgress").and_then(|v| v.as_i64()) {
+            return (Some("progress".to_string()), Some(cur), None, None);
+        }
+    }
+    if let Some(ds) = obj.get("FamiliarMatchState").and_then(|v| v.as_object()) {
+        if let Some(cur) = ds.get("MatchesPlayed").and_then(|v| v.as_i64()) {
+            return (Some("match".to_string()), Some(cur), None, None);
+        }
+    }
+    if let Some(ds) = obj.get("QueueMatchState").and_then(|v| v.as_object()) {
+        if let Some(cur) = ds.get("SuccessfulAttempts").and_then(|v| v.as_i64()) {
+            return (Some("match".to_string()), Some(cur), None, None);
+        }
+    }
+    (None, None, None, None)
+}
+
+fn arena_progressed_at(obj: &serde_json::Value) -> Option<String> {
+    let ds = obj.get("ProgressionHistoryStateDataState")?;
+    for key in ["ProgressedDateTimeUTCInternal", "progressedDateTimeUTC"] {
+        if let Some(s) = ds.get(key).and_then(|v| v.as_str()) {
+            let s = s.trim();
+            if !s.is_empty() && !s.starts_with("0001-01-01") {
+                return Some(s.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn merge_arena_node(
+    map: &mut std::collections::BTreeMap<(String, String), ArenaAchievementRecord>,
+    graph_id: &str,
+    node_id: &str,
+    obj: Option<&serde_json::Value>,
+    flag: Option<&str>,
+) {
+    if graph_id.is_empty() || node_id.is_empty() {
+        return;
+    }
+    if node_id.starts_with("---META_") || node_id.starts_with("--META_") || node_id.ends_with("Reward") {
+        return;
+    }
+    let key = (graph_id.to_string(), node_id.to_string());
+    let entry = map.entry(key).or_insert_with(|| ArenaAchievementRecord {
+        graph_id: graph_id.to_string(),
+        node_id: node_id.to_string(),
+        status: None,
+        status_label: "unknown".to_string(),
+        progress_kind: None,
+        current_progress: None,
+        max_progress: None,
+        threshold_progress: None,
+        completed_at: None,
+        is_close_to_complete: false,
+        is_recently_progressed: false,
+        is_one_shot: false,
+        is_claimable: false,
+        is_favorite: false,
+    });
+    match flag {
+        Some("close") => entry.is_close_to_complete = true,
+        Some("recent") => entry.is_recently_progressed = true,
+        Some("one_shot") => entry.is_one_shot = true,
+        Some("claimable") => entry.is_claimable = true,
+        Some("favorite") => entry.is_favorite = true,
+        _ => {}
+    }
+    if let Some(obj) = obj {
+        if !obj.is_object() {
+            return;
+        }
+        let (status, label) = arena_status(obj);
+        if status.is_some() {
+            entry.status = status;
+        }
+        if label != "unknown" {
+            entry.status_label = label.to_string();
+        }
+        let (kind, current, max_progress, threshold) = arena_progress(obj);
+        if kind.is_some() && entry.progress_kind.is_none() {
+            entry.progress_kind = kind;
+        }
+        if current.is_some() {
+            entry.current_progress = current;
+        }
+        if max_progress.is_some() {
+            entry.max_progress = max_progress;
+        }
+        if threshold.is_some() {
+            entry.threshold_progress = threshold;
+        }
+        if let Some(done) = arena_progressed_at(obj) {
+            entry.completed_at = Some(done);
+        }
+    }
+}
+
+fn read_arena_node_states(
+    map: &mut std::collections::BTreeMap<(String, String), ArenaAchievementRecord>,
+    graph_id: &str,
+    node_states: &serde_json::Value,
+) {
+    let Some(nodes) = node_states.as_object() else { return };
+    for (node_id, state) in nodes {
+        merge_arena_node(map, graph_id, node_id, Some(state), None);
+    }
+}
+
+/// Parse Arena native achievement graph states from StartHook (`HomePageAchievements`
+/// + `UpdatedGraphs`) or a GraphGetGraphState response.
+pub fn extract_arena_achievements(v: &serde_json::Value) -> Option<ArenaAchievementsUpdate> {
+    let payload = v
+        .get("payload")
         .or_else(|| v.get("Payload"))
         .unwrap_or(v);
-    let target = payload.get("OpenBooster")
-        .or_else(|| payload.get("openBooster"))
-        .unwrap_or(payload);
+    let hpa = v
+        .get("HomePageAchievements")
+        .or_else(|| payload.get("HomePageAchievements"))
+        .or_else(|| v.get("homePageAchievements"))
+        .or_else(|| payload.get("homePageAchievements"));
+    let updated_graphs = v
+        .get("UpdatedGraphs")
+        .or_else(|| payload.get("UpdatedGraphs"))
+        .or_else(|| v.get("updatedGraphs"))
+        .or_else(|| payload.get("updatedGraphs"));
 
-    let cards_val = target.get("CardsAdded")
-        .or_else(|| target.get("cardsAdded"))
-        .or_else(|| target.get("Cards"))
-        .or_else(|| target.get("cards"))?;
+    if hpa.is_none() && updated_graphs.is_none() && v.get("NodeStates").is_none() {
+        return None;
+    }
 
-    let mut cards_added = Vec::new();
-    if let Some(arr) = cards_val.as_array() {
-        for c in arr {
-            if let Some(num) = c.as_u64() {
-                cards_added.push(num as u32);
-            } else if let Some(gid) = c.get("grpId").or_else(|| c.get("cardId")).or_else(|| c.get("id")).and_then(|x| x.as_u64()) {
-                cards_added.push(gid as u32);
+    let mut map: std::collections::BTreeMap<(String, String), ArenaAchievementRecord> =
+        std::collections::BTreeMap::new();
+
+    if let Some(hpa) = hpa {
+        if let Some(obj) = hpa.as_object() {
+            for (list_key, flag) in [
+                ("CloseToComplete", "close"),
+                ("RecentlyProgressed", "recent"),
+                ("OneShots", "one_shot"),
+                ("Claimable", "claimable"),
+                ("Favorites", "favorite"),
+            ] {
+                if let Some(items) = obj.get(list_key).and_then(|v| v.as_array()) {
+                    for item in items {
+                        let graph = item.get("GraphId").and_then(|v| v.as_str()).unwrap_or("");
+                        let node = item.get("NodeId").and_then(|v| v.as_str()).unwrap_or("");
+                        merge_arena_node(&mut map, graph, node, None, Some(flag));
+                    }
+                }
+            }
+            let sparse = obj
+                .get("SparseStatesInternal")
+                .or_else(|| obj.get("SparseStates"));
+            if let Some(graphs) = sparse.and_then(|v| v.as_object()) {
+                for (graph_id, graph_obj) in graphs {
+                    if let Some(node_states) = graph_obj.get("NodeStates") {
+                        read_arena_node_states(&mut map, graph_id, node_states);
+                    }
+                }
             }
         }
     }
 
+    if let Some(updated) = updated_graphs.and_then(|v| v.as_object()) {
+        for (graph_id, graph_obj) in updated {
+            if let Some(node_states) = graph_obj.get("NodeStates") {
+                read_arena_node_states(&mut map, graph_id, node_states);
+            }
+        }
+    }
+
+    // GraphGetGraphState response can be a single graph payload; caller context
+    // may not carry GraphId, so only treat it as Arena achievements when the
+    // payload itself identifies an Achievements_ graph.
+    if let Some(graph_id) = v
+        .get("GraphId")
+        .or_else(|| payload.get("GraphId"))
+        .and_then(|v| v.as_str())
+    {
+        if graph_id.starts_with("Achievements_") {
+            if let Some(nodes) = v
+                .get("NodeStates")
+                .or_else(|| payload.get("NodeStates"))
+            {
+                read_arena_node_states(&mut map, graph_id, nodes);
+            }
+        }
+    }
+
+    let nodes: Vec<ArenaAchievementRecord> = map.into_values().collect();
+    if nodes.is_empty() {
+        return None;
+    }
+    let mut sets: Vec<String> = nodes
+        .iter()
+        .map(|n| n.graph_id.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    sets.sort();
+    Some(ArenaAchievementsUpdate {
+        nodes,
+        achievement_sets: sets,
+    })
+}
+
+pub fn extract_cosmetics_update(v: &serde_json::Value) -> Option<CosmeticsUpdateRecord> {
+    let payload = v
+        .get("payload")
+        .or_else(|| v.get("Payload"))
+        .unwrap_or(v);
+    let inv = v
+        .get("InventoryInfo")
+        .or_else(|| v.get("inventoryInfo"))
+        .or_else(|| payload.get("InventoryInfo"))
+        .or_else(|| payload.get("inventoryInfo"));
+    let cos = inv
+        .and_then(|i| i.get("Cosmetics").or_else(|| i.get("cosmetics")))
+        .or_else(|| v.get("Cosmetics").or_else(|| v.get("cosmetics")))
+        .or_else(|| payload.get("Cosmetics").or_else(|| payload.get("cosmetics")))?;
+    let obj = cos.as_object()?;
+    let clean = |raw: Option<&serde_json::Value>, max: usize| -> Option<String> {
+        raw.and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty() && s.len() <= max && !s.chars().any(|c| c.is_control()))
+    };
+    let flags = |item: &serde_json::Value| -> i32 {
+        item.get("AcquisitionFlags")
+            .or_else(|| item.get("AcquisitionFlagsInternal"))
+            .or_else(|| item.get("acquisitionFlagsInternal"))
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0)
+            .clamp(0, 1_000_000) as i32
+    };
+    let mut items = Vec::new();
+    let mut add = |kind: &str, id: Option<String>, item: &serde_json::Value, art_id: Option<u32>, variant: Option<String>, name: Option<String>, category: Option<String>, loc_key: Option<String>| {
+        let Some(item_id) = id else { return };
+        let mut explicit_grp_ids = Vec::new();
+        if let Some(arr) = item.get("ExplicitGrpIds").and_then(|v| v.as_array()) {
+            for g in arr {
+                if let Some(gid) = g.as_u64() {
+                    if gid > 0 && gid < 10_000_000 {
+                        explicit_grp_ids.push(gid as u32);
+                    }
+                }
+            }
+        }
+        items.push(CosmeticEntryRecord {
+            kind: kind.to_string(),
+            item_id,
+            art_id,
+            variant,
+            name,
+            category,
+            loc_key,
+            explicit_grp_ids,
+            acquisition_flags: flags(item),
+        });
+    };
+
+    for (list_key, kind) in [
+        ("ArtStyles", "style"),
+        ("Avatars", "avatar"),
+        ("Pets", "pet"),
+        ("Sleeves", "sleeve"),
+        ("Emotes", "emote"),
+        ("Titles", "title"),
+    ] {
+        let Some(arr) = obj.get(list_key).and_then(|v| v.as_array()) else { continue };
+        for item in arr {
+            let id = clean(item.get("Id").or_else(|| item.get("id")), 160);
+            let art_id = if kind == "style" {
+                item.get("ArtId").and_then(|v| v.as_u64()).filter(|n| *n <= 10_000_000).map(|n| n as u32)
+            } else {
+                None
+            };
+            let variant = match kind {
+                "style" | "pet" => clean(item.get("Variant"), 40),
+                _ => None,
+            };
+            let name = match kind {
+                "pet" => clean(item.get("Name"), 160),
+                "title" => clean(item.get("InternalName"), 160),
+                _ => None,
+            };
+            let category = if kind == "emote" { clean(item.get("Category"), 120) } else { None };
+            let loc_key = if kind == "title" { clean(item.get("LocKey"), 200) } else { None };
+            add(kind, id, item, art_id, variant, name, category, loc_key);
+        }
+    }
+    if items.is_empty() {
+        return None;
+    }
+    items.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.item_id.cmp(&b.item_id)));
+    Some(CosmeticsUpdateRecord { items, equipped: None })
+}
+
+pub fn extract_booster_opening(v: &serde_json::Value) -> Option<BoosterOpeningRecord> {
+    let payload = v
+        .get("payload")
+        .or_else(|| v.get("Payload"))
+        .unwrap_or(v);
+    let inv = payload
+        .get("InventoryInfo")
+        .or_else(|| payload.get("inventoryInfo"))
+        .or_else(|| v.get("InventoryInfo"));
+    let target = payload
+        .get("OpenBooster")
+        .or_else(|| payload.get("openBooster"))
+        .or_else(|| payload.get("CrackBoostersV3"))
+        .or_else(|| inv)
+        .unwrap_or(payload);
+    let cards_val = target
+        .get("CardsAdded")
+        .or_else(|| target.get("cardsAdded"))
+        .or_else(|| target.get("Cards"))
+        .or_else(|| target.get("cards"))
+        .or_else(|| target.get("cardsOpened"))
+        .or_else(|| payload.get("cardsOpened"))
+        .or_else(|| inv.and_then(|i| i.get("cardsOpened")))?;
+
+    let mut cards_added = Vec::new();
+    let mut cards_detail = Vec::new();
+    if let Some(arr) = cards_val.as_array() {
+        for c in arr {
+            if let Some(num) = c.as_u64() {
+                if num > 0 && num < 10_000_000 {
+                    cards_added.push(num as u32);
+                    cards_detail.push(BoosterCardDetail {
+                        grp_id: num as u32,
+                        added_to_inventory: true,
+                        ..Default::default()
+                    });
+                }
+            } else if let Some(obj) = c.as_object() {
+                let grp = obj
+                    .get("grpId")
+                    .or_else(|| obj.get("cardId"))
+                    .or_else(|| obj.get("id"))
+                    .and_then(|x| x.as_u64())
+                    .unwrap_or(0);
+                if grp == 0 || grp >= 10_000_000 {
+                    continue;
+                }
+                let added = obj.get("addedToInventory").and_then(|v| v.as_bool()).unwrap_or(true);
+                let is_first = obj
+                    .get("isFirst")
+                    .or_else(|| obj.get("first"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let vault = obj.get("vaultProgress").and_then(|v| v.as_f64()).filter(|v| v.is_finite() && (0.0..=1000.0).contains(v));
+                let gold = obj.get("goldAwarded").and_then(|v| v.as_u64()).unwrap_or(0).min(1_000_000) as u32;
+                let gems = obj.get("gemsAwarded").and_then(|v| v.as_u64()).unwrap_or(0).min(1_000_000) as u32;
+                let set = obj
+                    .get("set")
+                    .or_else(|| obj.get("Set"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_uppercase())
+                    .filter(|s| (2..=6).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric()));
+                cards_added.push(grp as u32);
+                cards_detail.push(BoosterCardDetail {
+                    grp_id: grp as u32,
+                    added_to_inventory: added,
+                    is_first,
+                    vault_progress: vault,
+                    gold_awarded: gold,
+                    gems_awarded: gems,
+                    set_code: set,
+                });
+            }
+        }
+    }
     if cards_added.is_empty() {
         return None;
     }
 
-    let pack_id = target.get("BoosterId")
+    let pack_id = target
+        .get("BoosterId")
         .or_else(|| target.get("boosterId"))
         .or_else(|| target.get("packId"))
         .or_else(|| target.get("PackId"))
         .and_then(|s| s.as_str())
         .map(|s| s.to_string());
 
+    let set_code = [
+        target.get("SetCode"),
+        target.get("setCode"),
+        payload.get("SetCode"),
+        payload.get("setCode"),
+        inv.and_then(|i| i.get("SetCode")),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(|v| v.as_str())
+    .map(|s| s.trim().to_uppercase())
+    .find(|s| (2..=6).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric()))
+    .or_else(|| cards_detail.iter().find_map(|d| d.set_code.clone()));
+
+    let collation = target
+        .get("BoosterCollationId")
+        .or_else(|| target.get("boosterCollationId"))
+        .or_else(|| payload.get("BoosterCollationId"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let pack_kind = target
+        .get("packKind")
+        .or_else(|| target.get("PackKind"))
+        .or_else(|| target.get("boosterType"))
+        .or_else(|| target.get("BoosterType"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && s.len() <= 40)
+        .or_else(|| {
+            if collation >= 900_000 || set_code.as_deref() == Some("GOLDEN") {
+                Some("golden".to_string())
+            } else if set_code.is_some() {
+                Some("play".to_string())
+            } else {
+                None
+            }
+        });
+    let pack_count = target
+        .get("BoosterCount")
+        .or_else(|| target.get("boosterCount"))
+        .or_else(|| payload.get("BoosterCount"))
+        .or_else(|| payload.get("boosterCount"))
+        .and_then(|v| v.as_u64())
+        .map(|n| n.clamp(1, 100) as u32)
+        .unwrap_or(1);
+
     let mut wildcards = std::collections::HashMap::new();
-    if let Some(wc_obj) = target.get("Wildcards").or_else(|| target.get("wildcards")) {
+    if let Some(wc_obj) = target
+        .get("Wildcards")
+        .or_else(|| target.get("wildcards"))
+        .or_else(|| payload.get("wildcards"))
+    {
         if let Some(map) = wc_obj.as_object() {
             for (k, val) in map {
                 if let Some(cnt) = val.as_u64() {
@@ -1244,15 +1835,32 @@ pub fn extract_booster_opening(v: &serde_json::Value) -> Option<BoosterOpeningRe
         }
     }
 
-    let vault_progress_delta = target.get("VaultProgressDelta")
+    let summed_vault: f64 = cards_detail.iter().filter_map(|d| d.vault_progress).sum();
+    let vault_progress_delta = target
+        .get("VaultProgressDelta")
         .or_else(|| target.get("vaultProgressDelta"))
-        .and_then(|x| x.as_f64());
+        .or_else(|| payload.get("VaultProgressDelta"))
+        .or_else(|| payload.get("vaultProgressDelta"))
+        .and_then(|x| x.as_f64())
+        .or_else(|| if summed_vault > 0.0 { Some(summed_vault) } else { None });
+    let gold_awarded: u32 = cards_detail.iter().map(|d| d.gold_awarded).sum();
+    let gems_awarded: u32 = cards_detail.iter().map(|d| d.gems_awarded).sum();
 
+    let cards_opened_count = cards_detail.len() as u32;
     Some(BoosterOpeningRecord {
         pack_id,
         cards_added,
         wildcards,
         vault_progress_delta,
+        set_code,
+        pack_kind,
+        pack_count,
+        cards_detail,
+        gold_awarded,
+        gems_awarded,
+        collation_id: if collation > 0 { Some(collation as u32) } else { None },
+        cards_opened_count,
+        wheel_rewards: Vec::new(),
     })
 }
 
@@ -1931,8 +2539,8 @@ mod tests {
         match parse_line(line) {
             ParsedEvent::SeasonUpdate(season) => {
                 assert_eq!(season.season_ordinal, 93);
-                assert_eq!(season.season_start_time, Some("2026-08-31T19:05:00".to_string()));
-                assert_eq!(season.season_end_time, Some("2026-09-30T19:00:00".to_string()));
+                assert_eq!(season.season_start_time, Some("2026-08-31T19:05:00Z".to_string()));
+                assert_eq!(season.season_end_time, Some("2026-09-30T19:00:00Z".to_string()));
             }
             other => panic!("expected SeasonUpdate, got {:?}", other),
         }
@@ -1968,4 +2576,115 @@ mod tests {
             other => panic!("expected InventoryUpdate, got {:?}", other),
         }
     }
+    #[test]
+    fn test_extract_arena_achievements_from_start_hook() {
+        let line = r#"{
+          "HomePageAchievements": {
+            "CloseToComplete": [{"GraphId":"Achievements_Core","NodeId":"StandardMageTier2"}],
+            "RecentlyProgressed": [{"GraphId":"Achievements_Core","NodeId":"MythicChampion"}],
+            "OneShots": [{"GraphId":"Achievements_TRK","NodeId":"BoldlyGoWhere"}],
+            "Claimable": [{"GraphId":"Achievements_FRA","NodeId":"CollectorFRA"}],
+            "Favorites": [],
+            "SparseStatesInternal": {
+              "Achievements_Core": {"NodeStates": {
+                "StandardMageTier2": {"StatusInternal": 1, "MatchAchievementNodeState": {"CurrentProgress": 136}},
+                "MythicChampion": {"StatusInternal": 1, "ProgressionHistoryStateDataState": {"ProgressedDateTimeUTCInternal": "2026-12-22T03:04:04.148Z"}},
+                "LimitedMageTier2": {"StatusInternal": 2, "ProgressNodeState": {"CurrentProgress": 15}},
+                "--META_ArenaFormats": {"AccumulativePayoutState": {"Count": 10}}
+              }},
+              "Achievements_FRA": {"NodeStates": {
+                "CollectorFRA": {"StatusInternal": 1, "ThresholdNodeState": {"LatestProgress": 0.8642857142857143}}
+              }}
+            }
+          },
+          "UpdatedGraphs": {
+            "Achievements_Core": {"NodeStates": {
+              "StandardMageTier2": {"StatusInternal": 1, "MatchAchievementNodeState": {"CurrentProgress": 136}},
+              "RuleOfFive": {"StatusInternal": 1, "ProgressNodeState": {}},
+              "RuleOfFiveReward": {}
+            }}
+          }
+        }"#;
+        match parse_line(line) {
+            ParsedEvent::ArenaAchievementsUpdate(update) => {
+                let std = update.nodes.iter().find(|n| n.node_id == "StandardMageTier2").unwrap();
+                assert_eq!(std.status, Some(1));
+                assert_eq!(std.status_label, "in_progress");
+                assert_eq!(std.current_progress, Some(136));
+                assert!(std.is_close_to_complete);
+                let mythic = update.nodes.iter().find(|n| n.node_id == "MythicChampion").unwrap();
+                assert_eq!(mythic.completed_at.as_deref(), Some("2026-12-22T03:04:04.148Z"));
+                assert!(mythic.is_recently_progressed);
+                let collector = update.nodes.iter().find(|n| n.node_id == "CollectorFRA").unwrap();
+                assert_eq!(collector.progress_kind.as_deref(), Some("threshold"));
+                assert!(collector.is_claimable);
+                assert!((collector.threshold_progress.unwrap() - 0.8642857142857143).abs() < 1e-9);
+                let trk = update.nodes.iter().find(|n| n.node_id == "BoldlyGoWhere").unwrap();
+                assert!(trk.is_one_shot);
+                assert!(!update.nodes.iter().any(|n| n.node_id.contains("META") || n.node_id == "RuleOfFiveReward"));
+                assert!(update.achievement_sets.iter().any(|s| s == "Achievements_Core"));
+            }
+            other => panic!("expected ArenaAchievementsUpdate, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_extract_crack_boosters_v3_details() {
+        let line = r#"{"CrackBoostersV3":{"BoosterCount":2,"BoosterCollationId":100064,"SetCode":"TRK","cardsOpened":[{"grpId":91234,"addedToInventory":true,"vaultProgress":0.1,"goldAwarded":0,"gemsAwarded":0,"set":"TRK"},{"grpId":91235,"addedToInventory":false,"vaultProgress":0.2,"goldAwarded":0,"gemsAwarded":20,"set":"TRK"}]}}"#;
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        let booster = extract_booster_opening(&v).expect("booster opening");
+        assert_eq!(booster.cards_added, vec![91234, 91235]);
+        assert_eq!(booster.set_code.as_deref(), Some("TRK"));
+        assert_eq!(booster.pack_count, 2);
+        assert_eq!(booster.pack_kind.as_deref(), Some("play"));
+        assert_eq!(booster.gems_awarded, 20);
+        assert_eq!(booster.cards_detail.len(), 2);
+        assert!(booster.cards_detail[0].added_to_inventory);
+        assert!(!booster.cards_detail[1].added_to_inventory);
+        assert_eq!(booster.cards_detail[1].gems_awarded, 20);
+        assert!((booster.vault_progress_delta.unwrap() - 0.3).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_parse_line_compound_inventory_and_crack_boosters() {
+        let line = r#"{"InventoryInfo":{"SeqId":1,"Gems":1360,"Gold":87210,"TotalVaultProgress":2205,"WcTrackPosition":1,"WildCardCommons":157,"WildCardUnCommons":154,"WildCardRares":8,"WildCardMythics":3,"CustomTokens":{},"Boosters":[],"cardsOpened":[{"grpId":91234,"addedToInventory":true,"set":"TRK"}]}}"#;
+        match parse_line(line) {
+            ParsedEvent::Compound(events) => {
+                assert!(events.iter().any(|e| matches!(e, ParsedEvent::InventoryUpdate(_))));
+                assert!(events.iter().any(|e| matches!(e, ParsedEvent::BoosterOpened(b) if b.cards_added == vec![91234])));
+            }
+            other => panic!("expected compound inventory+booster, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_extract_cosmetics_update_from_inventory() {
+        let line = r#"{"InventoryInfo":{"SeqId":1,"Gold":100,"Gems":50,"Cosmetics":{"ArtStyles":[{"Id":"94623.DA","ArtId":94623,"Variant":"DA","ExplicitGrpIds":[]},{"Id":"400332.DA","ArtId":400332,"Variant":"DA","ExplicitGrpIds":[123],"AcquisitionFlagsInternal":4}],"Avatars":[{"Id":"Avatar_Basic_Kilo_EOE"}],"Pets":[{"Id":"M20_BattlePass.Level1","Name":"M20_BattlePass","Variant":"Level1","AcquisitionFlagsInternal":8}],"Sleeves":[{"Id":"CardBack_Winter2025"}],"Emotes":[{"Id":"Phrase_Basic_Hello","Category":"Greeting","AcquisitionFlagsInternal":1}],"Titles":[{"Id":"Title_GCore","InternalName":"Title_GCore","LocKey":"Titles/Core/ColorMasteryG","AcquisitionFlagsInternal":64}]}}}"#;
+        match parse_line(line) {
+            ParsedEvent::Compound(events) => {
+                let cos = events
+                    .iter()
+                    .find_map(|e| match e {
+                        ParsedEvent::CosmeticsUpdate(c) => Some(c),
+                        _ => None,
+                    })
+                    .expect("cosmetics event");
+                assert_eq!(cos.items.len(), 7);
+                let style = cos.items.iter().find(|i| i.item_id == "400332.DA").unwrap();
+                assert_eq!(style.kind, "style");
+                assert_eq!(style.art_id, Some(400332));
+                assert_eq!(style.explicit_grp_ids, vec![123]);
+                assert_eq!(style.acquisition_flags, 4);
+                let title = cos.items.iter().find(|i| i.item_id == "Title_GCore").unwrap();
+                assert_eq!(title.kind, "title");
+                assert_eq!(title.loc_key.as_deref(), Some("Titles/Core/ColorMasteryG"));
+                assert_eq!(title.acquisition_flags, 64);
+                let pet = cos.items.iter().find(|i| i.item_id == "M20_BattlePass.Level1").unwrap();
+                assert_eq!(pet.name.as_deref(), Some("M20_BattlePass"));
+                assert_eq!(pet.variant.as_deref(), Some("Level1"));
+            }
+            other => panic!("expected compound inventory+cosmetics, got {:?}", other),
+        }
+    }
+
 }

@@ -38,6 +38,22 @@ type LiveSyncReport = {
   rank: SectionOutcome;
   quests: SectionOutcome;
   reward_tracks: SectionOutcome;
+  mastery_rewards: SectionOutcome;
+  periodic_rewards: SectionOutcome;
+  mastery_progress: SectionOutcome;
+  arena_achievements: SectionOutcome;
+  cosmetics: SectionOutcome;
+  inventory_updates: SectionOutcome;
+};
+
+type ProfileSyncSectionRow = {
+  section: string;
+  source: string;
+  outcome: string;
+  error?: string | null;
+  detail?: string | null;
+  count?: number | null;
+  updated_at: string;
 };
 
 type LiveSyncStatus = {
@@ -85,15 +101,28 @@ const ERROR_LABELS: Record<string, string> = {
   no_pkexec: 'pkexec (polkit) is not installed, so Rhystic can’t ask for admin rights.',
   no_quests: 'Arena has not loaded daily quests yet.',
   not_ready: 'Reward-track reset times have not been learned from the log yet.',
+  unsupported: 'Update the rhystic-memread helper to read this section.',
   no_access: 'No read access is available.',
 };
 
-const SECTION_LABELS: { key: keyof Pick<LiveSyncReport, 'collection' | 'inventory' | 'rank' | 'quests' | 'reward_tracks'>; label: string }[] = [
+const SECTION_LABELS: {
+  key: keyof Pick<
+    LiveSyncReport,
+    'collection' | 'inventory' | 'rank' | 'quests' | 'reward_tracks' | 'mastery_rewards' | 'periodic_rewards' | 'mastery_progress' | 'arena_achievements' | 'cosmetics' | 'inventory_updates'
+  >;
+  label: string;
+}[] = [
   { key: 'collection', label: 'Collection ownership' },
   { key: 'inventory', label: 'Economy, wildcards & packs' },
   { key: 'rank', label: 'Ranked ladder' },
   { key: 'quests', label: 'Daily quests' },
+  { key: 'periodic_rewards', label: 'Reward reset timestamps' },
   { key: 'reward_tracks', label: 'Daily / weekly wins' },
+  { key: 'mastery_progress', label: 'Mastery progress' },
+  { key: 'mastery_rewards', label: 'Mastery reward schedule' },
+  { key: 'arena_achievements', label: 'Arena achievements' },
+  { key: 'cosmetics', label: 'Cosmetics & unlocks' },
+  { key: 'inventory_updates', label: 'Inventory activity feed' },
 ];
 
 const SNAPSHOT_KIND_LABELS: Record<string, string> = {
@@ -210,6 +239,7 @@ const outcomeStyle = (outcome: SectionOutcome['outcome']) => {
 export const LiveLibrarySyncPanel: React.FC = () => {
   const [status, setStatus] = useState<LiveSyncStatus | null>(null);
   const [snapshots, setSnapshots] = useState<CollectionSnapshotSummary[]>([]);
+  const [persistedSections, setPersistedSections] = useState<ProfileSyncSectionRow[]>([]);
   const [checking, setChecking] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [syncing, setSyncing] = useState<'direct' | 'elevated' | null>(null);
@@ -221,12 +251,14 @@ export const LiveLibrarySyncPanel: React.FC = () => {
   const refresh = useCallback(async () => {
     setChecking(true);
     try {
-      const [s, snaps] = await Promise.all([
+      const [s, snaps, persisted] = await Promise.all([
         invoke<LiveSyncStatus>('get_live_library_sync_status'),
         invoke<CollectionSnapshotSummary[]>('get_collection_snapshots', { limit: 12 }),
+        invoke<ProfileSyncSectionRow[]>('get_profile_sync_sections').catch(() => []),
       ]);
       setStatus(s);
       setSnapshots(snaps);
+      setPersistedSections(persisted || []);
     } catch (e) {
       setPanicMessage(String(e));
     } finally {
@@ -473,6 +505,34 @@ export const LiveLibrarySyncPanel: React.FC = () => {
           </div>
         </div>
 
+        {!lastSync && persistedSections.length > 0 && (
+          <div className="border-t border-white/10 pt-2 space-y-1.5">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+              Profile sections (last persisted sync)
+            </span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-1">
+              {persistedSections.map((row) => {
+                const style = outcomeStyle(row.outcome as SectionOutcome['outcome']);
+                return (
+                  <div key={row.section} className="flex items-start justify-between gap-3 border border-white/5 bg-black/20 px-2 py-1">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                        {row.section.replace(/_/g, ' ')}
+                      </span>
+                      <p className="text-[10px] font-sans text-neutral-500 break-words">
+                        {row.source} · {formatTime(row.updated_at)}
+                        {row.detail ? ` · ${row.detail}` : ''}
+                      </p>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider shrink-0" style={{ color: style.color }}>
+                      {style.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {lastSync && (
           <div className="border-t border-white/10 pt-2 space-y-1.5">
             <div className="flex items-center justify-between gap-4">

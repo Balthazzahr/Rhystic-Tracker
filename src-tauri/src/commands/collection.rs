@@ -961,6 +961,73 @@ pub async fn query_collection(
 }
 
 #[tauri::command]
+pub async fn get_cosmetics_inventory(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    let response = db.get_cosmetics_inventory().await.map_err(|e| e.to_string())?;
+    let mut value = serde_json::to_value(response).map_err(|e| e.to_string())?;
+
+    // Set release dates for pet/sleeve catalog metadata.
+    let date_rows = sqlx::query(
+        "SELECT UPPER(set_code) AS set_code, released_at FROM sets_metadata \
+         WHERE released_at IS NOT NULL AND TRIM(released_at) != ''",
+    )
+    .fetch_all(db.pool())
+    .await
+    .unwrap_or_default();
+    let mut set_dates: std::collections::HashMap<String, String> =
+        std::collections::HashMap::with_capacity(date_rows.len());
+    for r in date_rows {
+        if let (Ok(code), Ok(date)) = (
+            r.try_get::<String, _>("set_code"),
+            r.try_get::<Option<String>, _>("released_at"),
+        ) {
+            if let Some(d) = date.filter(|s| !s.trim().is_empty()) {
+                set_dates.insert(code.to_uppercase(), d);
+            }
+        }
+    }
+
+    // Avatar cache stems lets us omit unowned catalog avatars whose art is not
+    // present locally (prevents blank tiles in the gallery).
+    let avatar_dir = app
+        .path()
+        .app_config_dir()
+        .map(|d| d.join("avatars"))
+        .unwrap_or_default();
+    let available_avatars: std::collections::HashSet<String> =
+        std::fs::read_dir(&avatar_dir)
+            .ok()
+            .map(|rd| {
+                rd.filter_map(|e| e.ok())
+                    .filter_map(|e| {
+                        let p = e.path();
+                        if p.extension().and_then(|s| s.to_str()).map(|s| s.eq_ignore_ascii_case("png")).unwrap_or(false) {
+                            p.file_stem().and_then(|s| s.to_str()).map(|s| s.to_string())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+    crate::cosmetic_meta::enrich_cosmetics_json(&mut value, &set_dates, Some(&available_avatars)).await;
+    Ok(value)
+}
+
+#[tauri::command]
+pub async fn get_collection_completion() -> Result<serde_json::Value, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    db.get_collection_completion().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_set_completion_detail(set_code: String) -> Result<serde_json::Value, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    db.get_set_completion_detail(&set_code).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn get_collection(filters: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
     let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
     let filters = filters.unwrap_or_else(|| serde_json::json!({}));
@@ -977,7 +1044,7 @@ pub async fn get_set_metadata() -> Result<serde_json::Value, String> {
     let rows = sqlx::query(
         r#"
         SELECT DISTINCT c.set_code as set_code, sm.name as name, sm.released_at as released_at,
-               sm.icon_svg_uri as icon_svg_uri
+               sm.icon_svg_uri as icon_svg_uri, sm.set_type as set_type
         FROM cards_cache c
         JOIN (
             SELECT je.value->>'grp_id' as grp_id
@@ -998,6 +1065,7 @@ pub async fn get_set_metadata() -> Result<serde_json::Value, String> {
             "name": r.get::<Option<String>,_>("name"),
             "released_at": r.get::<Option<String>,_>("released_at"),
             "icon_svg_uri": r.get::<Option<String>,_>("icon_svg_uri"),
+            "set_type": r.get::<Option<String>,_>("set_type"),
         })
     }).collect();
 
@@ -1044,17 +1112,19 @@ pub async fn refresh_set_metadata(sets: serde_json::Value) -> Result<serde_json:
             .unwrap_or("").to_string();
         let released_at = s.get("released_at").and_then(|v| v.as_str()).map(|s| s.to_string());
         let icon_svg_uri = s.get("icon_svg_uri").and_then(|v| v.as_str()).map(|s| s.to_string());
+        let set_type = s.get("set_type").and_then(|v| v.as_str()).map(|s| s.to_string());
         if code.is_empty() || name.is_empty() {
             continue;
         }
         sqlx::query(
             r#"
-            INSERT INTO sets_metadata (set_code, name, released_at, icon_svg_uri, updated_at)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO sets_metadata (set_code, name, released_at, icon_svg_uri, set_type, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(set_code) DO UPDATE SET
                 name = excluded.name,
                 released_at = COALESCE(excluded.released_at, sets_metadata.released_at),
                 icon_svg_uri = COALESCE(excluded.icon_svg_uri, sets_metadata.icon_svg_uri),
+                set_type = COALESCE(excluded.set_type, sets_metadata.set_type),
                 updated_at = excluded.updated_at
             "#
         )
@@ -1062,6 +1132,7 @@ pub async fn refresh_set_metadata(sets: serde_json::Value) -> Result<serde_json:
         .bind(&name)
         .bind(&released_at)
         .bind(&icon_svg_uri)
+        .bind(&set_type)
         .bind(&now)
         .execute(db.pool())
         .await

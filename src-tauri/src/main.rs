@@ -10,6 +10,9 @@ mod settings;
 mod deck_legitimacy;
 mod dashboard;
 mod client_loc;
+mod cosmetic_meta;
+mod arena_achievement_meta;
+mod pack_capture;
 mod quest_catalog;
 mod memread;
 mod memory_sync;
@@ -211,6 +214,7 @@ async fn dispatch_parsed_event(
     event: ParsedEvent,
     assembler: &mut MatchAssembler,
     db_manager: &DatabaseManager,
+    app_handle: &tauri::AppHandle,
 ) {
     match event {
         ParsedEvent::Auth { screen_name, client_id } => {
@@ -457,6 +461,7 @@ async fn dispatch_parsed_event(
                             record.jump_in_tokens,
                             record.golden_pack_progress
                         );
+                        let _ = app_handle.emit("pack-openings-updated", ());
                     }
                 }
                 Err(e) => {
@@ -479,10 +484,35 @@ async fn dispatch_parsed_event(
                         booster.wildcards.len(),
                         booster.vault_progress_delta
                     );
+                    let _ = app_handle.emit("pack-openings-updated", ());
                 }
                 Err(e) => {
                     eprintln!("[EVENT: BOOSTER_OPENED] Failed to record booster opening: {}", e);
                 }
+            }
+        }
+        ParsedEvent::CosmeticsUpdate(update) => {
+            match db_manager
+                .sync_cosmetics(&update.items, update.equipped.as_ref(), "log")
+                .await
+            {
+                Ok(result) if result.changed => println!(
+                    "[EVENT: COSMETICS] Synced {} owned cosmetics ({} added, {} new unlocks)",
+                    result.total, result.added, result.unlocks_added
+                ),
+                Ok(_) => {}
+                Err(e) => eprintln!("[EVENT: COSMETICS] Failed to sync cosmetics: {}", e),
+            }
+        }
+        ParsedEvent::ArenaAchievementsUpdate(update) => {
+            match db_manager.upsert_arena_achievements(&update.nodes, "log").await {
+                Ok(changed) if changed > 0 => println!(
+                    "[EVENT: ARENA_ACHIEVEMENTS] Updated {} Arena achievement nodes across {} graph(s)",
+                    changed,
+                    update.achievement_sets.len()
+                ),
+                Ok(_) => {}
+                Err(e) => eprintln!("[EVENT: ARENA_ACHIEVEMENTS] Failed to store achievements: {}", e),
             }
         }
         ParsedEvent::QuestUpdate { quests, can_swap } => {
@@ -574,7 +604,7 @@ async fn dispatch_parsed_event(
         }
         ParsedEvent::Compound(events) => {
             for ev in events {
-                Box::pin(dispatch_parsed_event(ev, assembler, db_manager)).await;
+                Box::pin(dispatch_parsed_event(ev, assembler, db_manager, app_handle)).await;
             }
         }
         ParsedEvent::Unknown => {}
@@ -727,7 +757,7 @@ async fn process_tailer_events(
                     }
                     if !matches!(parsed, ParsedEvent::Unknown) {
                         let mut assembler = assembler_ref.lock().await;
-                        dispatch_parsed_event(parsed, &mut assembler, &db_manager).await;
+                        dispatch_parsed_event(parsed, &mut assembler, &db_manager, &app_handle).await;
                     }
                 }
             }
@@ -1002,6 +1032,9 @@ fn main() {
             get_card_printings,
             update_collection_card_count,
             get_collection,
+            get_cosmetics_inventory,
+            get_collection_completion,
+            get_set_completion_detail,
             get_set_metadata,
             refresh_set_metadata,
             get_cached_set_icon,
@@ -1028,6 +1061,7 @@ fn main() {
             has_avatar_image,
             check_new_avatars_status,
             extract_avatars_from_mtga_client,
+            extract_cosmetic_style_art,
             get_database_stats,
             export_database_backup,
             get_setup_status,
@@ -1037,6 +1071,7 @@ fn main() {
             get_raw_card_db_status,
             set_raw_path,
             get_global_achievements,
+            get_arena_achievements,
             get_global_leaderboards,
             get_deck_achievements,
             get_all_deck_achievements,
@@ -1061,18 +1096,22 @@ fn main() {
             get_player_economy,
             get_economy_history,
             get_recent_booster_openings,
+            get_pack_openings,
+            get_recent_inventory_updates,
             get_active_quests,
             get_quest_statistics,
             get_reward_tracks_status,
             get_player_rank_status,
             get_player_rank_history,
             get_mastery_pass_status,
+            get_mastery_calculator,
             open_deck_tracker_window,
             save_deck_tracker_position,
             save_deck_tracker_bounds,
             clear_deck_tracker_bounds,
             close_deck_tracker_window,
             memory_sync::get_live_library_sync_status,
+            memory_sync::get_profile_sync_sections,
             memory_sync::set_live_library_sync_enabled,
             memory_sync::sync_live_library_now,
             memory_sync::sync_live_library_elevated,

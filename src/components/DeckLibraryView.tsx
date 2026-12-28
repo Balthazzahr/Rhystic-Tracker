@@ -440,7 +440,7 @@ export const DeckLibraryView: React.FC<DeckLibraryViewProps> = ({
             DECK LIBRARY
           </h1>
           <span className="text-xs text-neutral-400 font-sans ml-2">
-            ({filteredDecks.length} {filteredDecks.length === 1 ? 'deck' : 'decks'})
+            {`(${filteredDecks.length} ${filteredDecks.length === 1 ? 'deck' : 'decks'})`}
           </span>
         </div>
       </div>
@@ -975,6 +975,7 @@ export const DeckLibraryView: React.FC<DeckLibraryViewProps> = ({
           </div>
         </div>
       )}
+
 
       {/* 5. CUSTOMIZE COLUMNS MODAL */}
       <ColumnCustomizerModal

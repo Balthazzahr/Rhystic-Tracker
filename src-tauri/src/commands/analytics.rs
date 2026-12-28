@@ -12,6 +12,15 @@ pub async fn get_all_deck_achievements() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
+pub async fn get_arena_achievements() -> Result<serde_json::Value, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    let rows = db.get_arena_achievements().await.map_err(|e| e.to_string())?;
+    let mut value = serde_json::to_value(rows).map_err(|e| e.to_string())?;
+    crate::arena_achievement_meta::enrich_arena_achievements_json(&mut value).await;
+    Ok(value)
+}
+
+#[tauri::command]
 pub async fn get_global_achievements() -> Result<serde_json::Value, String> {
     let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
     let pool = db.pool();

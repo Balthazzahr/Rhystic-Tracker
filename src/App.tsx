@@ -25,6 +25,8 @@ import CollectionView from './components/CollectionView';
 import { MatchHistoryView } from './components/MatchHistoryView';
 import { RankedLadderView } from './components/RankedLadderView';
 import { DeckLibraryView } from './components/DeckLibraryView';
+import { PackOpeningsView } from './components/PackOpeningsView';
+import { CosmeticsPanel } from './components/CosmeticsPanel';
 import { LiveHUDView } from './components/LiveHUDView';
 import { DraftView } from './components/draft/DraftView';
 import { ensureFreshDraftRatings } from './utils/draftDatasets';
@@ -36,7 +38,6 @@ import { LiveSyncStatusIndicator } from './components/LiveSyncStatusIndicator';
 import {
   WhatsNewModal,
   RHYSTIC_GITHUB_ISSUES_URL,
-  RHYSTIC_GITHUB_PULLS_URL,
 } from './components/WhatsNewModal';
 import { NewSetReminderModal, DetectedSet } from './components/NewSetReminderModal';
 import { ensureSetIconDataUrl, hasKeyruneGlyph } from './utils/setIconCache';
@@ -82,6 +83,8 @@ const DEFAULT_SIDEBAR_ICONS: Record<string, string> = {
   leaderboards: 'ms-ability-kicker',
   live: 'ms-instant',
   draft: 'ms-conspiracy',
+  pack_openings: 'ms-counter-gold',
+  cosmetics: 'ms-ability-gift',
   settings: 'ms-ability-prototype',
 };
 
@@ -192,9 +195,9 @@ export default function App() {
   }, [isSidebarCollapsedManual]);
 
   // Navigation & Filter State: Respect defaultStartupTab from settings, falling back to 'dashboard'
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'matches' | 'ranked' | 'live' | 'draft' | 'decks' | 'collection' | 'achievements' | 'leaderboards' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'matches' | 'ranked' | 'live' | 'draft' | 'decks' | 'pack_openings' | 'cosmetics' | 'collection' | 'achievements' | 'leaderboards' | 'settings'>(() => {
     const savedDefault = localStorage.getItem('defaultStartupTab');
-    if (savedDefault && ['dashboard', 'matches', 'ranked', 'live', 'draft', 'decks', 'collection', 'achievements', 'leaderboards', 'settings'].includes(savedDefault)) {
+    if (savedDefault && ['dashboard', 'matches', 'ranked', 'live', 'draft', 'decks', 'pack_openings', 'cosmetics', 'collection', 'achievements', 'leaderboards', 'settings'].includes(savedDefault)) {
       return savedDefault as any;
     }
     return 'dashboard';
@@ -367,31 +370,27 @@ export default function App() {
     setActiveTab('settings');
   };
 
-  // One-time What's New Splash Modal for v2.0.0 (Live Draft Helper — Public Beta)
+  // One-time What's New Splash Modal for v2.1.0 (Packs, Cosmetics & Profile Depth)
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   useEffect(() => {
-    const seen = localStorage.getItem('rhystic_whats_new_2_0_0_seen');
+    const seen = localStorage.getItem('rhystic_whats_new_2_1_0_seen');
     if (!seen) {
       setShowWhatsNew(true);
     }
   }, []);
 
   const handleDismissWhatsNew = () => {
-    localStorage.setItem('rhystic_whats_new_2_0_0_seen', 'true');
+    localStorage.setItem('rhystic_whats_new_2_1_0_seen', 'true');
     setShowWhatsNew(false);
   };
 
-  const handleOpenDraftFromWhatsNew = () => {
+  const handleOpenPacksFromWhatsNew = () => {
     handleDismissWhatsNew();
-    setActiveTab('draft');
+    setActiveTab('pack_openings');
   };
 
   const handleOpenGitHubIssues = () => {
     invoke('open_external_url', { url: RHYSTIC_GITHUB_ISSUES_URL }).catch(console.error);
-  };
-
-  const handleOpenGitHubPulls = () => {
-    invoke('open_external_url', { url: RHYSTIC_GITHUB_PULLS_URL }).catch(console.error);
   };
 
   // Listen for navigation events from the system tray menu
@@ -488,6 +487,20 @@ export default function App() {
       window.dispatchEvent(new Event('rhystic-reward-tracks-updated'));
       window.dispatchEvent(new Event('rhystic-rank-updated'));
       window.dispatchEvent(new Event('rhystic-mastery-updated'));
+      window.dispatchEvent(new Event('rhystic-arena-achievements-updated'));
+      window.dispatchEvent(new Event('rhystic-pack-openings-updated'));
+      window.dispatchEvent(new Event('rhystic-cosmetics-updated'));
+    });
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, []);
+
+  useEffect(() => {
+    const unlisten = listen('pack-openings-updated', () => {
+      window.dispatchEvent(new Event('rhystic-pack-openings-updated'));
+      window.dispatchEvent(new Event('rhystic-economy-updated'));
+      window.dispatchEvent(new Event('rhystic-collection-updated'));
     });
     return () => {
       unlisten.then((f) => f());
@@ -1127,10 +1140,12 @@ export default function App() {
     { id: 'ranked', label: 'Ranked Ladder', manaIcon: 'ms-ability-ascend' },
     { id: 'collection', label: 'Card Library', manaIcon: 'ms-library' },
     { id: 'decks', label: 'Deck Library', manaIcon: 'ms-ability-adventure' },
+    { id: 'pack_openings', label: 'Packs', manaIcon: 'ms-counter-gold' },
+    { id: 'cosmetics', label: 'Cosmetics', manaIcon: 'ms-ability-gift' },
     { id: 'achievements', label: 'Achievements', manaIcon: 'ms-ability-duels-renowned' },
     { id: 'leaderboards', label: 'Leaderboards', manaIcon: 'ms-ability-kicker' },
-    { id: 'live', label: 'Live Match HUD', manaIcon: 'ms-instant' },
     { id: 'draft', label: 'Draft', manaIcon: 'ms-conspiracy' },
+    { id: 'live', label: 'Live Match HUD', manaIcon: 'ms-instant' },
     { id: 'settings', label: 'Settings', manaIcon: 'ms-ability-prototype' },
   ];
 
@@ -1450,7 +1465,7 @@ export default function App() {
                     setActiveTab(item.id as any);
                   }}
                   title={isSidebarCollapsed ? item.label : undefined}
-                  className={`w-full flex items-center py-2.5 rounded-none font-medium text-sm transition-colors cursor-pointer hover:bg-white/[0.04] ${
+                  className={`w-full flex items-center py-2.5 rounded-none font-medium text-sm transition-colors cursor-pointer hover:bg-white/[0.04] overflow-hidden ${
                     isSidebarCollapsed ? 'justify-center px-0' : 'justify-start px-3.5'
                   }`}
                   style={{
@@ -1459,13 +1474,13 @@ export default function App() {
                     borderLeft: itemBorder,
                   }}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0 w-full">
                     <span
                       className={`ms ${item.manaIcon} text-[16px] w-5 text-center shrink-0 leading-none`}
                       style={{ color: itemColor }}
                     />
                     {!isSidebarCollapsed && (
-                      <span className="truncate tracking-wide">{item.label}</span>
+                      <span className="truncate tracking-wide whitespace-nowrap">{item.label}</span>
                     )}
                   </div>
                 </button>
@@ -1626,6 +1641,29 @@ export default function App() {
               renderDeckColorIdentity={renderDeckColorIdentity}
               renderManaHistogram={renderManaHistogram}
             />
+          </div>
+        )}
+
+        {/* VIEW 4B: Pack Openings */}
+        {activeTab === 'pack_openings' && (
+          <PackOpeningsView palette={palette} onShowCard={openCardOverlay} />
+        )}
+
+        {/* VIEW 4C: Cosmetics */}
+        {activeTab === 'cosmetics' && (
+          <div className="flex-1 min-h-0 flex flex-col space-y-3 px-8 py-4 overflow-hidden select-none">
+            <div className="flex items-center justify-between pb-2 border-b border-white/10 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <span className="ms ms-ability-gift text-2xl leading-none" style={{ color: palette?.accent || '#A855F7' }} />
+                <h1 className="text-[26px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
+                  COSMETICS
+                </h1>
+                <span className="text-xs text-neutral-400 font-sans ml-2">
+                  (owned card styles, avatars, pets, sleeves, titles, stickers & emotes)
+                </span>
+              </div>
+            </div>
+            <CosmeticsPanel palette={palette} />
           </div>
         )}
 
@@ -1854,14 +1892,13 @@ export default function App() {
         <AvatarOnboardingModal onClose={() => setShowAvatarOnboarding(false)} />
       )}
 
-      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.0.0 LIVE DRAFT HELPER — PUBLIC BETA) */}
+      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.1.0) */}
       {setupStatusChecked && showWhatsNew && !showSplash && !showSetupWizard && !showAvatarOnboarding && !showLiveSyncWelcome && (
         <WhatsNewModal
           isOpen={showWhatsNew}
           onClose={handleDismissWhatsNew}
-          onOpenDraft={handleOpenDraftFromWhatsNew}
+          onOpenPacks={handleOpenPacksFromWhatsNew}
           onOpenGitHubIssues={handleOpenGitHubIssues}
-          onOpenGitHubPulls={handleOpenGitHubPulls}
         />
       )}
 

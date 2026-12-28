@@ -11,6 +11,7 @@ import { useModalEscape } from '../utils/modalStack';
 import { PaginationFooter, GlassSearchInput, TableShell } from './common';
 import { useColumnManager } from '../hooks/useColumnManager';
 import { ColumnCustomizerModal } from './ColumnCustomizerModal';
+import { ArenaAchievementsPanel } from './ArenaAchievementsPanel';
 
 interface AchievementsViewProps {
   palette: any;
@@ -54,6 +55,14 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
   onSelectMatch,
 }) => {
   const [activeCategory] = useState<'card'>('card');
+  const [sourceTab, setSourceTab] = useState<'rhystic' | 'arena'>(() => {
+    const saved = localStorage.getItem('rhystic_achievements_source_tab');
+    return saved === 'arena' ? 'arena' : 'rhystic';
+  });
+  const [arenaSummary, setArenaSummary] = useState({ total: 0, completed: 0 });
+  useEffect(() => {
+    localStorage.setItem('rhystic_achievements_source_tab', sourceTab);
+  }, [sourceTab]);
   const [loading, setLoading] = useState(true);
   const [achievementsData, setAchievementsData] = useState<any>(null);
   const [deckAchievementsData, setDeckAchievementsData] = useState<Array<any>>([]);
@@ -389,12 +398,36 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
           <h1 className="text-[26px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
             ACHIEVEMENTS
           </h1>
+          <div className="flex items-center bg-white/[0.03] p-0.5 gap-0.5 ml-2">
+            <button
+              type="button"
+              onClick={() => setSourceTab('rhystic')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer rounded-none ${
+                sourceTab === 'rhystic' ? 'bg-white/[0.12] text-white' : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <span className="ms ms-ability-duels-renowned text-xs leading-none" /> Rhystic
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceTab('arena')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer rounded-none ${
+                sourceTab === 'arena' ? 'bg-white/[0.12] text-white' : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <span className="ms ms-ability-ascend text-xs leading-none" /> Arena
+            </button>
+          </div>
           <span className="text-xs text-neutral-400 font-sans ml-2">
-            ({totalUnlocked} of {totalPossible} trophies unlocked)
+            {sourceTab === 'arena'
+              ? `(${arenaSummary.completed} of ${arenaSummary.total} tracked completed)`
+              : `(${totalUnlocked} of ${totalPossible} trophies unlocked)`}
           </span>
         </div>
       </div>
 
+      {sourceTab === 'rhystic' && (
+        <>
       {/* 2. TOP FILTER & CONTROLS TOOLBAR */}
       <div className="shrink-0 flex items-center gap-2.5 pb-1 flex-wrap">
         {/* 1. Search Filter */}
@@ -454,8 +487,13 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
         </button>
       </div>
 
+        </>
+      )}
+
       {/* 3. MAIN CONTENT AREA */}
-      {activeCategory === 'card' ? (
+      {sourceTab === 'arena' ? (
+        <ArenaAchievementsPanel palette={palette} onSummary={setArenaSummary} />
+      ) : activeCategory === 'card' ? (
         <>
           {loading ? (
             <div className="flex-1 overflow-y-auto custom-scrollbar p-1 min-h-0">

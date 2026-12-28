@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS sets_metadata (
     name TEXT NOT NULL,
     released_at TEXT,
     icon_svg_uri TEXT,
+    set_type TEXT,
     updated_at TEXT NOT NULL
 );
 -- Configurable dashboard widget grid layout persistence.
@@ -212,7 +213,18 @@ CREATE TABLE IF NOT EXISTS player_booster_openings (
     pack_id TEXT,
     cards_json TEXT NOT NULL,
     wildcards_json TEXT,
-    vault_delta REAL
+    vault_delta REAL,
+    set_code TEXT,
+    pack_kind TEXT,
+    pack_count INTEGER NOT NULL DEFAULT 1,
+    cards_detail_json TEXT NOT NULL DEFAULT '[]',
+    gold_awarded INTEGER NOT NULL DEFAULT 0,
+    gems_awarded INTEGER NOT NULL DEFAULT 0,
+    capture_source TEXT NOT NULL DEFAULT 'log',
+    collation_id INTEGER,
+    cards_opened_count INTEGER NOT NULL DEFAULT 0,
+    wheel_rewards_json TEXT NOT NULL DEFAULT '[]',
+    memory_update_key TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_player_booster_openings_timestamp ON player_booster_openings(timestamp);
 
@@ -281,11 +293,17 @@ CREATE TABLE IF NOT EXISTS player_rank_snapshots (
     constructed_step INTEGER NOT NULL,
     constructed_wins INTEGER NOT NULL,
     constructed_losses INTEGER NOT NULL,
+    constructed_draws INTEGER NOT NULL DEFAULT 0,
+    constructed_percentile REAL NOT NULL DEFAULT 0,
+    constructed_leaderboard_place INTEGER NOT NULL DEFAULT 0,
     limited_tier TEXT NOT NULL,
     limited_level INTEGER NOT NULL,
     limited_step INTEGER NOT NULL,
     limited_wins INTEGER NOT NULL,
     limited_losses INTEGER NOT NULL,
+    limited_draws INTEGER NOT NULL DEFAULT 0,
+    limited_percentile REAL NOT NULL DEFAULT 0,
+    limited_leaderboard_place INTEGER NOT NULL DEFAULT 0,
     season_end_time TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_player_rank_snapshots_timestamp ON player_rank_snapshots(timestamp);
@@ -314,8 +332,127 @@ CREATE TABLE IF NOT EXISTS player_mastery_pass (
     rewards_json TEXT NOT NULL DEFAULT '[]',
     rewards_source TEXT,
     rewards_captured_at TEXT,
+    expiration_time TEXT,
     updated_at TEXT NOT NULL
 );
+
+-- Last known source/outcome for each Live Library Sync profile section
+CREATE TABLE IF NOT EXISTS profile_sync_sections (
+    section TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    error TEXT,
+    detail TEXT,
+    count INTEGER,
+    updated_at TEXT NOT NULL
+);
+-- Arena native achievement graph nodes (StartHook / memory HomePageAchievements)
+CREATE TABLE IF NOT EXISTS arena_achievements (
+    graph_id TEXT NOT NULL,
+    node_id TEXT NOT NULL,
+    status INTEGER,
+    status_label TEXT NOT NULL DEFAULT 'unknown',
+    progress_kind TEXT,
+    current_progress INTEGER,
+    max_progress INTEGER,
+    threshold_progress REAL,
+    completed_at TEXT,
+    is_close_to_complete INTEGER NOT NULL DEFAULT 0,
+    is_recently_progressed INTEGER NOT NULL DEFAULT 0,
+    is_one_shot INTEGER NOT NULL DEFAULT 0,
+    is_claimable INTEGER NOT NULL DEFAULT 0,
+    is_favorite INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'log',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (graph_id, node_id)
+);
+CREATE INDEX IF NOT EXISTS idx_arena_achievements_status ON arena_achievements(status_label);
+
+-- Saved Arena deck library synced from the running client (read-only memory)
+CREATE TABLE IF NOT EXISTS arena_decks (
+    deck_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    format TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    deck_tile_id INTEGER NOT NULL DEFAULT 0,
+    deck_art_id INTEGER NOT NULL DEFAULT 0,
+    is_favorite INTEGER NOT NULL DEFAULT 0,
+    is_companion_valid INTEGER NOT NULL DEFAULT 0,
+    card_back TEXT NOT NULL DEFAULT '',
+    avatar TEXT NOT NULL DEFAULT '',
+    pet TEXT NOT NULL DEFAULT '',
+    last_played TEXT,
+    last_updated TEXT,
+    is_net_deck INTEGER NOT NULL DEFAULT 0,
+    has_contents INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'memory',
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS arena_deck_cards (
+    deck_id TEXT NOT NULL,
+    grp_id INTEGER NOT NULL,
+    copies INTEGER NOT NULL,
+    pile TEXT NOT NULL DEFAULT 'main',
+    PRIMARY KEY (deck_id, grp_id, pile)
+);
+CREATE INDEX IF NOT EXISTS idx_arena_deck_cards_deck ON arena_deck_cards(deck_id);
+
+-- Owned cosmetics inventory, recent unlock feed and equipped selections
+CREATE TABLE IF NOT EXISTS cosmetic_inventory (
+    kind TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    art_id INTEGER,
+    variant TEXT,
+    name TEXT,
+    category TEXT,
+    loc_key TEXT,
+    explicit_grp_ids_json TEXT NOT NULL DEFAULT '[]',
+    acquisition_flags INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'memory',
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    PRIMARY KEY (kind, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_cosmetic_inventory_kind ON cosmetic_inventory(kind);
+CREATE TABLE IF NOT EXISTS cosmetic_unlocks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    name TEXT,
+    unlocked_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    UNIQUE (kind, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_cosmetic_unlocks_at ON cosmetic_unlocks(unlocked_at DESC);
+CREATE TABLE IF NOT EXISTS cosmetic_equipped (
+    slot TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- Inventory update activity feed from AwsInventoryServiceWrapper._updates
+CREATE TABLE IF NOT EXISTS inventory_updates (
+    update_key TEXT PRIMARY KEY,
+    source INTEGER NOT NULL,
+    source_label TEXT NOT NULL,
+    source_id TEXT,
+    parent_context TEXT,
+    xp_gained INTEGER NOT NULL DEFAULT 0,
+    gold_delta INTEGER NOT NULL DEFAULT 0,
+    gems_delta INTEGER NOT NULL DEFAULT 0,
+    wc_common_delta INTEGER NOT NULL DEFAULT 0,
+    wc_uncommon_delta INTEGER NOT NULL DEFAULT 0,
+    wc_rare_delta INTEGER NOT NULL DEFAULT 0,
+    wc_mythic_delta INTEGER NOT NULL DEFAULT 0,
+    wc_track_position INTEGER,
+    booster_changes_json TEXT NOT NULL DEFAULT '[]',
+    cards_added_json TEXT NOT NULL DEFAULT '[]',
+    vanity_items_added_json TEXT NOT NULL DEFAULT '[]',
+    art_skins_added_json TEXT NOT NULL DEFAULT '[]',
+    channel TEXT NOT NULL DEFAULT 'memory',
+    first_seen_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_inventory_updates_first_seen ON inventory_updates(first_seen_at DESC);
 
 -- Small key/value store for one-time migration / sync markers.
 CREATE TABLE IF NOT EXISTS app_meta (
@@ -422,6 +559,18 @@ CREATE TABLE IF NOT EXISTS draft_picks (
 CREATE INDEX IF NOT EXISTS idx_draft_picks_draft ON draft_picks(draft_id, pack_number, pick_number);
 "#;
 
+fn expiration_time_feasible(
+    expiration: Option<&str>,
+    target_xp: u32,
+    before_expiry_xp: u32,
+) -> Option<bool> {
+    let exp = expiration.and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())?;
+    if exp.with_timezone(&chrono::Utc) <= chrono::Utc::now() {
+        return Some(target_xp == 0);
+    }
+    Some(target_xp <= before_expiry_xp)
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct MasteryPassStatusResponse {
     pub pass_id: String,
@@ -446,6 +595,8 @@ pub struct MasteryPassStatusResponse {
     /// Full per-level reward schedule captured from the visible Mastery screen.
     pub rewards: Vec<crate::mastery::MasteryLevelRewards>,
     pub claimed_levels: Vec<u32>,
+    #[serde(default)]
+    pub expiration_time: Option<String>,
     pub updated_at: String,
 }
 
@@ -459,11 +610,17 @@ pub struct PlayerRankSnapshotDbRecord {
     pub constructed_step: i32,
     pub constructed_wins: i32,
     pub constructed_losses: i32,
+    pub constructed_draws: i32,
+    pub constructed_percentile: f32,
+    pub constructed_leaderboard_place: i32,
     pub limited_tier: String,
     pub limited_level: i32,
     pub limited_step: i32,
     pub limited_wins: i32,
     pub limited_losses: i32,
+    pub limited_draws: i32,
+    pub limited_percentile: f32,
+    pub limited_leaderboard_place: i32,
     pub season_end_time: Option<String>,
 }
 
@@ -475,13 +632,226 @@ pub struct PlayerRankStatusResponse {
     pub constructed_step: i32,
     pub constructed_wins: i32,
     pub constructed_losses: i32,
+    pub constructed_draws: i32,
+    pub constructed_percentile: f32,
+    pub constructed_leaderboard_place: i32,
     pub limited_tier: String,
     pub limited_level: i32,
     pub limited_step: i32,
     pub limited_wins: i32,
     pub limited_losses: i32,
+    pub limited_draws: i32,
+    pub limited_percentile: f32,
+    pub limited_leaderboard_place: i32,
     pub season_start_time: Option<String>,
     pub season_end_time: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq, Default)]
+pub struct InventoryBoosterChangeRecord {
+    pub collation_id: i32,
+    pub count: i32,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq, Default)]
+pub struct InventoryArtSkinRecord {
+    pub art_id: u32,
+    pub ccv: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq, Default)]
+pub struct InventoryUpdateRecord {
+    pub update_key: String,
+    pub source: i32,
+    pub source_label: String,
+    pub source_id: Option<String>,
+    pub parent_context: Option<String>,
+    pub xp_gained: i32,
+    pub gold_delta: i32,
+    pub gems_delta: i32,
+    pub wc_common_delta: i32,
+    pub wc_uncommon_delta: i32,
+    pub wc_rare_delta: i32,
+    pub wc_mythic_delta: i32,
+    pub wc_track_position: Option<i32>,
+    pub booster_changes: Vec<InventoryBoosterChangeRecord>,
+    pub cards_added: Vec<u32>,
+    pub vanity_items_added: Vec<String>,
+    pub art_skins_added: Vec<InventoryArtSkinRecord>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct InventoryUpdateRow {
+    pub update_key: String,
+    pub source: i32,
+    pub source_label: String,
+    pub source_id: Option<String>,
+    pub parent_context: Option<String>,
+    pub xp_gained: i32,
+    pub gold_delta: i32,
+    pub gems_delta: i32,
+    pub wc_common_delta: i32,
+    pub wc_uncommon_delta: i32,
+    pub wc_rare_delta: i32,
+    pub wc_mythic_delta: i32,
+    pub wc_track_position: Option<i32>,
+    pub booster_changes: Vec<InventoryBoosterChangeRecord>,
+    pub cards_added: Vec<u32>,
+    pub vanity_items_added: Vec<String>,
+    pub art_skins_added: Vec<InventoryArtSkinRecord>,
+    pub source_channel: String,
+    pub first_seen_at: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct CosmeticSyncResult {
+    pub changed: bool,
+    pub total: usize,
+    pub added: u32,
+    pub removed: u32,
+    pub unlocks_added: u32,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct CosmeticItemRow {
+    pub kind: String,
+    pub item_id: String,
+    pub art_id: Option<u32>,
+    pub variant: Option<String>,
+    pub name: Option<String>,
+    pub category: Option<String>,
+    pub loc_key: Option<String>,
+    pub explicit_grp_ids: Vec<u32>,
+    pub acquisition_flags: i32,
+    pub source: String,
+    pub first_seen_at: String,
+    pub last_seen_at: String,
+    pub card_name: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct CosmeticUnlockRow {
+    pub id: i64,
+    pub kind: String,
+    pub item_id: String,
+    pub name: Option<String>,
+    pub unlocked_at: String,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq, Default)]
+pub struct CosmeticEquippedResponse {
+    pub avatar: Option<String>,
+    pub card_back: Option<String>,
+    pub pet: Option<String>,
+    pub title: Option<String>,
+    pub emotes: Vec<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct CosmeticInventoryResponse {
+    pub items: Vec<CosmeticItemRow>,
+    pub unlocks: Vec<CosmeticUnlockRow>,
+    pub equipped: CosmeticEquippedResponse,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct ArenaDeckCardRecord {
+    pub grp_id: i64,
+    pub quantity: i64,
+    pub pile: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct ArenaDeckRecord {
+    pub deck_id: String,
+    pub name: String,
+    pub format: String,
+    pub description: String,
+    pub deck_tile_id: i64,
+    pub deck_art_id: i64,
+    pub is_favorite: bool,
+    pub is_companion_valid: bool,
+    pub card_back: String,
+    pub avatar: String,
+    pub pet: String,
+    pub last_played: Option<String>,
+    pub last_updated: Option<String>,
+    pub is_net_deck: bool,
+    pub has_contents: bool,
+    pub cards: Vec<ArenaDeckCardRecord>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct ArenaDeckRow {
+    pub deck_id: String,
+    pub name: String,
+    pub format: String,
+    pub description: String,
+    pub deck_tile_id: i64,
+    pub deck_art_id: i64,
+    pub is_favorite: bool,
+    pub is_companion_valid: bool,
+    pub card_back: String,
+    pub avatar: String,
+    pub pet: String,
+    pub last_played: Option<String>,
+    pub last_updated: Option<String>,
+    pub is_net_deck: bool,
+    pub has_contents: bool,
+    pub source: String,
+    pub updated_at: String,
+    pub card_count: i64,
+    pub main_quantity: i64,
+    pub sideboard_quantity: i64,
+    pub command_quantity: i64,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct ArenaDeckCardRow {
+    pub grp_id: i64,
+    pub quantity: i64,
+    pub pile: String,
+    pub name: Option<String>,
+    pub mana_cost: Option<String>,
+    pub cmc: i64,
+    pub card_type: Option<String>,
+    pub rarity: i64,
+    pub set_code: Option<String>,
+    pub colors: Option<String>,
+    pub color_identity: Option<String>,
+    pub collector_number: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct ArenaAchievementRow {
+    pub graph_id: String,
+    pub node_id: String,
+    pub status: Option<i32>,
+    pub status_label: String,
+    pub progress_kind: Option<String>,
+    pub current_progress: Option<i64>,
+    pub max_progress: Option<i64>,
+    pub threshold_progress: Option<f64>,
+    pub completed_at: Option<String>,
+    pub is_close_to_complete: bool,
+    pub is_recently_progressed: bool,
+    pub is_one_shot: bool,
+    pub is_claimable: bool,
+    pub is_favorite: bool,
+    pub source: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct ProfileSyncSectionRow {
+    pub section: String,
+    pub source: String,
+    pub outcome: String,
+    pub error: Option<String>,
+    pub detail: Option<String>,
+    pub count: Option<i64>,
     pub updated_at: String,
 }
 
@@ -641,6 +1011,17 @@ pub struct BoosterOpeningDbRecord {
     pub cards: Vec<u32>,
     pub wildcards: std::collections::HashMap<String, u32>,
     pub vault_delta: Option<f64>,
+    pub set_code: Option<String>,
+    pub pack_kind: Option<String>,
+    pub pack_count: u32,
+    pub cards_detail: Vec<crate::parser::BoosterCardDetail>,
+    pub gold_awarded: u32,
+    pub gems_awarded: u32,
+    pub capture_source: String,
+    pub collation_id: Option<i64>,
+    pub cards_opened_count: u32,
+    pub wheel_rewards: Vec<serde_json::Value>,
+    pub memory_update_key: Option<String>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
@@ -1225,6 +1606,17 @@ impl DatabaseManager {
             println!("[DB MIGRATION] Added icon_svg_uri column to sets_metadata table");
         }
 
+        let set_type_check: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('sets_metadata') WHERE name = 'set_type'"
+        )
+        .fetch_optional(&pool)
+        .await?;
+        if set_type_check.is_none() {
+            let _ = sqlx::query("ALTER TABLE sets_metadata ADD COLUMN set_type TEXT")
+                .execute(&pool)
+                .await;
+        }
+
         // Migration: add detailed damage tracking columns to match_impactful_cards
         let imp_check: Option<String> = sqlx::query_scalar(
             "SELECT name FROM pragma_table_info('match_impactful_cards') WHERE name = 'damage_to_player'"
@@ -1655,6 +2047,110 @@ impl DatabaseManager {
             let _ = sqlx::query("ALTER TABLE player_mastery_pass ADD COLUMN rewards_captured_at TEXT").execute(&pool).await;
             println!("[DB MIGRATION] Added cached Mastery reward schedule columns to player_mastery_pass");
         }
+
+        // Migration: Mastery expiration timestamp from the persistent memory provider.
+        let mastery_exp_check: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('player_mastery_pass') WHERE name = 'expiration_time'"
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap_or(None);
+        if mastery_exp_check.is_none() {
+            let _ = sqlx::query("ALTER TABLE player_mastery_pass ADD COLUMN expiration_time TEXT").execute(&pool).await;
+            println!("[DB MIGRATION] Added expiration_time column to player_mastery_pass");
+        }
+
+        // Migration: Richer ranked snapshot fields (draws, Mythic percentile/placement).
+        let rank_draws_check: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('player_rank_snapshots') WHERE name = 'constructed_draws'"
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap_or(None);
+        if rank_draws_check.is_none() {
+            for alter in [
+                "ALTER TABLE player_rank_snapshots ADD COLUMN constructed_draws INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE player_rank_snapshots ADD COLUMN constructed_percentile REAL NOT NULL DEFAULT 0",
+                "ALTER TABLE player_rank_snapshots ADD COLUMN constructed_leaderboard_place INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE player_rank_snapshots ADD COLUMN limited_draws INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE player_rank_snapshots ADD COLUMN limited_percentile REAL NOT NULL DEFAULT 0",
+                "ALTER TABLE player_rank_snapshots ADD COLUMN limited_leaderboard_place INTEGER NOT NULL DEFAULT 0",
+            ] {
+                let _ = sqlx::query(alter).execute(&pool).await;
+            }
+            println!("[DB MIGRATION] Added draws/percentile/leaderboard columns to player_rank_snapshots");
+        }
+
+        // Migration: Remove persisted legacy Arena Decks sync diagnostics.
+        let _ = sqlx::query("DELETE FROM profile_sync_sections WHERE section = 'arena_decks'")
+            .execute(&pool)
+            .await;
+
+        // Normalize timezone-less Arena season timestamps (UTC from the log) to RFC3339 Z.
+        for sql in [
+            "UPDATE player_season_info SET season_start_time = season_start_time || 'Z' WHERE season_start_time IS NOT NULL AND length(season_start_time) = 19 AND season_start_time LIKE '____-__-__T__:__:__'",
+            "UPDATE player_season_info SET season_end_time = season_end_time || 'Z' WHERE season_end_time IS NOT NULL AND length(season_end_time) = 19 AND season_end_time LIKE '____-__-__T__:__:__'",
+            "UPDATE player_rank_snapshots SET season_end_time = season_end_time || 'Z' WHERE season_end_time IS NOT NULL AND length(season_end_time) = 19 AND season_end_time LIKE '____-__-__T__:__:__'",
+        ] {
+            let _ = sqlx::query(sql).execute(&pool).await;
+        }
+
+        // Migration: Enrich booster openings with per-card details & pack metadata.
+        let booster_detail_check: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM pragma_table_info('player_booster_openings') WHERE name = 'cards_detail_json'"
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap_or(None);
+        if booster_detail_check.is_none() {
+            for alter in [
+                "ALTER TABLE player_booster_openings ADD COLUMN set_code TEXT",
+                "ALTER TABLE player_booster_openings ADD COLUMN pack_kind TEXT",
+                "ALTER TABLE player_booster_openings ADD COLUMN pack_count INTEGER NOT NULL DEFAULT 1",
+                "ALTER TABLE player_booster_openings ADD COLUMN cards_detail_json TEXT NOT NULL DEFAULT '[]'",
+                "ALTER TABLE player_booster_openings ADD COLUMN gold_awarded INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE player_booster_openings ADD COLUMN gems_awarded INTEGER NOT NULL DEFAULT 0",
+            ] {
+                let _ = sqlx::query(alter).execute(&pool).await;
+            }
+            println!("[DB MIGRATION] Added detail columns to player_booster_openings");
+        }
+
+        // Migration: memory-captured booster opening metadata (capture source,
+        // collation, opened-card count, wheel rewards, dedupe key).
+        for (col, alter) in [
+            ("capture_source", "ALTER TABLE player_booster_openings ADD COLUMN capture_source TEXT NOT NULL DEFAULT 'log'"),
+            ("collation_id", "ALTER TABLE player_booster_openings ADD COLUMN collation_id INTEGER"),
+            ("cards_opened_count", "ALTER TABLE player_booster_openings ADD COLUMN cards_opened_count INTEGER NOT NULL DEFAULT 0"),
+            ("wheel_rewards_json", "ALTER TABLE player_booster_openings ADD COLUMN wheel_rewards_json TEXT NOT NULL DEFAULT '[]'"),
+            ("memory_update_key", "ALTER TABLE player_booster_openings ADD COLUMN memory_update_key TEXT"),
+        ] {
+            let exists: Option<String> = sqlx::query_scalar(
+                "SELECT name FROM pragma_table_info('player_booster_openings') WHERE name = ?",
+            )
+            .bind(col)
+            .fetch_optional(&pool)
+            .await
+            .unwrap_or(None);
+            if exists.is_none() {
+                let _ = sqlx::query(alter).execute(&pool).await;
+            }
+        }
+        let _ = sqlx::query(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_booster_openings_memory_key ON player_booster_openings(memory_update_key) WHERE memory_update_key IS NOT NULL",
+        )
+        .execute(&pool)
+        .await;
+
+        // Migration: Arena boosters always contain 8 cards. Normalize legacy
+        // under-counted openings (e.g. memory captures that only saw new cards).
+        let _ = sqlx::query(
+            "UPDATE player_booster_openings \
+             SET cards_opened_count = MAX(COALESCE(pack_count, 1), 1) * 8 \
+             WHERE COALESCE(cards_opened_count, 0) < MAX(COALESCE(pack_count, 1), 1) * 8",
+        )
+        .execute(&pool)
+        .await;
 
         // Migration: Ensure collection snapshot history table exists on old DBs.
         let _ = sqlx::query(
@@ -3376,36 +3872,99 @@ impl DatabaseManager {
     }
 
     /// Record a booster opening event and register cards into collection_cards.
-    pub async fn record_booster_opening(
+    pub async fn record_booster_opening(&self, booster: &parser::BoosterOpeningRecord) -> Result<i64, Box<dyn std::error::Error + Send + Sync>> {
+        Ok(self.insert_booster_opening(booster, "log", None, None, true).await?.unwrap_or(0))
+    }
+
+    /// Record a pack opening reconstructed from memory inventory updates and snapshot diffs.
+    pub async fn record_memory_booster_opening(&self, booster: &parser::BoosterOpeningRecord, memory_update_key: &str, capture_source: &str) -> Result<Option<i64>, Box<dyn std::error::Error + Send + Sync>> {
+        self.insert_booster_opening(booster, capture_source, Some(memory_update_key), None, false).await
+    }
+
+    /// Explicit backfill with a known timestamp (local/import only).
+    pub async fn record_booster_opening_at(&self, booster: &parser::BoosterOpeningRecord, memory_update_key: Option<&str>, capture_source: &str, timestamp: &str) -> Result<Option<i64>, Box<dyn std::error::Error + Send + Sync>> {
+        self.insert_booster_opening(booster, capture_source, memory_update_key, Some(timestamp), false).await
+    }
+
+    async fn insert_booster_opening(
         &self,
         booster: &parser::BoosterOpeningRecord,
-    ) -> Result<i64, Box<dyn std::error::Error + Send + Sync>> {
+        capture_source: &str,
+        memory_update_key: Option<&str>,
+        timestamp_override: Option<&str>,
+        apply_collection: bool,
+    ) -> Result<Option<i64>, Box<dyn std::error::Error + Send + Sync>> {
+        if let Some(key) = memory_update_key {
+            let exists: Option<i64> = sqlx::query_scalar("SELECT id FROM player_booster_openings WHERE memory_update_key = ? LIMIT 1")
+                .bind(key).fetch_optional(&self.pool).await?;
+            if exists.is_some() { return Ok(None); }
+        }
+        if let (Some(key), Some(sc)) = (memory_update_key, booster.set_code.as_deref()) {
+            let since = (chrono::Utc::now() - chrono::Duration::seconds(180)).to_rfc3339();
+            let recent: Option<i64> = sqlx::query_scalar("SELECT id FROM player_booster_openings WHERE capture_source = 'log' AND memory_update_key IS NULL AND timestamp >= ? AND UPPER(COALESCE(set_code, '')) = UPPER(?) ORDER BY id DESC LIMIT 1")
+                .bind(&since).bind(sc).fetch_optional(&self.pool).await?;
+            if let Some(id) = recent {
+                let wc = serde_json::to_string(&booster.wildcards)?;
+                let wheel = serde_json::to_string(&booster.wheel_rewards)?;
+                let opened = booster
+                    .pack_count
+                    .max(1)
+                    .saturating_mul(8)
+                    .max(booster.cards_opened_count)
+                    .max(booster.cards_detail.len() as u32);
+                let _ = sqlx::query("UPDATE player_booster_openings SET memory_update_key = ?, collation_id = COALESCE(collation_id, ?), cards_opened_count = CASE WHEN cards_opened_count = 0 THEN ? ELSE cards_opened_count END, wheel_rewards_json = CASE WHEN wheel_rewards_json = '[]' THEN ? ELSE wheel_rewards_json END, wildcards_json = CASE WHEN wildcards_json IS NULL OR wildcards_json = '{}' THEN ? ELSE wildcards_json END WHERE id = ?")
+                    .bind(key).bind(booster.collation_id.map(|v| v as i64)).bind(opened as i64).bind(&wheel).bind(&wc).bind(id)
+                    .execute(&self.pool).await?;
+                return Ok(Some(id));
+            }
+        }
         let now = chrono::Utc::now().to_rfc3339();
+        let ts = timestamp_override.unwrap_or(&now);
         let cards_json = serde_json::to_string(&booster.cards_added)?;
         let wildcards_json = serde_json::to_string(&booster.wildcards)?;
-
-        let res = sqlx::query(
-            r#"
-            INSERT INTO player_booster_openings (timestamp, pack_id, cards_json, wildcards_json, vault_delta)
-            VALUES (?, ?, ?, ?, ?)
-            "#
-        )
-        .bind(&now)
-        .bind(&booster.pack_id)
-        .bind(&cards_json)
-        .bind(&wildcards_json)
-        .bind(booster.vault_progress_delta)
-        .execute(&self.pool)
-        .await?;
-
-        let inserted_id = res.last_insert_rowid();
-
-        // Register opened cards into collection_cards
-        for &grp_id in &booster.cards_added {
-            let _ = self.add_collection_booster_card(grp_id as i64).await;
+        let mut details = booster.cards_detail.clone();
+        if apply_collection {
+            // For log-sourced openings, mark first-time copies against the
+            // collection state before this opening is applied.
+            for d in details.iter_mut() {
+                if d.added_to_inventory && !d.is_first {
+                    let owned: Option<i64> = sqlx::query_scalar(
+                        "SELECT owned_count FROM collection_cards WHERE grp_id = ?",
+                    )
+                    .bind(d.grp_id as i64)
+                    .fetch_optional(&self.pool)
+                    .await?;
+                    if owned.unwrap_or(0) <= 0 {
+                        d.is_first = true;
+                    }
+                }
+            }
         }
-
-        Ok(inserted_id)
+        let details_json = serde_json::to_string(&details)?;
+        let wheel_json = serde_json::to_string(&booster.wheel_rewards)?;
+        let opened = booster
+            .pack_count
+            .max(1)
+            .saturating_mul(8)
+            .max(booster.cards_opened_count)
+            .max(details.len() as u32);
+        let ph = vec!["?"; 16].join(", ");
+        let sql = format!("INSERT INTO player_booster_openings (timestamp, pack_id, cards_json, wildcards_json, vault_delta, set_code, pack_kind, pack_count, cards_detail_json, gold_awarded, gems_awarded, capture_source, collation_id, cards_opened_count, wheel_rewards_json, memory_update_key) VALUES ({ph})");
+        let res = sqlx::query(&sql)
+            .bind(ts).bind(&booster.pack_id).bind(&cards_json).bind(&wildcards_json)
+            .bind(booster.vault_progress_delta).bind(&booster.set_code).bind(&booster.pack_kind)
+            .bind(booster.pack_count.max(1) as i64).bind(&details_json)
+            .bind(booster.gold_awarded as i64).bind(booster.gems_awarded as i64)
+            .bind(capture_source).bind(booster.collation_id.map(|v| v as i64))
+            .bind(opened as i64).bind(&wheel_json).bind(memory_update_key)
+            .execute(&self.pool).await?;
+        let id = res.last_insert_rowid();
+        if apply_collection {
+            for &grp_id in &booster.cards_added {
+                let _ = self.add_collection_booster_card(grp_id as i64).await;
+            }
+        }
+        Ok(Some(id))
     }
 
     /// Add a card obtained from a booster pack to `collection_cards`.
@@ -3760,7 +4319,9 @@ impl DatabaseManager {
         let limit = if limit <= 0 { 50 } else { limit.min(500) };
         let rows = sqlx::query(
             r#"
-            SELECT id, timestamp, pack_id, cards_json, wildcards_json, vault_delta
+            SELECT id, timestamp, pack_id, cards_json, wildcards_json, vault_delta,
+                   set_code, pack_kind, pack_count, cards_detail_json, gold_awarded, gems_awarded,
+                   capture_source, collation_id, cards_opened_count, wheel_rewards_json, memory_update_key
             FROM player_booster_openings
             ORDER BY id DESC LIMIT ?
             "#
@@ -3778,6 +4339,11 @@ impl DatabaseManager {
                 .and_then(|s| serde_json::from_str(&s).ok())
                 .unwrap_or_default();
 
+            let details_str: String = r
+                .try_get("cards_detail_json")
+                .unwrap_or_else(|_| "[]".to_string());
+            let cards_detail: Vec<crate::parser::BoosterCardDetail> =
+                serde_json::from_str(&details_str).unwrap_or_default();
             list.push(BoosterOpeningDbRecord {
                 id: r.get("id"),
                 timestamp: r.get("timestamp"),
@@ -3785,6 +4351,19 @@ impl DatabaseManager {
                 cards,
                 wildcards,
                 vault_delta: r.get("vault_delta"),
+                set_code: r.try_get("set_code").ok().flatten(),
+                pack_kind: r.try_get("pack_kind").ok().flatten(),
+                pack_count: r.try_get::<i64, _>("pack_count").unwrap_or(1).max(1) as u32,
+                cards_detail,
+                gold_awarded: r.try_get::<i64, _>("gold_awarded").unwrap_or(0).max(0) as u32,
+                gems_awarded: r.try_get::<i64, _>("gems_awarded").unwrap_or(0).max(0) as u32,
+                capture_source: r.try_get::<String, _>("capture_source").unwrap_or_else(|_| "log".to_string()),
+                collation_id: r.try_get::<Option<i64>, _>("collation_id").ok().flatten(),
+                cards_opened_count: r.try_get::<i64, _>("cards_opened_count").unwrap_or(0).max(0) as u32,
+                wheel_rewards: r.try_get::<String, _>("wheel_rewards_json").ok()
+                    .and_then(|s| serde_json::from_str::<Vec<serde_json::Value>>(&s).ok())
+                    .unwrap_or_default(),
+                memory_update_key: r.try_get::<Option<String>, _>("memory_update_key").ok().flatten(),
             });
         }
         Ok(list)
@@ -4068,6 +4647,36 @@ impl DatabaseManager {
             }
         }
         Ok(())
+    }
+
+
+    /// Ensure the reward-track row exists with reset timestamps learned from
+    /// memory (WrapperController.RewardSchedule), without discarding existing
+    /// win counts. Returns true when the stored schedule changed or was created.
+    pub async fn record_reward_tracks_schedule(
+        &self,
+        daily_reset: &str,
+        weekly_reset: &str,
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        let now = chrono::Utc::now().to_rfc3339();
+        let res = sqlx::query(
+            r#"
+            INSERT INTO player_reward_tracks (id, daily_reset_timestamp, weekly_reset_timestamp, daily_wins, weekly_wins, updated_at)
+            VALUES (1, ?, ?, 0, 0, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                daily_reset_timestamp = excluded.daily_reset_timestamp,
+                weekly_reset_timestamp = excluded.weekly_reset_timestamp,
+                updated_at = excluded.updated_at
+            WHERE player_reward_tracks.daily_reset_timestamp != excluded.daily_reset_timestamp
+               OR player_reward_tracks.weekly_reset_timestamp != excluded.weekly_reset_timestamp
+            "#
+        )
+        .bind(daily_reset)
+        .bind(weekly_reset)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+        Ok(res.rows_affected() > 0)
     }
 
     /// Update only daily/weekly win counts from memory, preserving the reset
@@ -4636,8 +5245,27 @@ impl DatabaseManager {
         .fetch_optional(&self.pool)
         .await?;
 
-        if exists.is_some() {
-            // Snapshot for this exact rank state already recorded; skip duplicate
+        if let Some(existing_id) = exists {
+            // Snapshot for this exact rank state already recorded; refresh the
+            // extended fields (draws / Mythic percentile & placement) without
+            // creating a duplicate history row.
+            let _ = sqlx::query(
+                r#"
+                UPDATE player_rank_snapshots
+                SET constructed_draws = ?, constructed_percentile = ?, constructed_leaderboard_place = ?,
+                    limited_draws = ?, limited_percentile = ?, limited_leaderboard_place = ?
+                WHERE id = ?
+                "#
+            )
+            .bind(rank.constructed_draws)
+            .bind(rank.constructed_percentile as f64)
+            .bind(rank.constructed_leaderboard_place)
+            .bind(rank.limited_draws)
+            .bind(rank.limited_percentile as f64)
+            .bind(rank.limited_leaderboard_place)
+            .bind(existing_id)
+            .execute(&self.pool)
+            .await;
             return Ok(false);
         }
 
@@ -4655,9 +5283,12 @@ impl DatabaseManager {
             INSERT INTO player_rank_snapshots (
                 timestamp, season_ordinal, constructed_tier, constructed_level,
                 constructed_step, constructed_wins, constructed_losses,
+                constructed_draws, constructed_percentile,
+                constructed_leaderboard_place,
                 limited_tier, limited_level, limited_step, limited_wins,
-                limited_losses, season_end_time
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                limited_losses, limited_draws, limited_percentile,
+                limited_leaderboard_place, season_end_time
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#
         )
         .bind(&now)
@@ -4667,11 +5298,17 @@ impl DatabaseManager {
         .bind(rank.constructed_step)
         .bind(rank.constructed_wins)
         .bind(rank.constructed_losses)
+        .bind(rank.constructed_draws)
+        .bind(rank.constructed_percentile as f64)
+        .bind(rank.constructed_leaderboard_place)
         .bind(&rank.limited_tier)
         .bind(rank.limited_level)
         .bind(rank.limited_step)
         .bind(rank.limited_wins)
         .bind(rank.limited_losses)
+        .bind(rank.limited_draws)
+        .bind(rank.limited_percentile as f64)
+        .bind(rank.limited_leaderboard_place)
         .bind(&season_end)
         .execute(&self.pool)
         .await?;
@@ -4725,8 +5362,11 @@ impl DatabaseManager {
             r#"
             SELECT s.timestamp, s.season_ordinal, s.constructed_tier, s.constructed_level,
                    s.constructed_step, s.constructed_wins, s.constructed_losses,
+                   s.constructed_draws, s.constructed_percentile, s.constructed_leaderboard_place,
                    s.limited_tier, s.limited_level, s.limited_step, s.limited_wins,
-                   s.limited_losses, COALESCE(s.season_end_time, info.season_end_time) as season_end_time,
+                   s.limited_losses, s.limited_draws, s.limited_percentile,
+                   s.limited_leaderboard_place,
+                   COALESCE(s.season_end_time, info.season_end_time) as season_end_time,
                    info.season_start_time
             FROM player_rank_snapshots s
             LEFT JOIN player_season_info info ON s.season_ordinal = info.season_ordinal
@@ -4744,11 +5384,17 @@ impl DatabaseManager {
                 constructed_step: r.get("constructed_step"),
                 constructed_wins: r.get("constructed_wins"),
                 constructed_losses: r.get("constructed_losses"),
+                constructed_draws: r.get("constructed_draws"),
+                constructed_percentile: r.get::<f64, _>("constructed_percentile") as f32,
+                constructed_leaderboard_place: r.get("constructed_leaderboard_place"),
                 limited_tier: r.get("limited_tier"),
                 limited_level: r.get("limited_level"),
                 limited_step: r.get("limited_step"),
                 limited_wins: r.get("limited_wins"),
                 limited_losses: r.get("limited_losses"),
+                limited_draws: r.get("limited_draws"),
+                limited_percentile: r.get::<f64, _>("limited_percentile") as f32,
+                limited_leaderboard_place: r.get("limited_leaderboard_place"),
                 season_start_time: r.get("season_start_time"),
                 season_end_time: r.get("season_end_time"),
                 updated_at: r.get("timestamp"),
@@ -4768,8 +5414,10 @@ impl DatabaseManager {
             r#"
             SELECT id, timestamp, season_ordinal, constructed_tier, constructed_level,
                    constructed_step, constructed_wins, constructed_losses,
+                   constructed_draws, constructed_percentile, constructed_leaderboard_place,
                    limited_tier, limited_level, limited_step, limited_wins,
-                   limited_losses, season_end_time
+                   limited_losses, limited_draws, limited_percentile,
+                   limited_leaderboard_place, season_end_time
             FROM player_rank_snapshots
             ORDER BY id DESC LIMIT ?
             "#
@@ -4789,15 +5437,1247 @@ impl DatabaseManager {
                 constructed_step: r.get("constructed_step"),
                 constructed_wins: r.get("constructed_wins"),
                 constructed_losses: r.get("constructed_losses"),
+                constructed_draws: r.get("constructed_draws"),
+                constructed_percentile: r.get::<f64, _>("constructed_percentile") as f32,
+                constructed_leaderboard_place: r.get("constructed_leaderboard_place"),
                 limited_tier: r.get("limited_tier"),
                 limited_level: r.get("limited_level"),
                 limited_step: r.get("limited_step"),
                 limited_wins: r.get("limited_wins"),
                 limited_losses: r.get("limited_losses"),
+                limited_draws: r.get("limited_draws"),
+                limited_percentile: r.get::<f64, _>("limited_percentile") as f32,
+                limited_leaderboard_place: r.get("limited_leaderboard_place"),
                 season_end_time: r.get("season_end_time"),
             });
         }
         Ok(list)
+    }
+
+
+    /// Persist the last known Live Library Sync outcome for a profile section
+    /// so the Settings diagnostics survive app restarts.
+    pub async fn record_profile_sync_section(
+        &self,
+        section: &str,
+        source: &str,
+        outcome: &str,
+        error: Option<&str>,
+        detail: Option<&str>,
+        count: Option<u64>,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let now = chrono::Utc::now().to_rfc3339();
+        sqlx::query(
+            r#"
+            INSERT INTO profile_sync_sections (section, source, outcome, error, detail, count, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(section) DO UPDATE SET
+                source = excluded.source,
+                outcome = excluded.outcome,
+                error = excluded.error,
+                detail = excluded.detail,
+                count = excluded.count,
+                updated_at = excluded.updated_at
+            "#
+        )
+        .bind(section)
+        .bind(source)
+        .bind(outcome)
+        .bind(error)
+        .bind(detail)
+        .bind(count.map(|c| c as i64))
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn get_profile_sync_sections(
+        &self,
+    ) -> Result<Vec<ProfileSyncSectionRow>, Box<dyn std::error::Error + Send + Sync>> {
+        let rows = sqlx::query(
+            "SELECT section, source, outcome, error, detail, count, updated_at \
+             FROM profile_sync_sections ORDER BY section",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(ProfileSyncSectionRow {
+                section: r.get("section"),
+                source: r.get("source"),
+                outcome: r.get("outcome"),
+                error: r.get("error"),
+                detail: r.get("detail"),
+                count: r.get("count"),
+                updated_at: r.get("updated_at"),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Upsert Arena native achievement nodes. Returns the number of inserted or changed rows.
+    pub async fn upsert_arena_achievements(
+        &self,
+        nodes: &[crate::parser::ArenaAchievementRecord],
+        source: &str,
+    ) -> Result<usize, Box<dyn std::error::Error + Send + Sync>> {
+        let now = chrono::Utc::now().to_rfc3339();
+        // Memory HomePageAchievements is sparse and may not carry every tracked
+        // flag that the log StartHook populated; preserve existing flags when
+        // the source is memory.
+        let mut effective: Vec<crate::parser::ArenaAchievementRecord> = nodes.to_vec();
+        if source == "memory" {
+            for n in &mut effective {
+                if let Ok(Some(r)) = sqlx::query(
+                    "SELECT is_close_to_complete, is_recently_progressed, is_one_shot, \
+                     is_claimable, is_favorite FROM arena_achievements \
+                     WHERE graph_id = ? AND node_id = ?",
+                )
+                .bind(&n.graph_id)
+                .bind(&n.node_id)
+                .fetch_optional(&self.pool)
+                .await
+                {
+                    let flag = |col: &str| r.get::<i64, _>(col) != 0;
+                    n.is_close_to_complete |= flag("is_close_to_complete");
+                    n.is_recently_progressed |= flag("is_recently_progressed");
+                    n.is_one_shot |= flag("is_one_shot");
+                    n.is_claimable |= flag("is_claimable");
+                    n.is_favorite |= flag("is_favorite");
+                }
+            }
+        }
+        let mut changed = 0usize;
+        for n in &effective {
+            if n.graph_id.trim().is_empty() || n.node_id.trim().is_empty() { continue; }
+            let label = if n.status_label.trim().is_empty() { "unknown" } else { n.status_label.as_str() };
+            let sql = "INSERT INTO arena_achievements (graph_id, node_id, status, status_label, progress_kind, current_progress, max_progress, threshold_progress, completed_at, is_close_to_complete, is_recently_progressed, is_one_shot, is_claimable, is_favorite, source, updated_at) VALUES (__PH__) ON CONFLICT(graph_id, node_id) DO UPDATE SET status = excluded.status, status_label = excluded.status_label, progress_kind = excluded.progress_kind, current_progress = excluded.current_progress, max_progress = excluded.max_progress, threshold_progress = excluded.threshold_progress, completed_at = excluded.completed_at, is_close_to_complete = excluded.is_close_to_complete, is_recently_progressed = excluded.is_recently_progressed, is_one_shot = excluded.is_one_shot, is_claimable = excluded.is_claimable, is_favorite = excluded.is_favorite, source = excluded.source, updated_at = excluded.updated_at WHERE status IS NOT excluded.status OR status_label != excluded.status_label OR progress_kind IS NOT excluded.progress_kind OR current_progress IS NOT excluded.current_progress OR max_progress IS NOT excluded.max_progress OR threshold_progress IS NOT excluded.threshold_progress OR completed_at IS NOT excluded.completed_at OR is_close_to_complete != excluded.is_close_to_complete OR is_recently_progressed != excluded.is_recently_progressed OR is_one_shot != excluded.is_one_shot OR is_claimable != excluded.is_claimable OR is_favorite != excluded.is_favorite";
+            let res = sqlx::query(&sql.replace("__PH__", "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"))
+                .bind(&n.graph_id).bind(&n.node_id).bind(n.status).bind(label)
+                .bind(&n.progress_kind).bind(n.current_progress).bind(n.max_progress)
+                .bind(n.threshold_progress).bind(&n.completed_at)
+                .bind(n.is_close_to_complete as i64).bind(n.is_recently_progressed as i64)
+                .bind(n.is_one_shot as i64).bind(n.is_claimable as i64).bind(n.is_favorite as i64)
+                .bind(source).bind(&now)
+                .execute(&self.pool).await?;
+            changed += res.rows_affected() as usize;
+        }
+        Ok(changed)
+    }
+
+    /// List Arena native achievements, ordered by graph then node.
+    pub async fn get_arena_achievements(
+        &self,
+    ) -> Result<Vec<ArenaAchievementRow>, Box<dyn std::error::Error + Send + Sync>> {
+        let rows = sqlx::query(
+            "SELECT graph_id, node_id, status, status_label, progress_kind, \
+             current_progress, max_progress, threshold_progress, completed_at, \
+             is_close_to_complete, is_recently_progressed, is_one_shot, is_claimable, \
+             is_favorite, source, updated_at FROM arena_achievements \
+             ORDER BY graph_id, node_id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            out.push(ArenaAchievementRow {
+                graph_id: r.get("graph_id"),
+                node_id: r.get("node_id"),
+                status: r.get("status"),
+                status_label: r.get("status_label"),
+                progress_kind: r.get("progress_kind"),
+                current_progress: r.get("current_progress"),
+                max_progress: r.get("max_progress"),
+                threshold_progress: r.get("threshold_progress"),
+                completed_at: r.get("completed_at"),
+                is_close_to_complete: r.get::<i64, _>("is_close_to_complete") != 0,
+                is_recently_progressed: r.get::<i64, _>("is_recently_progressed") != 0,
+                is_one_shot: r.get::<i64, _>("is_one_shot") != 0,
+                is_claimable: r.get::<i64, _>("is_claimable") != 0,
+                is_favorite: r.get::<i64, _>("is_favorite") != 0,
+                source: r.get("source"),
+                updated_at: r.get("updated_at"),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Replace the saved Arena deck library when the canonical signature changes.
+    pub async fn replace_arena_decks(
+        &self,
+        decks: &[ArenaDeckRecord],
+        signature: &str,
+        source: &str,
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        let prev: Option<String> = sqlx::query_scalar(
+            "SELECT value FROM app_meta WHERE key = 'arena_decks_hash'",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        if prev.as_deref() == Some(signature) {
+            return Ok(false);
+        }
+        let now = chrono::Utc::now().to_rfc3339();
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM arena_deck_cards").execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM arena_decks").execute(&mut *tx).await?;
+        let insert_deck = "INSERT INTO arena_decks (deck_id, name, format, description, deck_tile_id, deck_art_id, is_favorite, is_companion_valid, card_back, avatar, pet, last_played, last_updated, is_net_deck, has_contents, source, updated_at) VALUES (__PH__)".replace("__PH__", "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?");
+        let insert_card = "INSERT INTO arena_deck_cards (deck_id, grp_id, copies, pile) VALUES (__PH__)".replace("__PH__", "?, ?, ?, ?");
+        for d in decks {
+            sqlx::query(&insert_deck)
+                .bind(&d.deck_id).bind(&d.name).bind(&d.format).bind(&d.description)
+                .bind(d.deck_tile_id).bind(d.deck_art_id)
+                .bind(d.is_favorite as i64).bind(d.is_companion_valid as i64)
+                .bind(&d.card_back).bind(&d.avatar).bind(&d.pet)
+                .bind(&d.last_played).bind(&d.last_updated)
+                .bind(d.is_net_deck as i64).bind(d.has_contents as i64)
+                .bind(source).bind(&now)
+                .execute(&mut *tx).await?;
+            for c in &d.cards {
+                sqlx::query(&insert_card)
+                    .bind(&d.deck_id).bind(c.grp_id).bind(c.quantity).bind(&c.pile)
+                    .execute(&mut *tx).await?;
+            }
+        }
+        sqlx::query(
+            "INSERT INTO app_meta (key, value) VALUES ('arena_decks_hash', ?) \
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(signature)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    pub async fn get_arena_decks(
+        &self,
+    ) -> Result<Vec<ArenaDeckRow>, Box<dyn std::error::Error + Send + Sync>> {
+        let rows = sqlx::query(
+            "SELECT d.deck_id, d.name, d.format, d.description, d.deck_tile_id, d.deck_art_id, \
+             d.is_favorite, d.is_companion_valid, d.card_back, d.avatar, d.pet, \
+             d.last_played, d.last_updated, d.is_net_deck, d.has_contents, d.source, \
+             d.updated_at, \
+             (SELECT COUNT(*) FROM arena_deck_cards c WHERE c.deck_id = d.deck_id) AS card_count, \
+             (SELECT COALESCE(SUM(c.copies), 0) FROM arena_deck_cards c WHERE c.deck_id = d.deck_id AND c.pile = 'main') AS main_quantity, \
+             (SELECT COALESCE(SUM(c.copies), 0) FROM arena_deck_cards c WHERE c.deck_id = d.deck_id AND c.pile = 'sideboard') AS sideboard_quantity, \
+             (SELECT COALESCE(SUM(c.copies), 0) FROM arena_deck_cards c WHERE c.deck_id = d.deck_id AND c.pile = 'command') AS command_quantity \
+             FROM arena_decks d ORDER BY d.is_favorite DESC, d.name COLLATE NOCASE ASC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            out.push(ArenaDeckRow {
+                deck_id: r.get("deck_id"),
+                name: r.get("name"),
+                format: r.get("format"),
+                description: r.get("description"),
+                deck_tile_id: r.get("deck_tile_id"),
+                deck_art_id: r.get("deck_art_id"),
+                is_favorite: r.get::<i64, _>("is_favorite") != 0,
+                is_companion_valid: r.get::<i64, _>("is_companion_valid") != 0,
+                card_back: r.get("card_back"),
+                avatar: r.get("avatar"),
+                pet: r.get("pet"),
+                last_played: r.get("last_played"),
+                last_updated: r.get("last_updated"),
+                is_net_deck: r.get::<i64, _>("is_net_deck") != 0,
+                has_contents: r.get::<i64, _>("has_contents") != 0,
+                source: r.get("source"),
+                updated_at: r.get("updated_at"),
+                card_count: r.get("card_count"),
+                main_quantity: r.get("main_quantity"),
+                sideboard_quantity: r.get("sideboard_quantity"),
+                command_quantity: r.get("command_quantity"),
+            });
+        }
+        Ok(out)
+    }
+
+    pub async fn get_arena_deck_cards(
+        &self,
+        deck_id: &str,
+    ) -> Result<Vec<ArenaDeckCardRow>, Box<dyn std::error::Error + Send + Sync>> {
+        let rows = sqlx::query(
+            "SELECT c.grp_id, c.copies, c.pile, \
+             COALESCE(NULLIF(cc.alt_name, ''), cc.name) AS name, cc.mana_cost, \
+             COALESCE(cc.cmc, 0) AS cmc, cc.card_type, COALESCE(cc.rarity, 0) AS rarity, \
+             cc.set_code, cc.colors, cc.color_identity, cc.collector_number \
+             FROM arena_deck_cards c LEFT JOIN cards_cache cc ON c.grp_id = cc.grp_id \
+             WHERE c.deck_id = ? \
+             ORDER BY CASE c.pile WHEN 'command' THEN 0 WHEN 'companion' THEN 1 WHEN 'main' THEN 2 ELSE 3 END, c.grp_id",
+        )
+        .bind(deck_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            out.push(ArenaDeckCardRow {
+                grp_id: r.get("grp_id"),
+                quantity: r.get("copies"),
+                pile: r.get("pile"),
+                name: r.get("name"),
+                mana_cost: r.get("mana_cost"),
+                cmc: r.get("cmc"),
+                card_type: r.get("card_type"),
+                rarity: r.get("rarity"),
+                set_code: r.get("set_code"),
+                colors: r.get("colors"),
+                color_identity: r.get("color_identity"),
+                collector_number: r.get("collector_number"),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Replace the owned cosmetics inventory when its canonical signature changes.
+    /// Initial seeding records inventory without fabricating unlock dates; later
+    /// newly observed items are inserted into `cosmetic_unlocks`.
+    pub async fn sync_cosmetics(
+        &self,
+        items: &[crate::parser::CosmeticEntryRecord],
+        equipped: Option<&crate::parser::CosmeticEquippedRecord>,
+        source: &str,
+    ) -> Result<CosmeticSyncResult, Box<dyn std::error::Error + Send + Sync>> {
+        use std::collections::BTreeMap;
+        let mut map: BTreeMap<(String, String), crate::parser::CosmeticEntryRecord> = BTreeMap::new();
+        for it in items {
+            let kind = it.kind.trim().to_ascii_lowercase();
+            let id = it.item_id.trim().to_string();
+            if kind.is_empty() || id.is_empty() || kind.len() > 32 || id.len() > 200 {
+                continue;
+            }
+            let mut clean = it.clone();
+            clean.kind = kind;
+            clean.item_id = id;
+            map.insert((clean.kind.clone(), clean.item_id.clone()), clean);
+        }
+        let sorted: Vec<crate::parser::CosmeticEntryRecord> = map.into_values().collect();
+        let canonical = serde_json::to_string(&(sorted.clone(), equipped))?;
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in canonical.as_bytes() {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        let signature = format!("{h:016x}");
+        let prev: Option<String> = sqlx::query_scalar(
+            "SELECT value FROM app_meta WHERE key = 'cosmetics_hash'",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        if prev.as_deref() == Some(signature.as_str()) {
+            return Ok(CosmeticSyncResult {
+                changed: false,
+                total: sorted.len(),
+                added: 0,
+                removed: 0,
+                unlocks_added: 0,
+            });
+        }
+        let existing_rows = sqlx::query("SELECT kind, item_id, first_seen_at FROM cosmetic_inventory")
+            .fetch_all(&self.pool)
+            .await?;
+        let mut existing: std::collections::HashMap<(String, String), String> =
+            std::collections::HashMap::new();
+        for r in existing_rows {
+            existing.insert((r.get("kind"), r.get("item_id")), r.get("first_seen_at"));
+        }
+        let had_inventory = !existing.is_empty();
+        let mut first_seen_map: std::collections::HashMap<(String, String), String> =
+            std::collections::HashMap::new();
+        let mut unlocks_added = 0u32;
+        let now = chrono::Utc::now().to_rfc3339();
+        for it in &sorted {
+            let key = (it.kind.clone(), it.item_id.clone());
+            if let Some(prev_seen) = existing.get(&key) {
+                first_seen_map.insert(key, prev_seen.clone());
+            } else {
+                first_seen_map.insert(key.clone(), now.clone());
+                if had_inventory {
+                    let res = sqlx::query(
+                        "INSERT OR IGNORE INTO cosmetic_unlocks (kind, item_id, name, unlocked_at, source) VALUES (?, ?, ?, ?, ?)",
+                    )
+                    .bind(&it.kind)
+                    .bind(&it.item_id)
+                    .bind(&it.name)
+                    .bind(&now)
+                    .bind(source)
+                    .execute(&self.pool)
+                    .await?;
+                    unlocks_added += res.rows_affected() as u32;
+                }
+            }
+        }
+        let added = sorted
+            .iter()
+            .filter(|it| !existing.contains_key(&(it.kind.clone(), it.item_id.clone())))
+            .count() as u32;
+        let removed = existing
+            .keys()
+            .filter(|k| !sorted.iter().any(|it| &(it.kind.clone(), it.item_id.clone()) == *k))
+            .count() as u32;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM cosmetic_inventory").execute(&mut *tx).await?;
+        let insert_sql = "INSERT INTO cosmetic_inventory (kind, item_id, art_id, variant, name, category, loc_key, explicit_grp_ids_json, acquisition_flags, source, first_seen_at, last_seen_at) VALUES (__PH__)".replace("__PH__", "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?");
+        for it in &sorted {
+            let key = (it.kind.clone(), it.item_id.clone());
+            let first_seen = first_seen_map.get(&key).cloned().unwrap_or_else(|| now.clone());
+            let grp_json = serde_json::to_string(&it.explicit_grp_ids).unwrap_or_else(|_| "[]".to_string());
+            sqlx::query(&insert_sql)
+                .bind(&it.kind).bind(&it.item_id).bind(it.art_id).bind(&it.variant)
+                .bind(&it.name).bind(&it.category).bind(&it.loc_key).bind(&grp_json)
+                .bind(it.acquisition_flags as i64).bind(source).bind(&first_seen).bind(&now)
+                .execute(&mut *tx).await?;
+        }
+        if let Some(eq) = equipped {
+            sqlx::query("DELETE FROM cosmetic_equipped").execute(&mut *tx).await?;
+            let mut slots: Vec<(String, String)> = Vec::new();
+            for (slot, val) in [
+                ("avatar", eq.avatar.as_deref()),
+                ("card_back", eq.card_back.as_deref()),
+                ("pet", eq.pet.as_deref()),
+                ("title", eq.title.as_deref()),
+            ] {
+                if let Some(v) = val.filter(|s| !s.trim().is_empty()) {
+                    slots.push((slot.to_string(), v.trim().to_string()));
+                }
+            }
+            for (idx, emote) in eq.emotes.iter().enumerate() {
+                if !emote.trim().is_empty() {
+                    slots.push((format!("emote_{idx}"), emote.trim().to_string()));
+                }
+            }
+            for (slot, val) in slots {
+                sqlx::query("INSERT INTO cosmetic_equipped (slot, item_id, updated_at) VALUES (?, ?, ?)")
+                    .bind(&slot).bind(&val).bind(&now)
+                    .execute(&mut *tx).await?;
+            }
+        }
+        sqlx::query("INSERT INTO app_meta (key, value) VALUES ('cosmetics_hash', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .bind(&signature)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(CosmeticSyncResult { changed: true, total: sorted.len(), added, removed, unlocks_added })
+    }
+
+    pub async fn get_cosmetics_inventory(
+        &self,
+    ) -> Result<CosmeticInventoryResponse, Box<dyn std::error::Error + Send + Sync>> {
+        let rows = sqlx::query(
+            "SELECT ci.kind, ci.item_id, ci.art_id, ci.variant, ci.name, ci.category, \
+             ci.loc_key, ci.explicit_grp_ids_json, ci.acquisition_flags, ci.source, \
+             ci.first_seen_at, ci.last_seen_at, \
+             COALESCE(NULLIF(c.alt_name, ''), c.name) AS card_name \
+             FROM cosmetic_inventory ci \
+             LEFT JOIN cards_cache c ON c.grp_id = ci.art_id \
+             ORDER BY ci.kind ASC, ci.item_id ASC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut items = Vec::with_capacity(rows.len());
+        for r in rows {
+            let grp_str: String = r.try_get("explicit_grp_ids_json").unwrap_or_else(|_| "[]".to_string());
+            let explicit_grp_ids: Vec<u32> = serde_json::from_str(&grp_str).unwrap_or_default();
+            items.push(CosmeticItemRow {
+                kind: r.get("kind"),
+                item_id: r.get("item_id"),
+                art_id: r.get::<Option<i64>, _>("art_id").map(|v| v.max(0) as u32),
+                variant: r.get("variant"),
+                name: r.get("name"),
+                category: r.get("category"),
+                loc_key: r.get("loc_key"),
+                explicit_grp_ids,
+                acquisition_flags: r.try_get::<i64, _>("acquisition_flags").unwrap_or(0) as i32,
+                source: r.get("source"),
+                first_seen_at: r.get("first_seen_at"),
+                last_seen_at: r.get("last_seen_at"),
+                card_name: r.get("card_name"),
+            });
+        }
+        let unlock_rows = sqlx::query(
+            "SELECT id, kind, item_id, name, unlocked_at, source \
+             FROM cosmetic_unlocks ORDER BY unlocked_at DESC, id DESC LIMIT 500",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut unlocks = Vec::with_capacity(unlock_rows.len());
+        for r in unlock_rows {
+            unlocks.push(CosmeticUnlockRow {
+                id: r.get("id"),
+                kind: r.get("kind"),
+                item_id: r.get("item_id"),
+                name: r.get("name"),
+                unlocked_at: r.get("unlocked_at"),
+                source: r.get("source"),
+            });
+        }
+        let eq_rows = sqlx::query("SELECT slot, item_id FROM cosmetic_equipped")
+            .fetch_all(&self.pool)
+            .await?;
+        let mut equipped = CosmeticEquippedResponse::default();
+        let mut emote_slots: Vec<(usize, String)> = Vec::new();
+        for r in eq_rows {
+            let slot: String = r.get("slot");
+            let item: String = r.get("item_id");
+            match slot.as_str() {
+                "avatar" => equipped.avatar = Some(item),
+                "card_back" => equipped.card_back = Some(item),
+                "pet" => equipped.pet = Some(item),
+                "title" => equipped.title = Some(item),
+                other => {
+                    if let Some(idx) = other.strip_prefix("emote_").and_then(|n| n.parse::<usize>().ok()) {
+                        emote_slots.push((idx, item));
+                    }
+                }
+            }
+        }
+        emote_slots.sort_by_key(|(i, _)| *i);
+        equipped.emotes = emote_slots.into_iter().map(|(_, s)| s).collect();
+        Ok(CosmeticInventoryResponse { items, unlocks, equipped })
+    }
+
+    /// Insert newly observed inventory activity updates (deduplicated by
+    /// canonical update key). Returns the number of new rows.
+    pub async fn insert_inventory_updates(
+        &self,
+        updates: &[InventoryUpdateRecord],
+        source: &str,
+    ) -> Result<u32, Box<dyn std::error::Error + Send + Sync>> {
+        let now = chrono::Utc::now().to_rfc3339();
+        let sql = "INSERT OR IGNORE INTO inventory_updates (update_key, source, source_label, source_id, parent_context, xp_gained, gold_delta, gems_delta, wc_common_delta, wc_uncommon_delta, wc_rare_delta, wc_mythic_delta, wc_track_position, booster_changes_json, cards_added_json, vanity_items_added_json, art_skins_added_json, channel, first_seen_at) VALUES (__PH__)".replace("__PH__", "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?");
+        let mut inserted = 0u32;
+        for u in updates {
+            let boosters = serde_json::to_string(&u.booster_changes)?;
+            let cards = serde_json::to_string(&u.cards_added)?;
+            let vanity = serde_json::to_string(&u.vanity_items_added)?;
+            let skins = serde_json::to_string(&u.art_skins_added)?;
+            let res = sqlx::query(&sql)
+                .bind(&u.update_key).bind(u.source).bind(&u.source_label)
+                .bind(&u.source_id).bind(&u.parent_context).bind(u.xp_gained)
+                .bind(u.gold_delta).bind(u.gems_delta)
+                .bind(u.wc_common_delta).bind(u.wc_uncommon_delta)
+                .bind(u.wc_rare_delta).bind(u.wc_mythic_delta)
+                .bind(u.wc_track_position)
+                .bind(&boosters).bind(&cards).bind(&vanity).bind(&skins)
+                .bind(source).bind(&now)
+                .execute(&self.pool).await?;
+            inserted += res.rows_affected() as u32;
+        }
+        Ok(inserted)
+    }
+
+    pub async fn get_recent_inventory_updates(
+        &self,
+        limit: i64,
+    ) -> Result<Vec<InventoryUpdateRow>, Box<dyn std::error::Error + Send + Sync>> {
+        let limit = if limit <= 0 { 50 } else { limit.min(500) };
+        let rows = sqlx::query(
+            "SELECT update_key, source, source_label, source_id, parent_context, xp_gained, \
+             gold_delta, gems_delta, wc_common_delta, wc_uncommon_delta, wc_rare_delta, \
+             wc_mythic_delta, wc_track_position, booster_changes_json, cards_added_json, \
+             vanity_items_added_json, art_skins_added_json, channel, first_seen_at \
+             FROM inventory_updates ORDER BY first_seen_at DESC, rowid DESC LIMIT ?",
+        )
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            let b_json: String = r.try_get("booster_changes_json").unwrap_or_else(|_| "[]".to_string());
+            let c_json: String = r.try_get("cards_added_json").unwrap_or_else(|_| "[]".to_string());
+            let v_json: String = r.try_get("vanity_items_added_json").unwrap_or_else(|_| "[]".to_string());
+            let s_json: String = r.try_get("art_skins_added_json").unwrap_or_else(|_| "[]".to_string());
+            out.push(InventoryUpdateRow {
+                update_key: r.get("update_key"),
+                source: r.get("source"),
+                source_label: r.get("source_label"),
+                source_id: r.get("source_id"),
+                parent_context: r.get("parent_context"),
+                xp_gained: r.get("xp_gained"),
+                gold_delta: r.get("gold_delta"),
+                gems_delta: r.get("gems_delta"),
+                wc_common_delta: r.get("wc_common_delta"),
+                wc_uncommon_delta: r.get("wc_uncommon_delta"),
+                wc_rare_delta: r.get("wc_rare_delta"),
+                wc_mythic_delta: r.get("wc_mythic_delta"),
+                wc_track_position: r.get("wc_track_position"),
+                booster_changes: serde_json::from_str(&b_json).unwrap_or_default(),
+                cards_added: serde_json::from_str(&c_json).unwrap_or_default(),
+                vanity_items_added: serde_json::from_str(&v_json).unwrap_or_default(),
+                art_skins_added: serde_json::from_str(&s_json).unwrap_or_default(),
+                source_channel: r.get("channel"),
+                first_seen_at: r.get("first_seen_at"),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Per-set and overall collection completion plus wildcard crafting costs.
+    /// Tracks both "unique" completion (at least one copy of each card) and
+    /// "playset" completion (four copies of every card).
+    pub async fn get_collection_completion(
+        &self,
+    ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+        let rows = sqlx::query(
+            "SELECT c.grp_id AS grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) AS name, \
+             c.set_code AS set_code, c.rarity AS rarity, c.colors AS colors, \
+             c.color_identity AS color_identity, COALESCE(cc.owned_count, 0) AS owned_count \
+             FROM cards_cache c LEFT JOIN collection_cards cc ON cc.grp_id = c.grp_id \
+             WHERE c.set_code IS NOT NULL AND TRIM(c.set_code) != '' \
+               AND c.rarity BETWEEN 2 AND 5 \
+             ORDER BY c.set_code ASC, c.rarity DESC, c.grp_id ASC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        #[derive(Default)]
+        struct Agg {
+            total: i64,
+            owned: i64,
+            copies: i64,
+            rar_total: [i64; 6],
+            rar_owned: [i64; 6],
+            rar_copies: [i64; 6],
+            color_total: [i64; 6],
+            color_owned: [i64; 6],
+            color_copies: [i64; 6],
+            featured: Option<(i64, serde_json::Value)>,
+        }
+        let mut by_set: std::collections::BTreeMap<String, Agg> = std::collections::BTreeMap::new();
+        let mut total_all = 0i64;
+        let mut owned_all = 0i64;
+        let mut copies_all = 0i64;
+        let mut rar_total_all = [0i64; 6];
+        let mut rar_owned_all = [0i64; 6];
+        let mut rar_copies_all = [0i64; 6];
+
+        for r in rows {
+            let set_code: String = r.get::<String, _>("set_code").trim().to_uppercase();
+            if set_code.is_empty() {
+                continue;
+            }
+            let rarity: i64 = r.try_get("rarity").unwrap_or(0);
+            if !(2..=5).contains(&rarity) {
+                continue;
+            }
+            let owned_count: i64 = r.try_get("owned_count").unwrap_or(0).max(0);
+            let copies = owned_count.min(4);
+            let owned = owned_count >= 1;
+            let agg = by_set.entry(set_code).or_default();
+
+            agg.total += 1;
+            agg.rar_total[rarity as usize] += 1;
+            total_all += 1;
+            rar_total_all[rarity as usize] += 1;
+            if owned {
+                agg.owned += 1;
+                agg.rar_owned[rarity as usize] += 1;
+                owned_all += 1;
+                rar_owned_all[rarity as usize] += 1;
+            }
+            agg.copies += copies;
+            agg.rar_copies[rarity as usize] += copies;
+            copies_all += copies;
+            rar_copies_all[rarity as usize] += copies;
+
+            // Track the rarest card in the set as the gallery hero (rows are
+            // sorted rarity DESC so the first mythic — else rare, etc. — wins).
+            if agg.featured.as_ref().map(|(rank, _)| rarity > *rank).unwrap_or(true) {
+                let grp_id = r.try_get::<i64, _>("grp_id").unwrap_or(0);
+                let name = r.try_get::<Option<String>, _>("name").ok().flatten();
+                if let Some(name) = name.filter(|n| !n.trim().is_empty()) {
+                    agg.featured = Some((
+                        rarity,
+                        serde_json::json!({
+                            "grp_id": grp_id,
+                            "name": name,
+                            "rarity": rarity,
+                        }),
+                    ));
+                }
+            }
+
+            let raw_colors = r
+                .try_get::<Option<String>, _>("color_identity")
+                .ok()
+                .flatten()
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| r.try_get::<Option<String>, _>("colors").ok().flatten())
+                .unwrap_or_default();
+            let mut seen_colors: Vec<usize> = Vec::new();
+            for ch in raw_colors.chars() {
+                let idx = match ch {
+                    '1' | 'W' => Some(0),
+                    '2' | 'U' => Some(1),
+                    '3' | 'B' => Some(2),
+                    '4' | 'R' => Some(3),
+                    '5' | 'G' => Some(4),
+                    _ => None,
+                };
+                if let Some(idx) = idx {
+                    if !seen_colors.contains(&idx) {
+                        seen_colors.push(idx);
+                    }
+                }
+            }
+            if seen_colors.is_empty() {
+                seen_colors.push(5);
+            }
+            for idx in seen_colors {
+                agg.color_total[idx] += 1;
+                agg.color_copies[idx] += copies;
+                if owned {
+                    agg.color_owned[idx] += 1;
+                }
+            }
+        }
+
+        let mut set_meta: std::collections::HashMap<
+            String,
+            (String, Option<String>, Option<String>, Option<String>),
+        > = std::collections::HashMap::new();
+        if let Ok(rows) = sqlx::query(
+            "SELECT set_code, name, released_at, icon_svg_uri, set_type FROM sets_metadata",
+        )
+        .fetch_all(&self.pool)
+        .await
+        {
+            for r in rows {
+                let code: String = r.get::<String, _>("set_code").trim().to_uppercase();
+                set_meta.insert(
+                    code,
+                    (
+                        r.try_get::<String, _>("name").unwrap_or_default(),
+                        r.try_get("released_at").ok().flatten(),
+                        r.try_get("icon_svg_uri").ok().flatten(),
+                        r.try_get("set_type").ok().flatten(),
+                    ),
+                );
+            }
+        }
+
+        let wc: (i64, i64, i64, i64) = sqlx::query_as(
+            "SELECT wc_common, wc_uncommon, wc_rare, wc_mythic FROM player_economy_snapshots ORDER BY id DESC LIMIT 1",
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or((0, 0, 0, 0));
+
+        let pct = |owned: i64, total: i64| -> f64 {
+            if total > 0 { (owned as f64 / total as f64) * 100.0 } else { 0.0 }
+        };
+        let rarity_json = |total: &[i64; 6], owned: &[i64; 6], copies: &[i64; 6]| -> serde_json::Value {
+            let one = |idx: usize| {
+                let t = total[idx];
+                let pt = t * 4;
+                serde_json::json!({
+                    "total": t,
+                    "owned": owned[idx],
+                    "missing": t - owned[idx],
+                    "playset_copies": copies[idx],
+                    "playset_total": pt,
+                    "playset_missing": pt - copies[idx],
+                })
+            };
+            serde_json::json!({
+                "common": one(2),
+                "uncommon": one(3),
+                "rare": one(4),
+                "mythic": one(5),
+            })
+        };
+        let missing_wc_json = |total: &[i64; 6], owned: &[i64; 6]| -> serde_json::Value {
+            let mc = total[2] - owned[2];
+            let mu = total[3] - owned[3];
+            let mr = total[4] - owned[4];
+            let mm = total[5] - owned[5];
+            serde_json::json!({
+                "common": mc, "uncommon": mu, "rare": mr, "mythic": mm,
+                "total": mc + mu + mr + mm,
+            })
+        };
+        let playset_missing_json = |total: &[i64; 6], copies: &[i64; 6]| -> serde_json::Value {
+            let mc = (total[2] * 4 - copies[2]).max(0);
+            let mu = (total[3] * 4 - copies[3]).max(0);
+            let mr = (total[4] * 4 - copies[4]).max(0);
+            let mm = (total[5] * 4 - copies[5]).max(0);
+            serde_json::json!({
+                "common": mc, "uncommon": mu, "rare": mr, "mythic": mm,
+                "total": mc + mu + mr + mm,
+            })
+        };
+
+        let mut sets_json = Vec::new();
+        let mut craftable_sets = 0i64;
+        let mut completed_sets = 0i64;
+        let mut playset_completed_sets = 0i64;
+        let mut craftable_playset_sets = 0i64;
+        for (code, agg) in &by_set {
+            let meta = set_meta.get(code);
+            let missing = agg.total - agg.owned;
+            let playset_total = agg.total * 4;
+            let playset_missing = playset_total - agg.copies;
+            if missing == 0 {
+                completed_sets += 1;
+            }
+            if playset_missing == 0 {
+                playset_completed_sets += 1;
+            }
+            let missing_wc = missing_wc_json(&agg.rar_total, &agg.rar_owned);
+            let playset_wc = playset_missing_json(&agg.rar_total, &agg.rar_copies);
+            let can_craft = missing > 0
+                && missing_wc["common"].as_i64().unwrap_or(0) <= wc.0
+                && missing_wc["uncommon"].as_i64().unwrap_or(0) <= wc.1
+                && missing_wc["rare"].as_i64().unwrap_or(0) <= wc.2
+                && missing_wc["mythic"].as_i64().unwrap_or(0) <= wc.3;
+            let can_craft_playset = playset_missing > 0
+                && playset_wc["common"].as_i64().unwrap_or(0) <= wc.0
+                && playset_wc["uncommon"].as_i64().unwrap_or(0) <= wc.1
+                && playset_wc["rare"].as_i64().unwrap_or(0) <= wc.2
+                && playset_wc["mythic"].as_i64().unwrap_or(0) <= wc.3;
+            if can_craft {
+                craftable_sets += 1;
+            }
+            if can_craft_playset {
+                craftable_playset_sets += 1;
+            }
+            sets_json.push(serde_json::json!({
+                "set_code": code,
+                "set_name": meta.map(|m| m.0.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| code.clone()),
+                "released_at": meta.and_then(|m| m.1.clone()),
+                "icon_svg_uri": meta.and_then(|m| m.2.clone()),
+                "set_type": meta.and_then(|m| m.3.clone()),
+                "total_cards": agg.total,
+                "owned_cards": agg.owned,
+                "missing_cards": missing,
+                "completion_pct": (pct(agg.owned, agg.total) * 10.0).round() / 10.0,
+                "playset_copies": agg.copies,
+                "playset_total": playset_total,
+                "playset_missing_copies": playset_missing,
+                "playset_pct": (pct(agg.copies, playset_total) * 10.0).round() / 10.0,
+                "rarities": rarity_json(&agg.rar_total, &agg.rar_owned, &agg.rar_copies),
+                "missing_wildcards": missing_wc,
+                "playset_missing_wildcards": playset_wc,
+                "colors": {
+                    "W": {"total": agg.color_total[0], "owned": agg.color_owned[0], "playset_copies": agg.color_copies[0], "playset_total": agg.color_total[0] * 4},
+                    "U": {"total": agg.color_total[1], "owned": agg.color_owned[1], "playset_copies": agg.color_copies[1], "playset_total": agg.color_total[1] * 4},
+                    "B": {"total": agg.color_total[2], "owned": agg.color_owned[2], "playset_copies": agg.color_copies[2], "playset_total": agg.color_total[2] * 4},
+                    "R": {"total": agg.color_total[3], "owned": agg.color_owned[3], "playset_copies": agg.color_copies[3], "playset_total": agg.color_total[3] * 4},
+                    "G": {"total": agg.color_total[4], "owned": agg.color_owned[4], "playset_copies": agg.color_copies[4], "playset_total": agg.color_total[4] * 4},
+                    "C": {"total": agg.color_total[5], "owned": agg.color_owned[5], "playset_copies": agg.color_copies[5], "playset_total": agg.color_total[5] * 4},
+                },
+                "can_craft_missing": can_craft,
+                "can_craft_playset": can_craft_playset,
+                "featured_card": agg.featured.as_ref().map(|(_, card)| card.clone()),
+            }));
+        }
+        sets_json.sort_by(|a, b| {
+            let ra = a.get("released_at").and_then(|v| v.as_str()).unwrap_or("");
+            let rb = b.get("released_at").and_then(|v| v.as_str()).unwrap_or("");
+            rb.cmp(ra).then_with(|| {
+                a.get("set_code")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .cmp(b.get("set_code").and_then(|v| v.as_str()).unwrap_or(""))
+            })
+        });
+        let missing_all = total_all - owned_all;
+        let playset_total_all = total_all * 4;
+        Ok(serde_json::json!({
+            "summary": {
+                "total_cards": total_all,
+                "owned_cards": owned_all,
+                "missing_cards": missing_all,
+                "completion_pct": (pct(owned_all, total_all) * 10.0).round() / 10.0,
+                "playset_copies": copies_all,
+                "playset_total": playset_total_all,
+                "playset_missing_copies": playset_total_all - copies_all,
+                "playset_pct": (pct(copies_all, playset_total_all) * 10.0).round() / 10.0,
+                "rarities": rarity_json(&rar_total_all, &rar_owned_all, &rar_copies_all),
+                "missing_wildcards": missing_wc_json(&rar_total_all, &rar_owned_all),
+                "playset_missing_wildcards": playset_missing_json(&rar_total_all, &rar_copies_all),
+                "wildcards": {"common": wc.0, "uncommon": wc.1, "rare": wc.2, "mythic": wc.3},
+                "sets_tracked": by_set.len(),
+                "sets_completed": completed_sets,
+                "playset_sets_completed": playset_completed_sets,
+                "craftable_sets": craftable_sets,
+                "craftable_playset_sets": craftable_playset_sets,
+            },
+            "sets": sets_json,
+        }))
+    }
+
+    pub async fn get_set_completion_detail(
+        &self,
+        set_code: &str,
+    ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+        let code = set_code.trim().to_uppercase();
+        let rows = sqlx::query(
+            "SELECT c.grp_id, COALESCE(NULLIF(c.alt_name, ''), c.name) AS name, c.mana_cost, \
+             COALESCE(c.cmc, 0) AS cmc, c.card_type, c.rarity, c.colors, c.color_identity, \
+             c.collector_number, COALESCE(cc.owned_count, 0) AS owned_count \
+             FROM cards_cache c LEFT JOIN collection_cards cc ON cc.grp_id = c.grp_id \
+             WHERE UPPER(c.set_code) = ? AND c.rarity BETWEEN 2 AND 5 \
+             ORDER BY c.rarity DESC, CAST(c.collector_number AS INTEGER) ASC, name COLLATE NOCASE ASC",
+        )
+        .bind(&code)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut cards = Vec::new();
+        let mut owned_cards = 0i64;
+        let mut copies = 0i64;
+        for r in &rows {
+            let owned_count: i64 = r.try_get("owned_count").unwrap_or(0).max(0);
+            if owned_count >= 1 {
+                owned_cards += 1;
+            }
+            copies += owned_count.min(4);
+            cards.push(serde_json::json!({
+                "grp_id": r.get::<i64, _>("grp_id"),
+                "name": r.try_get::<Option<String>, _>("name").ok().flatten(),
+                "mana_cost": r.try_get::<Option<String>, _>("mana_cost").ok().flatten(),
+                "cmc": r.try_get::<i64, _>("cmc").unwrap_or(0),
+                "card_type": r.try_get::<Option<String>, _>("card_type").ok().flatten(),
+                "rarity": r.try_get::<i64, _>("rarity").unwrap_or(0),
+                "colors": r.try_get::<Option<String>, _>("colors").ok().flatten(),
+                "color_identity": r.try_get::<Option<String>, _>("color_identity").ok().flatten(),
+                "collector_number": r.try_get::<Option<String>, _>("collector_number").ok().flatten(),
+                "owned_count": owned_count,
+                "missing": owned_count < 1,
+                "missing_copies": (4 - owned_count).max(0),
+                "playset_complete": owned_count >= 4,
+            }));
+        }
+        let total = cards.len() as i64;
+        let playset_total = total * 4;
+        let meta = sqlx::query(
+            "SELECT name, released_at, icon_svg_uri, set_type FROM sets_metadata WHERE UPPER(set_code) = ? LIMIT 1",
+        )
+        .bind(&code)
+        .fetch_optional(&self.pool)
+        .await
+        .ok()
+        .flatten();
+        let (set_name, released_at, icon_svg_uri, set_type) = match meta {
+            Some(m) => (
+                m.try_get::<String, _>("name").ok(),
+                m.try_get::<Option<String>, _>("released_at").ok().flatten(),
+                m.try_get::<Option<String>, _>("icon_svg_uri").ok().flatten(),
+                m.try_get::<Option<String>, _>("set_type").ok().flatten(),
+            ),
+            None => (None, None, None, None),
+        };
+        let pct = |num: i64, den: i64| -> f64 {
+            if den > 0 { (num as f64 / den as f64) * 100.0 } else { 0.0 }
+        };
+        Ok(serde_json::json!({
+            "set_code": code,
+            "set_name": set_name,
+            "released_at": released_at,
+            "icon_svg_uri": icon_svg_uri,
+            "set_type": set_type,
+            "total_cards": total,
+            "owned_cards": owned_cards,
+            "missing_cards": total - owned_cards,
+            "completion_pct": (pct(owned_cards, total) * 10.0).round() / 10.0,
+            "playset_copies": copies,
+            "playset_total": playset_total,
+            "playset_missing_copies": playset_total - copies,
+            "playset_pct": (pct(copies, playset_total) * 10.0).round() / 10.0,
+            "cards": cards,
+        }))
+    }
+
+    /// Mastery XP calculator: remaining XP per level, available XP from daily /
+    /// weekly wins and active daily quests, reset timestamps, and a projection
+    /// against season expiration.
+    pub async fn get_mastery_calculator(
+        &self,
+        target_level: Option<u32>,
+    ) -> Result<Option<serde_json::Value>, Box<dyn std::error::Error + Send + Sync>> {
+        let Some(pass) = self.get_mastery_pass_status().await? else {
+            return Ok(None);
+        };
+        let tracks = self.get_reward_tracks_status().await.ok();
+        let active_quests = self.get_active_quests().await.ok();
+        let xp_per_level = pass.xp_per_level.max(1) as u32;
+        let max_level = pass.track_max_level.max(pass.current_level).max(1);
+        let current_level = pass.current_level.max(1).min(max_level);
+        let current_xp = pass.current_xp.min(xp_per_level);
+        let xp_to_next = if current_level >= max_level { 0 } else { xp_per_level - current_xp };
+
+        let mut daily_total_xp = 0u32;
+        let mut daily_remaining_xp = 0u32;
+        let mut daily_completed = 0u32;
+        let mut daily_max = 0u32;
+        let mut weekly_total_xp = 0u32;
+        let mut weekly_remaining_xp = 0u32;
+        let mut weekly_completed = 0u32;
+        let mut weekly_max = 0u32;
+        let mut daily_reset: Option<String> = None;
+        let mut weekly_reset: Option<String> = None;
+        let mut daily_xp_per_win = 25u32;
+        if let Some(t) = &tracks {
+            daily_reset = Some(t.daily_reset_timestamp.clone());
+            weekly_reset = Some(t.weekly_reset_timestamp.clone());
+            daily_completed = t.daily_wins;
+            daily_max = t.daily_milestones.len() as u32;
+            for m in &t.daily_milestones {
+                daily_total_xp += m.xp;
+                if m.win_number > t.daily_wins {
+                    daily_remaining_xp += m.xp;
+                }
+            }
+            if let Some(first) = t.daily_milestones.first() {
+                daily_xp_per_win = first.xp.max(1);
+            }
+            weekly_completed = t.weekly_wins;
+            weekly_max = t.weekly_milestones.len() as u32;
+            for m in &t.weekly_milestones {
+                weekly_total_xp += m.xp;
+                if m.win_number > t.weekly_wins {
+                    weekly_remaining_xp += m.xp;
+                }
+            }
+        }
+        let weekly_xp_per_win = if weekly_max > 0 { weekly_total_xp / weekly_max } else { 250 };
+        let quest_xp_per_day_assumption = 500u32;
+
+        let mut active_quest_count = 0u32;
+        let mut active_quests_xp = 0u32;
+        if let Some(q) = &active_quests {
+            for quest in &q.quests {
+                if quest.status == "active" {
+                    active_quest_count += 1;
+                    active_quests_xp += quest.reward_xp;
+                }
+            }
+        }
+
+        let now = chrono::Utc::now();
+        let expiry_dt = pass
+            .expiration_time
+            .as_deref()
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|d| d.with_timezone(&chrono::Utc));
+        let days_remaining = expiry_dt.map(|d| {
+            let secs = (d - now).num_seconds();
+            if secs > 0 { (secs as f64) / 86400.0 } else { 0.0 }
+        });
+        let today_xp = daily_remaining_xp + active_quests_xp;
+        let this_week_xp = today_xp + weekly_remaining_xp;
+        let full_daily_potential = daily_total_xp + quest_xp_per_day_assumption;
+        let estimated_daily_income = full_daily_potential as f64 + (weekly_total_xp as f64 / 7.0);
+        let mut before_expiry_xp = this_week_xp;
+        if let Some(exp) = expiry_dt {
+            if exp <= now {
+                before_expiry_xp = 0;
+            } else {
+                let parse_dt = |raw: &Option<String>| -> Option<chrono::DateTime<chrono::Utc>> {
+                    raw.as_deref()
+                        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                        .map(|d| d.with_timezone(&chrono::Utc))
+                };
+                let mut future_daily_xp = 0u32;
+                if let Some(mut d) = parse_dt(&daily_reset) {
+                    let mut guard = 0;
+                    while d < exp && guard < 400 {
+                        future_daily_xp = future_daily_xp.saturating_add(full_daily_potential);
+                        d += chrono::Duration::hours(24);
+                        guard += 1;
+                    }
+                }
+                let mut future_weekly_xp = 0u32;
+                if let Some(mut w) = parse_dt(&weekly_reset) {
+                    let mut guard = 0;
+                    while w < exp && guard < 100 {
+                        future_weekly_xp = future_weekly_xp.saturating_add(weekly_total_xp);
+                        w += chrono::Duration::days(7);
+                        guard += 1;
+                    }
+                }
+                before_expiry_xp = this_week_xp
+                    .saturating_add(future_daily_xp)
+                    .saturating_add(future_weekly_xp);
+            }
+        }
+        let target = target_level
+            .unwrap_or_else(|| if current_level < max_level { current_level + 1 } else { current_level })
+            .clamp(1, max_level);
+        let xp_for_level = |lvl: u32| -> u32 {
+            if lvl <= current_level {
+                0
+            } else {
+                xp_to_next.saturating_add(xp_per_level.saturating_mul(lvl - current_level - 1))
+            }
+        };
+        let mut levels = Vec::new();
+        for lvl in current_level..=max_level {
+            levels.push(serde_json::json!({"level": lvl, "xp_required": xp_for_level(lvl)}));
+        }
+        let target_xp = xp_for_level(target);
+        let ceil_div = |a: u32, b: u32| -> u32 {
+            if b == 0 { 0 } else { (a + b - 1) / b }
+        };
+        let target_quests = ceil_div(target_xp, quest_xp_per_day_assumption.max(1));
+        let target_daily_wins = ceil_div(target_xp, daily_xp_per_win.max(1));
+        let target_weekly_wins = ceil_div(target_xp, weekly_xp_per_win.max(1));
+        let target_days = if target_xp == 0 { 0.0 } else { (target_xp as f64 / estimated_daily_income.max(1.0)).ceil() };
+        let feasible = expiration_time_feasible(pass.expiration_time.as_deref(), target_xp, before_expiry_xp);
+        Ok(Some(serde_json::json!({
+            "pass_id": pass.pass_id,
+            "set_code": pass.set_code,
+            "pass_name": pass.pass_name,
+            "is_premium": pass.is_premium,
+            "current_level": current_level,
+            "current_xp": current_xp,
+            "xp_per_level": xp_per_level,
+            "track_max_level": max_level,
+            "free_max_level": pass.free_max_level,
+            "premium_max_level": pass.premium_max_level,
+            "rewards_known": pass.rewards_known,
+            "expiration_time": pass.expiration_time,
+            "days_remaining": days_remaining,
+            "xp_to_next_level": xp_to_next,
+            "xp_total_to_max": xp_for_level(max_level),
+            "levels": levels,
+            "target": {
+                "level": target,
+                "xp_required": target_xp,
+                "quests_needed": target_quests,
+                "daily_wins_needed": target_daily_wins,
+                "weekly_wins_needed": target_weekly_wins,
+                "estimated_days": target_days,
+                "feasible_before_expiry": feasible,
+            },
+            "sources": {
+                "daily_wins": {
+                    "completed": daily_completed,
+                    "max": daily_max,
+                    "remaining": daily_max.saturating_sub(daily_completed),
+                    "xp_per_win": daily_xp_per_win,
+                    "xp_total": daily_total_xp,
+                    "xp_remaining": daily_remaining_xp,
+                    "reset_timestamp": daily_reset,
+                },
+                "weekly_wins": {
+                    "completed": weekly_completed,
+                    "max": weekly_max,
+                    "remaining": weekly_max.saturating_sub(weekly_completed),
+                    "xp_per_win": weekly_xp_per_win,
+                    "xp_total": weekly_total_xp,
+                    "xp_remaining": weekly_remaining_xp,
+                    "reset_timestamp": weekly_reset,
+                },
+                "quests": {
+                    "active_count": active_quest_count,
+                    "xp_available": active_quests_xp,
+                    "xp_per_quest_estimate": quest_xp_per_day_assumption,
+                },
+            },
+            "available": {
+                "today_xp": today_xp,
+                "this_week_xp": this_week_xp,
+                "before_expiry_xp": before_expiry_xp,
+                "estimated_daily_income": (estimated_daily_income * 10.0).round() / 10.0,
+            },
+        })))
+    }
+
+    /// Apply Mastery progression captured from the persistent memory provider
+    /// (PAPA.<MasteryPassProvider>._strategy._currentBpTrack). Preserves cached
+    /// rewards, the premium flag, and existing orb count when memory did not
+    /// provide one. Returns true when meaningful fields changed.
+    pub async fn record_mastery_progress_update(
+        &self,
+        progress: &crate::mastery::MasteryProgressUpdate,
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        let now = chrono::Utc::now().to_rfc3339();
+        let pass_id = progress.pass_id.clone();
+        let set_code = progress.set_code.clone();
+        let claimed_json = serde_json::to_string(&progress.claimed_levels)
+            .unwrap_or_else(|_| "[]".to_string());
+
+        let existing: Option<(i64, i64, i64, i64, i64, String, Option<String>)> = sqlx::query_as(
+            "SELECT current_level, current_xp, xp_per_level, orbs, max_level,              claimed_levels_json, expiration_time FROM player_mastery_pass WHERE pass_id = ?",
+        )
+        .bind(&pass_id)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        if let Some((lvl, xp, xpp, orbs, maxl, claimed, exp)) = &existing {
+            let desired_orbs = progress.orbs.map(|o| o as i64).unwrap_or(*orbs);
+            let exp_matches = progress
+                .expiration_time
+                .as_ref()
+                .map(|e| exp.as_deref() == Some(e.as_str()))
+                .unwrap_or(true);
+            if *lvl == progress.current_level as i64
+                && *xp == progress.current_xp as i64
+                && *xpp == progress.xp_per_level as i64
+                && *orbs == desired_orbs
+                && *maxl == (*maxl).max(progress.observed_max_level as i64)
+                && claimed == &claimed_json
+                && exp_matches
+            {
+                return Ok(false);
+            }
+        }
+
+        let pass_name = sqlx::query_scalar::<_, String>(
+            "SELECT name FROM sets_metadata WHERE UPPER(set_code) = UPPER(?) LIMIT 1",
+        )
+        .bind(&set_code)
+        .fetch_optional(&self.pool)
+        .await
+        .unwrap_or(None)
+        .map(|n| format!("{} Mastery", n))
+        .unwrap_or_else(|| format!("{} Mastery", set_code));
+
+        sqlx::query(
+            r#"
+            INSERT INTO player_mastery_pass (
+                pass_id, set_code, pass_name, current_level, current_xp, xp_per_level,
+                is_premium, orbs, max_level, claimed_levels_json, expiration_time, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+            ON CONFLICT(pass_id) DO UPDATE SET
+                set_code = excluded.set_code,
+                pass_name = CASE WHEN excluded.pass_name != 'Mastery Pass' THEN excluded.pass_name ELSE player_mastery_pass.pass_name END,
+                current_level = excluded.current_level,
+                current_xp = excluded.current_xp,
+                xp_per_level = excluded.xp_per_level,
+                max_level = MAX(player_mastery_pass.max_level, excluded.max_level),
+                claimed_levels_json = excluded.claimed_levels_json,
+                orbs = CASE WHEN excluded.orbs > 0 THEN excluded.orbs ELSE player_mastery_pass.orbs END,
+                expiration_time = COALESCE(excluded.expiration_time, player_mastery_pass.expiration_time),
+                updated_at = excluded.updated_at
+            "#
+        )
+        .bind(&pass_id)
+        .bind(&set_code)
+        .bind(&pass_name)
+        .bind(progress.current_level as i64)
+        .bind(progress.current_xp as i64)
+        .bind(progress.xp_per_level as i64)
+        .bind(progress.orbs.unwrap_or(0) as i64)
+        .bind(progress.observed_max_level as i64)
+        .bind(&claimed_json)
+        .bind(&progress.expiration_time)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+
+        if pass_id != "BattlePass_CURRENT" {
+            let _ = sqlx::query("DELETE FROM player_mastery_pass WHERE pass_id = 'BattlePass_CURRENT'")
+                .execute(&self.pool)
+                .await;
+        }
+        Ok(true)
     }
 
     /// Record or update the player's active mastery pass progress.
@@ -5040,7 +6920,8 @@ impl DatabaseManager {
         let row = sqlx::query(
             r#"
             SELECT pass_id, set_code, pass_name, current_level, current_xp, xp_per_level,
-                   is_premium, orbs, max_level, claimed_levels_json, rewards_json, updated_at
+                   is_premium, orbs, max_level, claimed_levels_json, rewards_json,
+                   expiration_time, updated_at
             FROM player_mastery_pass
             ORDER BY updated_at DESC LIMIT 1
             "#
@@ -5112,6 +6993,7 @@ impl DatabaseManager {
                 rewards_known,
                 rewards,
                 claimed_levels,
+                expiration_time: r.try_get("expiration_time").ok().flatten(),
                 updated_at: r.get("updated_at"),
             }))
         } else {
@@ -5966,6 +7848,7 @@ mod tests {
             cards_added: vec![99001, 99002],
             wildcards,
             vault_progress_delta: Some(0.3),
+            ..Default::default()
         };
 
         let id = db.record_booster_opening(&booster).await.unwrap();
@@ -5991,6 +7874,7 @@ mod tests {
             cards_added: vec![99001],
             wildcards: std::collections::HashMap::new(),
             vault_progress_delta: None,
+            ..Default::default()
         };
         db.record_booster_opening(&booster2).await.unwrap();
 
@@ -6285,11 +8169,17 @@ mod tests {
             constructed_step: 4,
             constructed_wins: 2,
             constructed_losses: 4,
+            constructed_draws: 0,
+            constructed_percentile: 0.0,
+            constructed_leaderboard_place: 0,
             limited_tier: "Bronze".to_string(),
             limited_level: 4,
             limited_step: 0,
             limited_wins: 0,
             limited_losses: 0,
+            limited_draws: 0,
+            limited_percentile: 0.0,
+            limited_leaderboard_place: 0,
         };
         db.record_rank_update(&rank1).await.unwrap();
 
@@ -6705,6 +8595,276 @@ mod tests {
         assert_eq!(status.daily_reset_timestamp, expected_daily);
         assert_eq!(status.weekly_reset_timestamp, expected_weekly);
     }
+    #[tokio::test]
+    async fn test_arena_achievements_upsert_and_changed_count() {
+        let db = in_memory_db().await;
+        let node = crate::parser::ArenaAchievementRecord {
+            graph_id: "Achievements_Core".to_string(),
+            node_id: "StandardMageTier2".to_string(),
+            status: Some(1),
+            status_label: "in_progress".to_string(),
+            progress_kind: Some("match".to_string()),
+            current_progress: Some(136),
+            max_progress: None,
+            threshold_progress: None,
+            completed_at: None,
+            is_close_to_complete: true,
+            is_recently_progressed: false,
+            is_one_shot: false,
+            is_claimable: false,
+            is_favorite: false,
+        };
+        assert_eq!(db.upsert_arena_achievements(&[node.clone()], "log").await.unwrap(), 1);
+        assert_eq!(db.upsert_arena_achievements(&[node.clone()], "log").await.unwrap(), 0);
+        let rows = db.get_arena_achievements().await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].current_progress, Some(136));
+        assert!(rows[0].is_close_to_complete);
+        let mut node2 = node;
+        node2.current_progress = Some(200);
+        node2.status_label = "completed".to_string();
+        node2.status = Some(2);
+        node2.is_close_to_complete = false;
+        assert_eq!(db.upsert_arena_achievements(&[node2], "memory").await.unwrap(), 1);
+        let rows = db.get_arena_achievements().await.unwrap();
+        assert_eq!(rows[0].current_progress, Some(200));
+        assert_eq!(rows[0].source, "memory");
+        assert!(rows[0].is_close_to_complete);
+    }
+
+    #[tokio::test]
+    async fn test_booster_opening_details_roundtrip() {
+        let db = in_memory_db().await;
+        let booster = parser::BoosterOpeningRecord {
+            pack_id: Some("TRK_Pack".to_string()),
+            cards_added: vec![99001, 99002],
+            set_code: Some("TRK".to_string()),
+            pack_kind: Some("golden".to_string()),
+            pack_count: 10,
+            cards_detail: vec![
+                parser::BoosterCardDetail {
+                    grp_id: 99001,
+                    added_to_inventory: true,
+                    is_first: false,
+                    vault_progress: Some(0.1),
+                    gold_awarded: 0,
+                    gems_awarded: 0,
+                    set_code: Some("TRK".to_string()),
+                },
+                parser::BoosterCardDetail {
+                    grp_id: 99002,
+                    added_to_inventory: false,
+                    is_first: false,
+                    vault_progress: None,
+                    gold_awarded: 0,
+                    gems_awarded: 20,
+                    set_code: Some("TRK".to_string()),
+                },
+            ],
+            vault_progress_delta: Some(0.1),
+            gold_awarded: 0,
+            gems_awarded: 20,
+            ..Default::default()
+        };
+        db.record_booster_opening(&booster).await.unwrap();
+        let rows = db.get_recent_booster_openings(10).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].set_code.as_deref(), Some("TRK"));
+        assert_eq!(rows[0].pack_kind.as_deref(), Some("golden"));
+        assert_eq!(rows[0].pack_count, 10);
+        assert_eq!(rows[0].gems_awarded, 20);
+        assert_eq!(rows[0].cards_detail.len(), 2);
+        assert!(!rows[0].cards_detail[1].added_to_inventory);
+    }
+
+    #[tokio::test]
+    async fn test_collection_completion_and_wildcard_planner() {
+        let db = in_memory_db().await;
+        sqlx::query("INSERT INTO sets_metadata (set_code, name, released_at, updated_at) VALUES ('TST', 'Test Set', '2026-01-01', datetime('now'))")
+            .execute(db.pool()).await.unwrap();
+        for (grp, name, rarity, colors, identity) in [
+            (201i64, "Common Owned", 2, "1", "1"),
+            (202i64, "Uncommon Missing", 3, "1,2", "12"),
+            (203i64, "Rare Missing", 4, "4", "4"),
+            (204i64, "Mythic Owned", 5, "5", "5"),
+            (205i64, "Basic Land Ignored", 1, "", "5"),
+        ] {
+            sqlx::query(
+                "INSERT INTO cards_cache (grp_id, name, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number, card_type, last_updated)                  VALUES (?, ?, '', 2, ?, ?, 'TST', ?, ?, 'Creature', datetime('now'))"
+            )
+            .bind(grp).bind(name).bind(colors).bind(identity).bind(rarity).bind(grp.to_string())
+            .execute(db.pool()).await.unwrap();
+        }
+        for grp in [201i64, 204i64] {
+            sqlx::query("INSERT INTO collection_cards (grp_id, owned_count, provenance, first_seen_at, last_updated_at, draw_seen) VALUES (?, 1, 'inventory', datetime('now'), datetime('now'), 0)")
+                .bind(grp).execute(db.pool()).await.unwrap();
+        }
+        let mut eco = parser::PlayerEconomyRecord::default();
+        eco.wc_common = 10;
+        eco.wc_uncommon = 5;
+        eco.wc_rare = 2;
+        eco.wc_mythic = 1;
+        db.record_economy_snapshot(&eco).await.unwrap();
+
+        let completion = db.get_collection_completion().await.unwrap();
+        let summary = &completion["summary"];
+        assert_eq!(summary["total_cards"], 4);
+        assert_eq!(summary["owned_cards"], 2);
+        assert_eq!(summary["missing_cards"], 2);
+        assert_eq!(summary["rarities"]["common"]["total"], 1);
+        assert_eq!(summary["rarities"]["common"]["owned"], 1);
+        assert_eq!(summary["rarities"]["uncommon"]["missing"], 1);
+        assert_eq!(summary["rarities"]["rare"]["missing"], 1);
+        assert_eq!(summary["rarities"]["mythic"]["missing"], 0);
+        assert_eq!(summary["missing_wildcards"]["uncommon"], 1);
+        assert_eq!(summary["missing_wildcards"]["rare"], 1);
+        assert_eq!(summary["wildcards"]["rare"], 2);
+        assert_eq!(summary["sets_tracked"], 1);
+        assert_eq!(summary["craftable_sets"], 1);
+        let sets = completion["sets"].as_array().unwrap();
+        assert_eq!(sets[0]["set_code"], "TST");
+        assert_eq!(sets[0]["set_name"], "Test Set");
+        assert_eq!(sets[0]["colors"]["W"]["owned"], 1);
+        assert_eq!(sets[0]["colors"]["G"]["total"], 1);
+        assert_eq!(summary["playset_copies"], 2);
+        assert_eq!(summary["playset_total"], 16);
+        assert_eq!(summary["playset_pct"], 12.5);
+        assert_eq!(sets[0]["playset_copies"], 2);
+        assert_eq!(sets[0]["playset_total"], 16);
+        assert_eq!(sets[0]["playset_pct"], 12.5);
+        assert_eq!(sets[0]["featured_card"]["name"], "Mythic Owned");
+        assert_eq!(sets[0]["rarities"]["mythic"]["playset_copies"], 1);
+        assert_eq!(sets[0]["playset_missing_wildcards"]["common"], 3);
+
+        let detail = db.get_set_completion_detail("tst").await.unwrap();
+        assert_eq!(detail["total_cards"], 4);
+        assert_eq!(detail["missing_cards"], 2);
+        let cards = detail["cards"].as_array().unwrap();
+        assert_eq!(cards.len(), 4);
+        assert!(cards.iter().any(|c| c["grp_id"] == 202 && c["missing"] == true));
+        assert!(cards.iter().any(|c| c["grp_id"] == 204 && c["missing"] == false));
+        assert_eq!(detail["playset_copies"], 2);
+        assert_eq!(detail["playset_total"], 16);
+        assert!(cards.iter().any(|c| c["grp_id"] == 204 && c["collector_number"] == "204"));
+        assert!(cards.iter().any(|c| c["grp_id"] == 202 && c["missing_copies"] == 4));
+    }
+
+    #[tokio::test]
+    async fn test_mastery_calculator_projection_and_sources() {
+        let db = in_memory_db().await;
+        let now = chrono::Utc::now();
+        let expiry = (now + chrono::Duration::days(20)).to_rfc3339();
+        let progress = crate::mastery::MasteryProgressUpdate {
+            set_code: "TRK".to_string(),
+            pass_id: "BattlePass_TRK".to_string(),
+            current_level: 54,
+            current_xp: 575,
+            xp_per_level: 1000,
+            claimed_levels: (1..=53).collect(),
+            observed_max_level: 80,
+            orbs: Some(1),
+            expiration_time: Some(expiry.clone()),
+        };
+        db.record_mastery_progress_update(&progress).await.unwrap();
+        let daily_reset = (now + chrono::Duration::hours(12)).to_rfc3339();
+        let weekly_reset = (now + chrono::Duration::days(3)).to_rfc3339();
+        sqlx::query(
+            "INSERT INTO player_reward_tracks (id, daily_reset_timestamp, weekly_reset_timestamp, daily_wins, weekly_wins, updated_at) \
+             VALUES (1, ?, ?, 1, 1, ?)"
+        )
+        .bind(&daily_reset).bind(&weekly_reset).bind(now.to_rfc3339())
+        .execute(db.pool()).await.unwrap();
+        let quests = vec![
+            crate::parser::RawQuestData {
+                quest_id: "q-calc-1".to_string(),
+                loc_key: "Quests/Quest_Creature_Comforts".to_string(),
+                goal: 20,
+                starting_progress: 0,
+                ending_progress: 5,
+                can_swap: true,
+                reward_gold: 500,
+                reward_xp: 500,
+            },
+            crate::parser::RawQuestData {
+                quest_id: "q-calc-2".to_string(),
+                loc_key: "Quests/Quest_Raiding_Party".to_string(),
+                goal: 30,
+                starting_progress: 0,
+                ending_progress: 3,
+                can_swap: true,
+                reward_gold: 500,
+                reward_xp: 500,
+            },
+        ];
+        db.record_quests_update(&quests, true).await.unwrap();
+
+        let calc = db.get_mastery_calculator(Some(56)).await.unwrap().unwrap();
+        assert_eq!(calc["current_level"], 54);
+        assert_eq!(calc["xp_per_level"], 1000);
+        assert_eq!(calc["xp_to_next_level"], 425);
+        assert_eq!(calc["target"]["level"], 56);
+        assert_eq!(calc["target"]["xp_required"], 1425);
+        assert_eq!(calc["target"]["quests_needed"], 3);
+        assert_eq!(calc["sources"]["daily_wins"]["remaining"], 14);
+        assert_eq!(calc["sources"]["daily_wins"]["xp_remaining"], 225);
+        assert_eq!(calc["sources"]["weekly_wins"]["remaining"], 14);
+        assert_eq!(calc["sources"]["weekly_wins"]["xp_remaining"], 3500);
+        assert_eq!(calc["sources"]["quests"]["active_count"], 2);
+        assert_eq!(calc["sources"]["quests"]["xp_available"], 1000);
+        assert_eq!(calc["available"]["today_xp"], 1225);
+        assert_eq!(calc["available"]["this_week_xp"], 4725);
+        assert!(calc["available"]["before_expiry_xp"].as_u64().unwrap() > 4725);
+        assert!(calc["days_remaining"].as_f64().unwrap() > 19.0);
+        assert_eq!(calc["target"]["feasible_before_expiry"], true);
+        let levels = calc["levels"].as_array().unwrap();
+        assert_eq!(levels.len(), 19);
+        assert_eq!(levels[0]["level"], 54);
+        assert_eq!(levels[0]["xp_required"], 0);
+        assert_eq!(levels[1]["xp_required"], 425);
+        assert_eq!(levels[2]["xp_required"], 1425);
+    }
+
+    #[tokio::test]
+    async fn test_memory_booster_opening_roundtrip_and_idempotent() {
+        let db = in_memory_db().await;
+        let mut wildcards = std::collections::HashMap::new();
+        wildcards.insert("uncommon".to_string(), 1u32);
+        let rec = parser::BoosterOpeningRecord {
+            pack_id: None,
+            cards_added: vec![106594, 106641],
+            wildcards,
+            vault_progress_delta: Some(0.2),
+            set_code: Some("TRK".to_string()),
+            pack_kind: Some("booster".to_string()),
+            pack_count: 1,
+            cards_detail: vec![
+                parser::BoosterCardDetail { grp_id: 106594, added_to_inventory: true, set_code: Some("TRK".to_string()), ..Default::default() },
+                parser::BoosterCardDetail { grp_id: 106641, added_to_inventory: true, set_code: Some("TRK".to_string()), ..Default::default() },
+            ],
+            gold_awarded: 0,
+            gems_awarded: 0,
+            collation_id: Some(100064),
+            cards_opened_count: 8,
+            wheel_rewards: vec![serde_json::json!({
+                "wheel": "uncommon", "reward": "uncommon_wildcard", "count": 1,
+                "position_before": 1, "position_after": 2, "completed": true
+            })],
+        };
+        let id = db.record_memory_booster_opening(&rec, "mem-key-1", "memory").await.unwrap();
+        assert!(id.is_some());
+        let again = db.record_memory_booster_opening(&rec, "mem-key-1", "memory").await.unwrap();
+        assert!(again.is_none());
+        let rows = db.get_recent_booster_openings(10).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].capture_source, "memory");
+        assert_eq!(rows[0].collation_id, Some(100064));
+        assert_eq!(rows[0].cards_opened_count, 8);
+        assert_eq!(rows[0].wheel_rewards.len(), 1);
+        assert_eq!(rows[0].wheel_rewards[0]["reward"], "uncommon_wildcard");
+        assert_eq!(rows[0].memory_update_key.as_deref(), Some("mem-key-1"));
+        assert_eq!(rows[0].wildcards.get("uncommon"), Some(&1));
+    }
+
 }
 
 

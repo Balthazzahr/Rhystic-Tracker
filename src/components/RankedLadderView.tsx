@@ -1245,14 +1245,15 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
 
   const isMythic = displayTier.toLowerCase() === "mythic";
 
+  const tierPointWord = (n: number) => (n === 1 ? "Tier Point" : "Tier Points");
   const nextDivisionLabel = isMythic
     ? "Leaderboard Active"
-    : `${pointsToNextDivision} Tier Points to ${nextDivisionTarget}`;
+    : `${pointsToNextDivision} ${tierPointWord(pointsToNextDivision)} to ${nextDivisionTarget}`;
 
   const nextTierLabel =
     isMythic || displayLevel === 1
       ? null
-      : `${pointsToNextTier} Tier Points to ${nextTierTarget}`;
+      : `${pointsToNextTier} ${tierPointWord(pointsToNextTier)} to ${nextTierTarget}`;
 
   const nextDivisionTier = displayLevel === 1 ? nextTierRaw : displayTier;
 
@@ -1525,7 +1526,11 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
               : `Season ${selectedSeason}`} •{" "}
             {displayTier}{" "}
             {displayTier.toLowerCase() !== "mythic" && formatRomanLevel(displayLevel)} •{" "}
-            {displayStep} / {displayMaxSteps} Tier Points)
+            {displayStep} / {displayMaxSteps} Tier Points
+            {displayTier.toLowerCase() === "mythic" &&
+            (isLimited ? rank?.limited_leaderboard_place ?? 0 : rank?.constructed_leaderboard_place ?? 0) > 0
+              ? ` • #${(isLimited ? rank?.limited_leaderboard_place ?? 0 : rank?.constructed_leaderboard_place ?? 0).toLocaleString()}`
+              : ""})
           </span>
         </div>
 

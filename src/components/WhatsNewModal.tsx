@@ -1,5 +1,5 @@
 import React from "react";
-import { X, ExternalLink, MessageSquareWarning, ArrowRight } from "lucide-react";
+import { X, ExternalLink, Sparkles, ArrowRight } from "lucide-react";
 import symbolIcon from "../assets/RhysticTrackerICON.svg";
 import { useModalEscape } from "../utils/modalStack";
 
@@ -11,44 +11,54 @@ export const RHYSTIC_GITHUB_PULLS_URL =
 interface WhatsNewModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onOpenDraft?: () => void;
+  onOpenPacks?: () => void;
   onOpenGitHubIssues?: () => void;
-  onOpenGitHubPulls?: () => void;
 }
 
-const V2_DRAFT_FEATURES = [
+const V21_FEATURES = [
   {
-    title: "Live Draft Ratings & Grades",
-    icon: <i className="ms ms-conspiracy text-amber-400 text-base" />,
-    desc: "Real-time GIH win rates, colour-coded A+ to F grades, ALSA wheel signals, IWD, and owned playset diamonds powered by preprocessed 17Lands CC BY 4.0 datasets.",
-    badge: "Auto-Synced",
+    title: "Packs & Live Capture",
+    icon: <i className="ms ms-counter-gold text-amber-400 text-base" />,
+    desc: "Dedicated Packs page with Linux memory-driven booster capture, 8-card pack accounting, per-set stacked bars + rarity breakdown, First-pull badges, clickable Top Pulls, and paginated Pack Opening History.",
+    badge: "Live Capture",
   },
   {
-    title: "Smart Pick Spotlights",
-    icon: <i className="ms ms-planeswalker text-sky-400 text-base" />,
-    desc: "Instant highlights for Best Overall, Best For Your Deck (curve, colours & synergy), early Pivot alerts, and cheeky purple Rare-Draft Greed calls.",
-    badge: "Pick Advice",
+    title: "Cosmetics Gallery",
+    icon: <i className="ms ms-ability-gift text-fuchsia-400 text-base" />,
+    desc: "Its own sidebar section with real Arena CardArt style previews (Parallax & Alternate Art filters), owned/unowned catalogs for avatars, pets, sleeves, titles, stickers and emotes, release dates, and equipped highlights.",
+    badge: "New Page",
   },
   {
-    title: "Multi-Build 40-Card Deck Builder",
-    icon: <i className="ms ms-land text-emerald-400 text-base" />,
-    desc: "Automatically ranks up to three feasible 40-card builds with guild/archetype names, pip-balanced lands, and one-click MTGA clipboard export.",
-    badge: "Deck Builder",
+    title: "Collection Completion",
+    icon: <i className="ms ms-library text-sky-400 text-base" />,
+    desc: "Arena-inspired set gallery with large set-symbol progress rings, 1+ copy vs 4× playset completion, wildcard crafting needs, set-type/status filters, and an interactive missing-card detail modal.",
+    badge: "Redesigned",
   },
   {
-    title: "Live Overlay & Pick Replay",
-    icon: <i className="ms ms-untap text-purple-400 text-base" />,
-    desc: "Always-on-top Draft Overlay that auto-opens on real drafts, plus full P1P1–P3P15 pick-by-pick replays linked to your Arena match W–L and trophies.",
-    badge: "Overlay + Replay",
+    title: "Arena Achievements",
+    icon: <i className="ms ms-ability-duels-renowned text-emerald-400 text-base" />,
+    desc: "Localized Arena achievement categories with collapsible groups, persisted expand/collapse state, completion fills (gold Core, mana colors, set colors), and richer progress/description details.",
+    badge: "New Tab",
+  },
+  {
+    title: "Mastery XP Calculator",
+    icon: <i className="ms ms-planeswalker text-purple-400 text-base" />,
+    desc: "Calculate XP to target levels using daily/weekly win rewards, quests and season expiry; live memory captures periodic reset timestamps, mastery progress, richer rank snapshots and per-section sync diagnostics.",
+    badge: "Profile Sync",
+  },
+  {
+    title: "Cleaner Sidebar & Reports",
+    icon: <i className="ms ms-ability-prototype text-rose-400 text-base" />,
+    desc: "Arena Decks was removed in favour of Tracker Decks, Card Library keeps Cards + Completion, and Cosmetics now lives directly below Packs in the sidebar.",
+    badge: "Streamlined",
   },
 ];
 
 export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   isOpen,
   onClose,
-  onOpenDraft,
+  onOpenPacks,
   onOpenGitHubIssues,
-  onOpenGitHubPulls,
 }) => {
   useModalEscape(isOpen, onClose, 20);
 
@@ -66,14 +76,14 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">
-                  Version 2.0.0 · Major Release
+                  Version 2.1.0 · Major Release
                 </span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-amber-400/10 text-amber-300 border border-amber-400/30 rounded-none uppercase">
-                  Live Beta
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-emerald-400/10 text-emerald-300 border border-emerald-400/30 rounded-none uppercase">
+                  Stable
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-display font-bold uppercase tracking-wider text-white">
-                The Live Draft Helper
+                Packs, Cosmetics & Profile Depth
               </h2>
             </div>
           </div>
@@ -89,13 +99,16 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Content Body */}
         <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar">
           <p className="text-sm text-neutral-300 leading-relaxed font-sans">
-            Welcome to <strong className="text-white">Rhystic Tracker v2.0.0</strong>! A full{" "}
-            <strong className="text-white">Draft Helper</strong> has landed, complete with an always-on-top Live Draft Overlay, automatic multi-set 17Lands ratings, synergy-aware pick spotlights, a multi-build 40-card Deck Builder, and full pick-by-pick Draft Replay.
+            Welcome to <strong className="text-white">Rhystic Tracker v2.1.0</strong>! This release adds a dedicated{" "}
+            <strong className="text-white">Packs</strong> workspace with live booster capture, a full{" "}
+            <strong className="text-white">Cosmetics</strong> gallery, redesigned{" "}
+            <strong className="text-white">Collection Completion</strong>, localized{" "}
+            <strong className="text-white">Arena Achievements</strong>, and deeper read-only Live Library Sync profile data.
           </p>
 
           {/* Feature Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {V2_DRAFT_FEATURES.map((feat) => (
+            {V21_FEATURES.map((feat) => (
               <div
                 key={feat.title}
                 className="p-3.5 bg-white/[0.02] border border-white/10 hover:border-white/20 transition-all flex flex-col gap-1.5 rounded-none"
@@ -118,51 +131,19 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             ))}
           </div>
 
-          {/* Cheeky Community Call-to-Arms Banner */}
-          <div className="p-4 bg-amber-950/25 border border-amber-500/40 flex items-start gap-3.5 rounded-none">
-            <div className="p-2 bg-amber-500/10 border border-amber-500/30 text-amber-400 shrink-0 mt-0.5 rounded-none">
-              <MessageSquareWarning className="w-4 h-4" />
-            </div>
-            <div className="space-y-2">
-              <div className="text-xs font-mono font-bold uppercase tracking-wider text-amber-300">
-                Help Battle-Test Draft Live (Confession From the Dev)
-              </div>
-              <p className="text-xs text-neutral-200 leading-relaxed font-sans">
-                Full transparency: live Arena draft recommendations have had{" "}
-                <strong className="text-white">limited real-table testing</strong> so far. I'm not much of a Limited grinder myself, and I am proudly holding out for the next set release because I have{" "}
-                <span className="text-amber-200 font-semibold">
-                  zero intention of spending my hard-earned gold drafting Star Trek
-                </span>
-                . Boldly going where no boring draft format has gone before is a job for braver souls than me.
-              </p>
-              <p className="text-xs text-neutral-300 leading-relaxed font-sans">
-                If you're actually firing up Quick, Premier, Traditional, or Pick Two drafts and spot a funky pick recommendation, a missed pack event, or anything you'd love improved,{" "}
-                <strong className="text-white">please help build this live with me!</strong> Drop bug reports, ideas, or comments on the{" "}
-                <button
-                  type="button"
-                  onClick={onOpenGitHubIssues}
-                  className="text-amber-300 hover:text-amber-200 underline underline-offset-2 font-semibold cursor-pointer"
-                >
-                  GitHub Issues page
-                </button>
-                .{" "}
-                <button
-                  type="button"
-                  onClick={onOpenGitHubPulls}
-                  className="text-amber-300 hover:text-amber-200 underline underline-offset-2 font-semibold cursor-pointer"
-                >
-                  Pull Requests
-                </button>{" "}
-                are always wide open too.
-              </p>
-            </div>
+          <div className="p-3.5 bg-sky-950/20 border border-sky-500/30 flex items-start gap-3 rounded-none">
+            <Sparkles className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
+            <p className="text-xs text-neutral-300 leading-relaxed font-sans">
+              <strong className="text-white">The v2.0.0 Live Draft Helper is still here</strong> with 17Lands CC BY 4.0
+              ratings, pick spotlights, Live Draft Overlay, Multi-Build 40-Card Deck Builder, and Pick-by-Pick Replay.
+            </p>
           </div>
         </div>
 
         {/* Footer Actions */}
         <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex items-center justify-between gap-3 flex-wrap">
           <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">
-            Shown once on v2.0.0 · 17Lands Data (CC BY 4.0)
+            Shown once on v2.1.0 · 17Lands Data (CC BY 4.0)
           </span>
           <div className="flex items-center gap-2.5 flex-wrap">
             <button
@@ -177,18 +158,18 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
                 className="px-4 py-2 text-xs font-mono font-semibold text-amber-200 hover:text-white bg-amber-500/10 hover:bg-amber-500/20 transition-all cursor-pointer border border-amber-500/40 rounded-none uppercase tracking-wider flex items-center gap-1.5"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-amber-300" />
-                Send Draft Feedback
+                GitHub Issues
               </button>
             )}
-            {onOpenDraft && (
+            {onOpenPacks && (
               <button
                 onClick={() => {
                   onClose();
-                  onOpenDraft();
+                  onOpenPacks();
                 }}
                 className="px-5 py-2 text-xs font-mono font-bold text-neutral-950 bg-amber-400 hover:bg-amber-300 transition-all cursor-pointer flex items-center gap-1.5 rounded-none uppercase tracking-wider"
               >
-                <span>Open Draft Tab</span>
+                <span>Open Packs Tab</span>
                 <ArrowRight className="w-3.5 h-3.5 text-neutral-950" />
               </button>
             )}
@@ -198,4 +179,3 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
     </div>
   );
 };
-

@@ -70,6 +70,21 @@ pub fn bundled_mastery_rewards(set_code: &str) -> Option<Vec<MasteryLevelRewards
     serde_json::from_str(json).ok()
 }
 
+/// Validated progression update read from the persistent Mastery provider
+/// (`PAPA.<MasteryPassProvider>._strategy._currentBpTrack`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MasteryProgressUpdate {
+    pub set_code: String,
+    pub pass_id: String,
+    pub current_level: u32,
+    pub current_xp: u32,
+    pub xp_per_level: u32,
+    pub claimed_levels: Vec<u32>,
+    pub observed_max_level: u32,
+    pub orbs: Option<u32>,
+    pub expiration_time: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedMasteryTrack {
     pub free_max_level: u32,

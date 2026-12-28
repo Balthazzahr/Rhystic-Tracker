@@ -8,11 +8,17 @@ export interface PlayerRankStatus {
   constructed_step: number;
   constructed_wins: number;
   constructed_losses: number;
+  constructed_draws: number;
+  constructed_percentile: number;
+  constructed_leaderboard_place: number;
   limited_tier: string;
   limited_level: number;
   limited_step: number;
   limited_wins: number;
   limited_losses: number;
+  limited_draws: number;
+  limited_percentile: number;
+  limited_leaderboard_place: number;
   season_start_time?: string;
   season_end_time?: string;
   updated_at: string;
@@ -27,11 +33,17 @@ export interface PlayerRankSnapshot {
   constructed_step: number;
   constructed_wins: number;
   constructed_losses: number;
+  constructed_draws: number;
+  constructed_percentile: number;
+  constructed_leaderboard_place: number;
   limited_tier: string;
   limited_level: number;
   limited_step: number;
   limited_wins: number;
   limited_losses: number;
+  limited_draws: number;
+  limited_percentile: number;
+  limited_leaderboard_place: number;
   season_end_time?: string;
 }
 
