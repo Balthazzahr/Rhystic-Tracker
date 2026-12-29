@@ -126,7 +126,15 @@ pub async fn capture_memory_booster_openings(
             }));
         }
         if (pos + 1) % 6 == 0 {
-            let reward = if wc_r > 0 {
+            // Arena's Rare/Mythic wildcard wheel cycles 4× Rare then 1× Mythic
+            // every 30 packs (`(pos + 1) % 30 == 0` is Mythic).
+            let reward = if wc_r > 0 && wc_m > 0 {
+                if (pos + 1) % 30 == 0 {
+                    "mythic_wildcard"
+                } else {
+                    "rare_wildcard"
+                }
+            } else if wc_r > 0 {
                 "rare_wildcard"
             } else if wc_m > 0 {
                 "mythic_wildcard"
@@ -191,6 +199,169 @@ pub async fn capture_memory_booster_openings(
     }
 }
 
+/// Sources that represent non-reward collection changes (crafting, booster opens,
+/// draft/sealed card pools, basic land grants, starter decks, cleanup).
+const NON_REWARD_SOURCES: &[i32] = &[19, 22, 23, 24, 33, 37];
+
+/// Reconstructs In-Game Reward (IGR) card & wildcard grants (Mastery Pass,
+/// Daily/Weekly Wins, Events, Ranked Season, Mail, Vault) when no booster pack
+/// was opened in the sync.
+pub async fn capture_memory_in_game_rewards(
+    db: &DatabaseManager,
+    snapshot: &Snapshot,
+    before: &EconomySnapshotRecord,
+    after: &EconomySnapshotRecord,
+    before_collection: &HashMap<i64, i64>,
+    after_collection: &HashMap<i64, i64>,
+) -> usize {
+    let before_packs: u32 = before.boosters.iter().map(|b| b.count).sum();
+    let after_packs: u32 = after.boosters.iter().map(|b| b.count).sum();
+    if after_packs < before_packs {
+        return 0;
+    }
+    // Never misclassify wildcard crafting as an in-game reward.
+    if after.wc_common < before.wc_common
+        || after.wc_uncommon < before.wc_uncommon
+        || after.wc_rare < before.wc_rare
+        || after.wc_mythic < before.wc_mythic
+    {
+        return 0;
+    }
+
+    let mut cards_added = Vec::new();
+    let mut cards_detail = Vec::new();
+    let mut grp_ids: Vec<i64> = after_collection.keys().copied().collect();
+    grp_ids.sort_unstable();
+    for gid in grp_ids {
+        let old = before_collection.get(&gid).copied().unwrap_or(0);
+        let new = after_collection.get(&gid).copied().unwrap_or(0);
+        if new > old && gid > 0 && gid <= 10_000_000 {
+            for copy_idx in 0..(new - old) {
+                cards_added.push(gid as u32);
+                cards_detail.push(BoosterCardDetail {
+                    grp_id: gid as u32,
+                    added_to_inventory: true,
+                    is_first: old == 0 && copy_idx == 0,
+                    ..Default::default()
+                });
+            }
+        }
+    }
+
+    let wc_c = after.wc_common.saturating_sub(before.wc_common);
+    let wc_u = after.wc_uncommon.saturating_sub(before.wc_uncommon);
+    let wc_r = after.wc_rare.saturating_sub(before.wc_rare);
+    let wc_m = after.wc_mythic.saturating_sub(before.wc_mythic);
+    let total_wc = wc_c + wc_u + wc_r + wc_m;
+
+    let vault_delta = {
+        let diff = after.vault_progress_tenths as i64 - before.vault_progress_tenths as i64;
+        if diff > 0 { Some(diff as f64 / 10.0) } else { None }
+    };
+    let gems_awarded = after.gems.saturating_sub(before.gems);
+
+    if cards_detail.is_empty() && total_wc == 0 {
+        return 0;
+    }
+
+    // Inspect recent inventory updates for source attribution & non-reward filtering.
+    let mut reward_label: Option<String> = None;
+    let mut update_keys: Vec<String> = Vec::new();
+    let mut saw_existing_igr = false;
+    if let Section::Ok { data } = &snapshot.inventory_updates {
+        if let Ok(updates) = crate::memory_sync::map_inventory_updates(data) {
+            for u in &updates {
+                if NON_REWARD_SOURCES.contains(&u.source) {
+                    // If a craft or draft pool update is present in this sync,
+                    // avoid falsely logging it as an in-game reward.
+                    if u.source == 22 || u.source == 37 {
+                        return 0;
+                    }
+                    continue;
+                }
+                let exists: Option<i64> = sqlx::query_scalar(
+                    "SELECT id FROM player_booster_openings WHERE memory_update_key = ? LIMIT 1",
+                )
+                .bind(format!("igr:{}", u.update_key))
+                .fetch_optional(db.pool())
+                .await
+                .ok()
+                .flatten();
+                if exists.is_some() {
+                    saw_existing_igr = true;
+                    continue;
+                }
+                if reward_label.is_none() && u.source != 0 {
+                    reward_label = Some(u.source_label.clone());
+                }
+                update_keys.push(u.update_key.clone());
+            }
+        }
+    }
+    if saw_existing_igr && update_keys.is_empty() {
+        return 0;
+    }
+
+    let mut wildcards = HashMap::new();
+    for (name, delta) in [
+        ("common", wc_c),
+        ("uncommon", wc_u),
+        ("rare", wc_r),
+        ("mythic", wc_m),
+    ] {
+        if delta > 0 {
+            wildcards.insert(name.to_string(), delta);
+        }
+    }
+
+    let source_label = reward_label.unwrap_or_else(|| "In-Game Reward".to_string());
+    let batch_key = if !update_keys.is_empty() {
+        format!("igr:{}", update_keys.join(","))
+    } else {
+        format!(
+            "igr:{}:{}:{},{},{},{}",
+            after.timestamp,
+            cards_added
+                .iter()
+                .map(|g| g.to_string())
+                .collect::<Vec<_>>()
+                .join("-"),
+            wc_c,
+            wc_u,
+            wc_r,
+            wc_m
+        )
+    };
+
+    let record = BoosterOpeningRecord {
+        pack_id: Some(source_label),
+        cards_added,
+        wildcards,
+        vault_progress_delta: vault_delta,
+        set_code: None,
+        pack_kind: Some("reward".to_string()),
+        pack_count: 0,
+        cards_opened_count: cards_detail.len() as u32 + total_wc,
+        cards_detail,
+        gold_awarded: 0,
+        gems_awarded,
+        collation_id: None,
+        wheel_rewards: Vec::new(),
+    };
+
+    match db
+        .record_memory_booster_opening(&record, &batch_key, "memory")
+        .await
+    {
+        Ok(Some(_)) => 1,
+        Ok(None) => 0,
+        Err(e) => {
+            eprintln!("[MEMORY_SYNC] Failed to record memory in-game reward: {e}");
+            0
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +420,59 @@ mod tests {
         // Second pass with same update is idempotent.
         let again = capture_memory_booster_openings(&db, &snapshot, &before, &after, &before_coll, &after_coll).await;
         assert_eq!(again, 0);
+    }
+
+    #[tokio::test]
+    async fn captures_in_game_reward_card_without_padding_to_8() {
+        let db = DatabaseManager::init().await.unwrap();
+        let snapshot = Snapshot {
+            pid: Some(1), fatal: None,
+            collection: err(), inventory: err(), rank: err(), quests: err(),
+            reward_tracks: err(), mastery_rewards: err(), periodic_rewards: err(),
+            mastery_progress: err(), arena_achievements: err(), arena_decks: err(),
+            cosmetics: err(),
+            inventory_updates: Section::Ok { data: InventoryUpdatesSection { updates: vec![MemoryInventoryUpdate {
+                source: 5, // Mastery Level Up
+                xp_gained: 0,
+                ..Default::default()
+            }] } },
+        };
+        let before = eco(2, 1, 154, 1, 2205);
+        let after = eco(2, 1, 154, 1, 2205);
+        let before_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1)]).into_iter().collect();
+        let after_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1), (202, 1)]).into_iter().collect();
+        let count = capture_memory_in_game_rewards(&db, &snapshot, &before, &after, &before_coll, &after_coll).await;
+        assert_eq!(count, 1);
+        let rows = db.get_recent_booster_openings(5).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].pack_kind.as_deref(), Some("reward"));
+        assert_eq!(rows[0].pack_id.as_deref(), Some("Mastery Level Up"));
+        assert_eq!(rows[0].pack_count, 0);
+        assert_eq!(rows[0].cards_opened_count, 1);
+        assert_eq!(rows[0].cards, vec![202]);
+        assert!(rows[0].cards_detail[0].is_first);
+        // Idempotent on second sync.
+        let again = capture_memory_in_game_rewards(&db, &snapshot, &before, &after, &before_coll, &after_coll).await;
+        assert_eq!(again, 0);
+    }
+
+    #[tokio::test]
+    async fn ignores_wildcard_craft_when_wildcards_decrease() {
+        let db = DatabaseManager::init().await.unwrap();
+        let snapshot = Snapshot {
+            pid: Some(1), fatal: None,
+            collection: err(), inventory: err(), rank: err(), quests: err(),
+            reward_tracks: err(), mastery_rewards: err(), periodic_rewards: err(),
+            mastery_progress: err(), arena_achievements: err(), arena_decks: err(),
+            cosmetics: err(),
+            inventory_updates: err(),
+        };
+        let before = eco(2, 1, 154, 1, 2205);
+        let mut after = eco(2, 1, 153, 1, 2205); // spent 1 uncommon wildcard
+        after.wc_uncommon = 153;
+        let before_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1)]).into_iter().collect();
+        let after_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1), (205, 1)]).into_iter().collect();
+        let count = capture_memory_in_game_rewards(&db, &snapshot, &before, &after, &before_coll, &after_coll).await;
+        assert_eq!(count, 0);
     }
 }

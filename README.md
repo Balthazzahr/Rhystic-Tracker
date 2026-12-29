@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.1.0-38BDF8?style=flat-square&logo=git" alt="Version 2.1.0" /></a>
+  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.2.0-38BDF8?style=flat-square&logo=git" alt="Version 2.2.0" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Steam%20Deck-1793D1?style=flat-square&logo=linux" alt="Cross-Platform" />
   <img src="https://img.shields.io/badge/built%20with-Tauri%20v2%20%7C%20Rust%20%7C%20React-24C8D8?style=flat-square&logo=tauri" alt="Tauri" />
   <img src="https://img.shields.io/badge/database-SQLite-003B57?style=flat-square&logo=sqlite" alt="SQLite" />
@@ -31,6 +31,13 @@ Built with **Tauri v2**, **Rust**, **React 18**, and **TypeScript**, it delivers
 > **Fan Content & Data Disclaimer:** Rhystic Tracker is unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. Portions of the materials used are property of Wizards of the Coast. © Wizards of the Coast LLC. Card artwork and symbols are fetched via Scryfall's API. Draft card ratings and winning-deck targets are aggregated from [17Lands Public Data Sets](https://www.17lands.com/public_datasets) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (not affiliated with or endorsed by 17Lands).
 
 ---
+
+## ✨ New in v2.2.0: Cosmetics Showcase, Synchronize Cosmetics & Packs Overhaul
+
+- **MTGA-Style Cosmetics Overview & Previewer:** Full-viewport equipped showcase (Companions, 5:7 Card Sleeves, Hero Avatar + ornate Title plaque, Stickers, and speech-bubble Emotes), separate Stickers & Emotes tabs, and a blurred-backdrop click-to-preview modal for Sleeves, Avatars, Pets, Stickers, and Card Styles (art crop).
+- **Unified Synchronize Cosmetics:** Extract Avatars, Card Sleeves, Companions, and Stickers directly from your local MTGA client in **Settings → Storage → Arena Cosmetics Asset Cache** (with live progress counts and 5-category cache stats) or during the First-Time Setup Wizard.
+- **In-Game Rewards, Wildcards & Interactive Pack Analytics:** Captures Mastery/event card rewards and wildcards alongside boosters, adds a dedicated **Pack & Card Reward History** sub-view, 4 visual telemetry cards, clickable **Wildcards** and gold-foil **Multicolor** drill-downs, **Card Type** pulls toggle, and 17Lands GIH WR weighted **Top Pulls**.
+- **Custom Section Glyphs:** Custom monochrome SVG booster pack (**Packs**) and fanned draft cards (**Draft**) icons, plus `ms-ability-constellation` for **Cosmetics**.
 
 ## ✨ New in v2.1.0: Packs, Cosmetics, Collection Completion & Arena Achievements
 

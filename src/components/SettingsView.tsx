@@ -9,6 +9,7 @@ import {
   Archive,
 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { CardImage } from './CardImage';
 import { APP_VERSION } from '../version';
@@ -445,12 +446,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const [cosmeticAssetStats, setCosmeticAssetStats] = useState<{
+    sleeves_count: number;
+    pets_count: number;
+    emotes_count: number;
+    size_bytes: number;
+  } | null>(null);
+
   const loadAvatarCacheStats = async () => {
     try {
-      const res = await invoke<any>('get_avatar_cache_stats');
+      const [res, cosRes] = await Promise.all([
+        invoke<any>('get_avatar_cache_stats'),
+        invoke<any>('get_cosmetic_asset_index').catch(() => null),
+      ]);
       if (res) setAvatarCacheStats(res);
+      if (cosRes?.stats) setCosmeticAssetStats(cosRes.stats);
     } catch (e) {
-      console.error('Failed to get avatar cache stats:', e);
+      console.error('Failed to get cosmetic cache stats:', e);
     }
   };
 
@@ -496,16 +508,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleExtractAvatarsFromClient = async () => {
     setAvatarDownloading(true);
-    setAvatarDownloadProgress('Extracting avatars from MTGA client...');
+    setAvatarDownloadProgress('Step 1/2: Extracting avatars from MTGA client...');
+    let unlisten: (() => void) | null = null;
     try {
-      const res = await invoke<{ success: boolean; count: number; message: string }>('extract_avatars_from_mtga_client');
+      unlisten = await listen<string>('cosmetics-sync-progress', (ev) => {
+        if (ev.payload) {
+          setAvatarDownloadProgress(`Step 2/2: ${ev.payload}`);
+        }
+      });
+      const avatarRes = await invoke<{ success: boolean; count: number; message: string }>('extract_avatars_from_mtga_client');
+      setAvatarDownloadProgress(`Step 1/2 done (${avatarRes.count.toLocaleString()} avatars). Step 2/2: Scanning sleeves, companions & stickers...`);
+      let cosmeticSummary = '';
+      try {
+        const cosRes = await invoke<{
+          base_dir: string;
+          index: { sleeves: Record<string, string>; pets: Record<string, string>; emotes: Record<string, string> };
+          stats?: { sleeves_count: number; pets_count: number; emotes_count: number; size_bytes: number };
+        }>('sync_cosmetic_assets');
+        if (cosRes?.stats) {
+          setCosmeticAssetStats(cosRes.stats);
+          cosmeticSummary = ` + ${cosRes.stats.sleeves_count.toLocaleString()} sleeves, ${cosRes.stats.pets_count.toLocaleString()} companions, ${cosRes.stats.emotes_count.toLocaleString()} stickers/emotes`;
+        } else if (cosRes?.index) {
+          const sleeves = new Set(Object.values(cosRes.index.sleeves || {})).size;
+          const pets = new Set(Object.values(cosRes.index.pets || {})).size;
+          const emotes = new Set(Object.values(cosRes.index.emotes || {})).size;
+          cosmeticSummary = ` + ${sleeves} sleeves, ${pets} companions, ${emotes} stickers/emotes`;
+        }
+        window.dispatchEvent(new CustomEvent('rhystic-cosmetic-assets-updated'));
+      } catch (cosErr) {
+        console.warn('Cosmetic asset extraction warning:', cosErr);
+      }
       await loadAvatarCacheStats();
-      setAvatarDownloadProgress(res.message);
-      setTimeout(() => setAvatarDownloadProgress(null), 4000);
+      setAvatarDownloadProgress(`${avatarRes.message}${cosmeticSummary}`);
+      setTimeout(() => setAvatarDownloadProgress(null), 6000);
     } catch (e: any) {
-      console.error('Extract avatars error:', e);
-      setAvatarDownloadProgress(e?.toString() || 'Error extracting avatars from MTGA client');
+      console.error('Synchronize cosmetics error:', e);
+      setAvatarDownloadProgress(e?.toString() || 'Error synchronizing cosmetics from MTGA client');
     } finally {
+      if (unlisten) unlisten();
       setAvatarDownloading(false);
     }
   };
@@ -1094,6 +1134,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onPreDownloadArt={handlePreDownloadArt}
               onClearCache={handleClearCache}
               avatarCacheStats={avatarCacheStats}
+              cosmeticAssetStats={cosmeticAssetStats}
               avatarDownloading={avatarDownloading}
               avatarClearing={avatarClearing}
               avatarDownloadProgress={avatarDownloadProgress}

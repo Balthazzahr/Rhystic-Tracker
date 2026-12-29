@@ -1062,6 +1062,8 @@ fn main() {
             check_new_avatars_status,
             extract_avatars_from_mtga_client,
             extract_cosmetic_style_art,
+            get_cosmetic_asset_index,
+            sync_cosmetic_assets,
             get_database_stats,
             export_database_backup,
             get_setup_status,

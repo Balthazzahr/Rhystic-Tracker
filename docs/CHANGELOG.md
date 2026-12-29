@@ -2,6 +2,22 @@
 
 All notable changes to Rhystic Tracker are documented here.
 
+## [2.2.0] - 2026-12-30 — ✨ Cosmetics Showcase, Synchronize Cosmetics & Packs Overhaul
+
+### 🎨 Cosmetics Showcase, Local Asset Sync & Previewer
+- **MTGA-Style Cosmetics Overview:** New default full-viewport landing view in **Cosmetics** mirroring the Arena client layout in a single unified container: larger frameless **Companions** and **Card Sleeves** (authentic 5:7 proportions) on the left, wide **Avatars** hero with the custom ornate **Titles** plaque tucked directly underneath in the center, and up to 15 **Stickers** + 15 white-outlined speech-bubble **Emotes** on the right.
+- **Unified Synchronize Cosmetics:** Repurposed Settings → Storage → **Arena Cosmetics Asset Cache** (and the First-Time Setup Wizard) into a single **Synchronize Cosmetics** action extracting Avatars, Card Sleeves (including numeric card-art sleeves), Companions, and static Stickers/Emotes directly from local MTGA AssetBundles, with 5 live cache stats and real-time progress counts.
+- **Separate Stickers & Emotes Tabs + Custom Title Plaque:** Split **Stickers** (clean frameless art + normal name below) and **Emotes** into separate tabs; upgraded **Titles** to a custom tightly-cropped ornate SVG plaque with a bottom-to-top dark-to-light gradient and creamy-white `#EAE5D8` outline.
+- **Cosmetics Previewer Modal:** Clicking any Sleeve, Avatar, Companion, Sticker, or Card Style (art crop only) opens a blurred-backdrop detail previewer with smart sizing and `Esc` / click-outside close.
+
+### 📦 Packs, In-Game Rewards & Interactive Analytics
+- **In-Game Card Rewards (IGR) & Wildcards:** Mastery Track and event card rewards are captured via Linux memory sync (`pack_kind = 'reward'`, `pack_count = 0`) without padding to 8 cards, and wildcards from both packs and rewards are tracked with dedicated lotus icons and counts.
+- **Pack & Card Reward History Sub-View:** Moved history into an on-demand sub-view opened from a prominent button next to the **Pack Openings** heading, adding **Packs Only**, **In-Game Rewards**, and **Wildcards** filters and dramatically lightening main-page rendering.
+- **Visual Telemetry & Interactive Drill-Downs:** Replaced the 15-cell KPI strip with 4 visual telemetry cards, added a clickable purple **Wildcards** drill-down in **Card Rarity Breakdown**, built **Pulls by Color Identity** (with a vintage gold-foil clickable **Multicolor** left-to-right gradient pair drill-down) + **Card Type** toggle, fixed Week/Month/Year chart bucketing and labels (`28 Dec`, `28–3 Jan`), and weighted **Top Pulls** by cached 17Lands GIH WR.
+
+### 🎯 Custom Sidebar & Section Icons
+- Added custom monochrome SVG glyphs matching `mana-font` for **Packs** (crimped booster pack with center MTG spark) and **Draft** (fanned 3-card pack), and updated **Cosmetics** to `ms-ability-constellation`.
+
 ## [2.1.0] - 2026-12-28 — ✨ Packs, Cosmetics, Collection Completion & Arena Achievements
 
 ### 📦 Packs & Memory Capture

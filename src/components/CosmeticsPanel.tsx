@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
-import { RefreshCw, Sparkles, Palette, User, PawPrint, Layers, MessageSquare, Tag, ChevronLeft, ChevronRight, Check } from 'lucide-react';
+import { RefreshCw, Sparkles, Palette, User, PawPrint, Layers, MessageSquare, Tag, ChevronLeft, ChevronRight, Check, X } from 'lucide-react';
 import { GlassSearchInput } from './common';
 import { CardImage } from './CardImage';
 import { getCachedAvatarUrl, resolveAvatarCharacterName } from '../utils/avatarImageCache';
@@ -55,14 +55,16 @@ interface CosmeticsPanelProps {
   palette: any;
 }
 
-const KIND_ORDER = ['style', 'avatar', 'pet', 'sleeve', 'title', 'emote'];
+const KIND_ORDER = ['overview', 'sleeve', 'avatar', 'pet', 'title', 'sticker', 'emote', 'style'];
 
 const KIND_INFO: Record<string, { label: string; short: string; icon: React.ReactNode }> = {
+  overview: { label: 'Overview', short: 'EQUIPPED', icon: <Sparkles className="w-5 h-5" /> },
   style: { label: 'Card Styles', short: 'STYLE', icon: <Palette className="w-5 h-5" /> },
   avatar: { label: 'Avatars', short: 'AVATAR', icon: <User className="w-5 h-5" /> },
   pet: { label: 'Pets', short: 'PET', icon: <PawPrint className="w-5 h-5" /> },
   sleeve: { label: 'Sleeves', short: 'SLEEVE', icon: <Layers className="w-5 h-5" /> },
   title: { label: 'Titles', short: 'TITLE', icon: <Tag className="w-5 h-5" /> },
+  sticker: { label: 'Stickers', short: 'STICKER', icon: <Sparkles className="w-5 h-5" /> },
   emote: { label: 'Emotes', short: 'EMOTE', icon: <MessageSquare className="w-5 h-5" /> },
 };
 
@@ -105,7 +107,6 @@ function effectiveKind(item: CosmeticItem): string {
 }
 
 function matchesKind(item: CosmeticItem, kindFilter: string): boolean {
-  if (kindFilter === 'emote') return item.kind === 'emote';
   return effectiveKind(item) === kindFilter;
 }
 
@@ -252,14 +253,16 @@ const StyleTile: React.FC<{
   item: CosmeticItem;
   equipped: boolean;
   styleUrl?: string;
-}> = ({ item, equipped, styleUrl }) => {
+  onPreview?: () => void;
+}> = ({ item, equipped, styleUrl, onPreview }) => {
   const name = displayNameOf(item);
   const parallax = isParallaxVariant(item.variant);
   const variant = (item.variant || '').toUpperCase();
   const flags = flagLabels(item.acquisition_flags);
   return (
     <div
-      className={`group border ${equipped ? 'border-amber-400/70' : 'border-white/10'} bg-neutral-950 flex flex-col min-w-0 overflow-hidden rounded-none`}
+      onClick={onPreview}
+      className={`group border ${equipped ? 'border-amber-400/70' : 'border-white/10 hover:border-white/30'} bg-neutral-950 flex flex-col min-w-0 overflow-hidden rounded-none cursor-pointer transition-colors`}
       title={`${name} · ${item.item_id}`}
     >
       <div className="relative w-full aspect-[16/10] bg-neutral-900 overflow-hidden shrink-0">
@@ -288,13 +291,14 @@ const StyleTile: React.FC<{
   );
 };
 
-const AvatarTile: React.FC<{ item: CosmeticItem; equipped: boolean }> = ({ item, equipped }) => {
+const AvatarTile: React.FC<{ item: CosmeticItem; equipped: boolean; onPreview?: () => void }> = ({ item, equipped, onPreview }) => {
   const name = displayNameOf(item);
   const owned = isOwned(item);
   const flags = flagLabels(item.acquisition_flags);
   return (
     <div
-      className={`border ${equipped ? 'border-amber-400/70' : 'border-white/10'} bg-neutral-950 flex flex-col min-w-0 overflow-hidden rounded-none ${
+      onClick={onPreview}
+      className={`border ${equipped ? 'border-amber-400/70' : 'border-white/10 hover:border-white/30'} bg-neutral-950 flex flex-col min-w-0 overflow-hidden rounded-none cursor-pointer transition-colors ${
         owned ? '' : 'opacity-40'
       }`}
       title={`${name} · ${item.item_id}`}
@@ -318,25 +322,144 @@ const AvatarTile: React.FC<{ item: CosmeticItem; equipped: boolean }> = ({ item,
   );
 };
 
-const MediaCard: React.FC<{ item: CosmeticItem; equipped: boolean; accent: string }> = ({ item, equipped, accent }) => {
+const normCosmeticKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+const resolveCosmeticThumbUrl = (
+  assetIndex: { base_dir: string; index: { sleeves: Record<string, string>; pets: Record<string, string>; emotes: Record<string, string> } } | null,
+  item: CosmeticItem
+): string | null => {
+  if (!assetIndex || !assetIndex.base_dir) return null;
+  const bucket =
+    item.kind === 'sleeve'
+      ? assetIndex.index.sleeves
+      : item.kind === 'pet'
+        ? assetIndex.index.pets
+        : item.kind === 'emote'
+          ? assetIndex.index.emotes
+          : null;
+  if (!bucket) return null;
+  const rawCandidates = [
+    item.item_id,
+    item.item_id.replace(/^catalog:(pet|title|emote|sticker|sleeve):/i, ''),
+    item.name || '',
+    displayNameOf(item),
+    item.item_id.split('.')[0] || '',
+  ].filter(Boolean);
+
+  // For numeric CardBack_<SET>_<art_id> sleeves, also check the extracted <art_id>
+  if (item.kind === 'sleeve') {
+    const mArt = item.item_id.match(/_(\d{5,7})$/);
+    if (mArt) {
+      rawCandidates.push(mArt[1], `art_${mArt[1]}`);
+    }
+    if (item.art_id != null) {
+      rawCandidates.push(String(item.art_id), `art_${item.art_id}`);
+    }
+  }
+
+  // For stickers/emotes, also strip Sticker_ / Achievements_ and optional set prefix
+  if (item.kind === 'emote') {
+    const stripped = item.item_id
+      .replace(/^catalog:(emote|sticker):/i, '')
+      .replace(/^(Sticker|Achievements|Emote|Phrase)_/i, '');
+    if (stripped && stripped !== item.item_id) rawCandidates.push(stripped);
+    const noSet = stripped.replace(/^[A-Za-z0-9]{2,4}_/, '');
+    if (noSet && noSet !== stripped) rawCandidates.push(noSet);
+  }
+
+  for (const raw of rawCandidates) {
+    const low = raw.toLowerCase();
+    const norm = normCosmeticKey(raw);
+    const rel = bucket[low] || bucket[norm];
+    if (rel) {
+      return convertFileSrc(`${assetIndex.base_dir.replace(/\/+$/, '')}/${rel}`);
+    }
+  }
+
+  // Substring fallback for Stickers (e.g. Sticker_MID_Teferi -> midteferiyesno, Sticker_MSH_DoomBots_Multiply -> doombots)
+  if (item.kind === 'emote' && isStickerItem(item)) {
+    const cleanNorms = rawCandidates
+      .map((r) => normCosmeticKey(r.replace(/^(Sticker|Achievements|Emote)_/i, '')))
+      .filter((n) => n.length >= 5);
+    for (const needle of cleanNorms) {
+      for (const [k, rel] of Object.entries(bucket)) {
+        if (k.length >= 5 && (k.includes(needle) || needle.includes(k))) {
+          return convertFileSrc(`${assetIndex.base_dir.replace(/\/+$/, '')}/${rel}`);
+        }
+      }
+    }
+  }
+
+  // Token fallback for Sleeves (e.g. CardBack_M20_Chandra -> cardback_m20_basic_chandra, skipping _n/_s/_util normal maps)
+  if (item.kind === 'sleeve') {
+    const setMatch = item.item_id.match(/^CardBack_([A-Za-z0-9]{2,5})_/i);
+    const setToken = setMatch ? setMatch[1].toLowerCase() : '';
+    const stopWords = new Set(['cardback', 'sleeve', 'basic', 'exquisite', 'the', 'and', 'of', 'to', 'in', 'a', 'for']);
+    const nameTokens = `${item.item_id} ${displayNameOf(item)}`
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length >= 4 && !stopWords.has(t) && !/^\d+$/.test(t));
+    if (setToken && nameTokens.length > 0) {
+      for (const [k, rel] of Object.entries(bucket)) {
+        if (/_(n|s|e|util|mask|decal|fx|glow)\.png$/i.test(rel)) continue;
+        if (k.includes(setToken) && nameTokens.every((t) => k.includes(t))) {
+          return convertFileSrc(`${assetIndex.base_dir.replace(/\/+$/, '')}/${rel}`);
+        }
+      }
+    }
+  }
+
+  // Best-effort set-code prefix fallback for Pets (e.g. BLB_Mastery.Level1 -> icon_pet_blb_*)
+  if (item.kind === 'pet') {
+    const setPrefix = (item.item_id.split('_')[0] || '').toLowerCase();
+    if (setPrefix.length >= 2 && setPrefix.length <= 4) {
+      for (const [k, rel] of Object.entries(bucket)) {
+        if (k.startsWith(`${setPrefix}_`) || k.startsWith(`icon_pet_${setPrefix}_`)) {
+          return convertFileSrc(`${assetIndex.base_dir.replace(/\/+$/, '')}/${rel}`);
+        }
+      }
+    }
+  }
+  return null;
+};
+
+const MediaCard: React.FC<{ item: CosmeticItem; equipped: boolean; accent: string; thumbUrl?: string | null; onPreview?: () => void }> = ({ item, equipped, accent, thumbUrl, onPreview }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [thumbUrl]);
   const info = KIND_INFO[item.kind] || { label: item.kind, short: item.kind, icon: <Sparkles className="w-5 h-5" /> };
   const name = displayNameOf(item);
   const owned = isOwned(item);
   const date = formatReleaseDate(item.released_at);
   const Icon = item.kind === 'pet' ? PawPrint : Layers;
+  const isSleeve = item.kind === 'sleeve';
+  const showImg = Boolean(thumbUrl && !imgFailed);
   return (
     <div
-      className={`border ${equipped ? 'border-amber-400/60' : 'border-white/10'} bg-neutral-950 p-3 flex flex-col gap-2.5 min-w-0 rounded-none ${
+      onClick={onPreview}
+      className={`border ${equipped ? 'border-amber-400/60' : 'border-white/10 hover:border-white/30'} bg-neutral-950 p-3 flex flex-col gap-2.5 min-w-0 rounded-none cursor-pointer transition-colors ${
         owned ? '' : 'opacity-40'
       }`}
       title={item.item_id}
     >
       <div className="flex items-start gap-3 min-w-0">
         <div
-          className="w-14 h-14 border border-white/10 bg-neutral-900 flex items-center justify-center shrink-0"
+          className={`${isSleeve ? 'w-16 aspect-[5/7]' : 'w-16 h-16'} ${showImg ? '' : 'border border-white/10 bg-neutral-900'} flex items-center justify-center shrink-0 overflow-hidden`}
           style={{ color: owned ? accent : '#9CA3AF' }}
         >
-          <Icon className="w-7 h-7" />
+          {showImg ? (
+            <img
+              src={thumbUrl!}
+              alt={name}
+              loading="lazy"
+              decoding="async"
+              onError={() => setImgFailed(true)}
+              className={`w-full h-full ${isSleeve ? 'object-fill' : 'object-contain p-0.5'}`}
+            />
+          ) : (
+            <Icon className="w-7 h-7" />
+          )}
         </div>
         <div className="min-w-0 flex-1">
           <div className={`text-[13px] font-sans font-semibold leading-tight line-clamp-2 ${owned ? 'text-white' : 'text-neutral-400'}`} title={name}>
@@ -362,48 +485,126 @@ const MediaCard: React.FC<{ item: CosmeticItem; equipped: boolean; accent: strin
   );
 };
 
+const TITLE_PLAQUE_PATH =
+  'M 14 97 H 610 Q 622 97 622 86 V 58 L 618 52 C 621 43 621 24 600 9 Q 570 24 538 23 Q 531 10 518 6 Q 482 23 455 23 L 375 9 L 369 14 Q 312 -8 255 14 L 249 9 L 169 23 Q 142 23 106 6 Q 93 10 86 23 Q 54 24 24 9 C 3 24 3 43 6 52 L 2 58 V 86 Q 2 97 14 97 Z';
+
+const ShowcaseAvatarHero: React.FC<{ avatarId: string | null; name: string }> = ({ avatarId, name }) => {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!avatarId) {
+      setUrl(null);
+      return;
+    }
+    getCachedAvatarUrl(avatarId).then((u) => {
+      if (alive) setUrl(u);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [avatarId]);
+  if (!url) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 text-neutral-500">
+        <div className="w-36 h-36 border border-white/10 bg-neutral-900/80 flex items-center justify-center">
+          <User className="w-16 h-16 opacity-40" />
+        </div>
+        <span className="text-xs font-mono uppercase tracking-wider text-neutral-500">
+          {avatarId ? 'Avatar Preview Unavailable' : 'No Avatar Equipped'}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt={name}
+      className="max-h-full max-w-full w-auto h-full object-contain object-center select-none"
+    />
+  );
+};
+
+const ShowcaseThumb: React.FC<{
+  url: string | null;
+  alt: string;
+  variant: 'pet' | 'sleeve';
+}> = ({ url, alt, variant }) => {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
+  if (!url || failed) {
+    return (
+      <div
+        className={`border border-dashed border-white/15 bg-neutral-900/70 flex flex-col items-center justify-center gap-2 text-neutral-500 ${
+          variant === 'sleeve' ? 'w-32 h-44' : 'w-36 h-36'
+        }`}
+      >
+        {variant === 'pet' ? <PawPrint className="w-10 h-10 opacity-40" /> : <Layers className="w-10 h-10 opacity-40" />}
+        <span className="text-[9px] font-mono uppercase tracking-wider text-neutral-500 px-2 text-center">
+          Preview Unavailable
+        </span>
+      </div>
+    );
+  }
+  return variant === 'sleeve' ? (
+    <img
+      src={url}
+      alt={alt}
+      onError={() => setFailed(true)}
+      className="h-full max-h-[340px] aspect-[5/7] object-fill"
+    />
+  ) : (
+    <img
+      src={url}
+      alt={alt}
+      onError={() => setFailed(true)}
+      className="h-full max-h-[340px] max-w-[340px] w-auto object-contain"
+    />
+  );
+};
+
 const TitleTile: React.FC<{ item: CosmeticItem; equipped: boolean }> = ({ item, equipped }) => {
   const name = displayNameOf(item);
   const owned = isOwned(item);
-  const stroke = owned ? '#D4AF37' : '#6B7280';
+  const gradId = `title-plaque-grad-${item.item_id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  const stroke = owned ? '#EAE5D8' : '#7A766E';
+  const plaquePath = TITLE_PLAQUE_PATH;
   return (
     <div
-      className={`group border ${equipped ? 'border-amber-400/70' : 'border-white/10'} bg-neutral-950 p-3 flex flex-col gap-2.5 min-w-0 relative rounded-none ${
+      className={`group border ${equipped ? 'border-amber-400/70' : 'border-white/10'} bg-neutral-950 p-2.5 flex flex-col gap-2 min-w-0 relative rounded-none ${
         owned ? '' : 'opacity-40'
       }`}
       title={item.item_id}
     >
-      <div className="relative flex items-center justify-center min-h-[108px] px-8 py-4 overflow-hidden">
+      <div className="relative flex items-center justify-center min-h-[68px] px-7 pt-4 pb-2.5 overflow-hidden">
         <svg
           className="absolute inset-0 w-full h-full pointer-events-none"
-          viewBox="0 0 320 104"
+          viewBox="0 0 624 100"
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          <g fill="none" stroke={stroke} strokeLinecap="round" strokeLinejoin="round">
-            {/* Flat bottom base */}
-            <path d="M 30 92 H 290" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-            {/* Left side sweeping into top-left scroll curl */}
-            <path d="M 30 92 C 18 92 13 83 20 76 C 27 68 22 57 27 50 C 33 39 46 36 55 44" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-            {/* Right side sweeping into top-right scroll curl */}
-            <path d="M 290 92 C 302 92 307 83 300 76 C 293 68 298 57 293 50 C 287 39 274 36 265 44" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-            {/* Curved top arch */}
-            <path d="M 55 44 C 84 29 121 23 160 23 C 199 23 236 29 265 44" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-            {/* Symmetric curled top flourishes */}
-            <path d="M 55 44 C 65 52 81 48 80 37 C 79 27 65 22 53 28 C 43 33 40 45 48 52" strokeWidth="1.25" opacity="0.95" vectorEffect="non-scaling-stroke" />
-            <path d="M 265 44 C 255 52 239 48 240 37 C 241 27 255 22 267 28 C 277 33 280 45 272 52" strokeWidth="1.25" opacity="0.95" vectorEffect="non-scaling-stroke" />
-            {/* Center crest */}
-            <path d="M 144 22 Q 160 12 176 22" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
-            <circle cx="160" cy="17" r="1.7" fill={stroke} stroke="none" />
-          </g>
-          <g fill="none" stroke={stroke} opacity={owned ? '0.32' : '0.2'}>
-            <path d="M 45 82 H 275" strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
-            <path d="M 74 51 C 99 40 128 35 160 35 C 192 35 221 40 246 51" strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
-          </g>
+          <defs>
+            {/* Dark-to-light vertical gradient (bottom to top) for subtle texture & lighting */}
+            <linearGradient id={gradId} x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" stopColor={owned ? '#09090B' : '#09090B'} />
+              <stop offset="52%" stopColor={owned ? '#18181D' : '#121215'} />
+              <stop offset="86%" stopColor={owned ? '#2A2930' : '#1B1B1F'} />
+              <stop offset="100%" stopColor={owned ? '#3A3840' : '#242429'} />
+            </linearGradient>
+          </defs>
+          <path
+            d={plaquePath}
+            fill={`url(#${gradId})`}
+            stroke={stroke}
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
         </svg>
         <span
           className={`relative z-10 font-display font-bold uppercase tracking-[0.16em] text-center leading-tight text-[15px] sm:text-base ${
-            owned ? 'text-amber-100' : 'text-neutral-400'
+            owned ? 'text-[#F5F1E6]' : 'text-neutral-400'
           }`}
         >
           {name}
@@ -449,26 +650,36 @@ const EmoteTile: React.FC<{ item: CosmeticItem; equipped: boolean }> = ({ item, 
   );
 };
 
-const StickerTile: React.FC<{ item: CosmeticItem; equipped: boolean }> = ({ item, equipped }) => {
+const StickerTile: React.FC<{ item: CosmeticItem; equipped: boolean; thumbUrl?: string | null; onPreview?: () => void }> = ({ item, equipped, thumbUrl, onPreview }) => {
+  const [imgFailed, setImgFailed] = useState(false);
   const name = displayNameOf(item);
   const owned = isOwned(item);
-  const stickerClip = 'polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px)';
+  const showImg = Boolean(thumbUrl && !imgFailed);
   return (
     <div
-      className={`border ${equipped ? 'border-amber-400/70' : 'border-white/10'} bg-neutral-950 p-2.5 flex flex-col min-w-0 relative rounded-none ${
+      onClick={onPreview}
+      className={`border ${equipped ? 'border-amber-400/70' : 'border-white/10 hover:border-white/30'} bg-neutral-950 p-2.5 flex flex-col min-w-0 relative rounded-none cursor-pointer transition-colors ${
         owned ? '' : 'opacity-40'
       }`}
       title={`${name} · ${item.item_id}`}
     >
-      <div className="relative flex-1 min-h-[104px] flex items-center justify-center px-3 py-3">
-        <div
-          className="relative max-w-full px-5 py-3.5 border-2 border-amber-200/80 bg-gradient-to-br from-amber-500/25 via-neutral-900 to-neutral-950"
-          style={{ clipPath: stickerClip }}
-        >
-          <div className="absolute inset-[3px] border border-amber-200/25 pointer-events-none" style={{ clipPath: stickerClip }} />
-          <div className={`font-display font-bold uppercase tracking-wide text-center leading-tight text-[15px] sm:text-base text-amber-50 line-clamp-3 ${owned ? '' : 'opacity-70'}`}>
-            {name}
+      <div className="relative flex-1 min-h-[120px] flex flex-col items-center justify-center gap-2.5 px-3 py-3">
+        {showImg ? (
+          <img
+            src={thumbUrl!}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            onError={() => setImgFailed(true)}
+            className="w-24 h-24 object-contain shrink-0"
+          />
+        ) : (
+          <div className="w-20 h-20 flex items-center justify-center text-neutral-600">
+            <Sparkles className="w-8 h-8 opacity-40" />
           </div>
+        )}
+        <div className={`font-sans font-semibold text-center leading-tight text-[13px] line-clamp-2 ${owned ? 'text-white' : 'text-neutral-400'}`}>
+          {name}
         </div>
       </div>
       <div className="flex items-center justify-between gap-2 pt-1">
@@ -486,16 +697,170 @@ const StickerTile: React.FC<{ item: CosmeticItem; equipped: boolean }> = ({ item
   );
 };
 
+const CosmeticPreviewModal: React.FC<{
+  item: CosmeticItem;
+  equipped: boolean;
+  thumbUrl?: string | null;
+  styleUrl?: string;
+  onClose: () => void;
+}> = ({ item, equipped, thumbUrl, styleUrl, onClose }) => {
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+    if (item.kind === 'avatar') {
+      let cancelled = false;
+      getCachedAvatarUrl(item.item_id).then((url) => {
+        if (!cancelled) setAvatarUrl(url);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    setAvatarUrl(null);
+  }, [item]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const name = displayNameOf(item);
+  const owned = isOwned(item);
+  const date = formatReleaseDate(item.released_at);
+  const ek = effectiveKind(item);
+  const kindLabel = KIND_INFO[ek]?.label || item.kind;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/75 backdrop-blur-md"
+      onClick={onClose}
+    >
+      <div
+        className="bg-neutral-950 border border-white/20 shadow-2xl rounded-none max-w-[85vw] max-h-[88vh] flex flex-col overflow-hidden min-w-[340px]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-4 bg-neutral-900/60">
+          <div className="min-w-0">
+            <div className="text-sm font-display font-bold uppercase tracking-wider text-white truncate">
+              {name}
+            </div>
+            <div className="text-[10px] font-mono text-neutral-400 uppercase tracking-wider mt-0.5 flex items-center gap-2">
+              <span>{kindLabel}</span>
+              {date && <span>· Released {date}</span>}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 flex items-center justify-center border border-white/15 bg-white/[0.04] hover:bg-white/[0.12] text-neutral-300 hover:text-white cursor-pointer rounded-none shrink-0"
+            title="Close preview (Esc)"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-6 flex items-center justify-center bg-neutral-950/90 min-h-[280px] overflow-hidden">
+          {item.kind === 'sleeve' ? (
+            thumbUrl && !imgFailed ? (
+              <img
+                src={thumbUrl}
+                alt={name}
+                onError={() => setImgFailed(true)}
+                className="h-[420px] max-h-[62vh] aspect-[5/7] object-fill"
+              />
+            ) : (
+              <div className="w-48 aspect-[5/7] border border-dashed border-white/15 flex flex-col items-center justify-center gap-2 text-neutral-500">
+                <Layers className="w-10 h-10 opacity-40" />
+                <span className="text-[10px] font-mono uppercase">Preview Unavailable</span>
+              </div>
+            )
+          ) : item.kind === 'avatar' ? (
+            avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={name}
+                className="max-h-[62vh] max-w-[70vw] min-h-[260px] w-auto h-auto object-contain"
+              />
+            ) : (
+              <div className="w-56 h-56 border border-dashed border-white/15 flex flex-col items-center justify-center gap-2 text-neutral-500">
+                <User className="w-12 h-12 opacity-40" />
+                <span className="text-[10px] font-mono uppercase">Avatar Unavailable</span>
+              </div>
+            )
+          ) : item.kind === 'style' ? (
+            styleUrl && !imgFailed ? (
+              <img
+                src={styleUrl}
+                alt={name}
+                onError={() => setImgFailed(true)}
+                className="max-h-[58vh] max-w-[72vw] min-w-[340px] w-auto h-auto object-contain"
+              />
+            ) : (
+              <div className="w-[520px] max-w-[72vw] aspect-[16/11] overflow-hidden flex items-center justify-center">
+                <CardImage
+                  name={item.card_name || name}
+                  version="art_crop"
+                  printing={{ setCode: item.style_set_code, collectorNumber: item.style_collector_number }}
+                  alt={name}
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            )
+          ) : thumbUrl && !imgFailed ? (
+            <img
+              src={thumbUrl}
+              alt={name}
+              onError={() => setImgFailed(true)}
+              className="w-[280px] h-[280px] sm:w-[320px] sm:h-[320px] max-h-[58vh] max-w-[70vw] object-contain"
+            />
+          ) : (
+            <div className="w-52 h-52 border border-dashed border-white/15 flex flex-col items-center justify-center gap-2 text-neutral-500">
+              {item.kind === 'pet' ? <PawPrint className="w-10 h-10 opacity-40" /> : <Sparkles className="w-10 h-10 opacity-40" />}
+              <span className="text-[10px] font-mono uppercase">Preview Unavailable</span>
+            </div>
+          )}
+        </div>
+
+        <div className="px-4 py-2.5 border-t border-white/10 bg-neutral-900/40 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <OwnedBadge owned={owned} />
+            {equipped && (
+              <span className="px-1.5 py-0.5 bg-amber-500/90 border border-amber-300/60 text-[8px] font-mono font-black uppercase tracking-wider text-neutral-950">
+                Equipped
+              </span>
+            )}
+          </div>
+          <span className="text-[9px] font-mono text-neutral-500 truncate max-w-[260px]">{item.item_id}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
   const [data, setData] = useState<CosmeticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [kindFilter, setKindFilter] = useState<string>('style');
+  const [kindFilter, setKindFilter] = useState<string>('overview');
   const [ownershipFilter, setOwnershipFilter] = useState<'owned' | 'unowned' | 'all'>('owned');
   const [styleFilter, setStyleFilter] = useState<'all' | 'parallax' | 'alternate'>('all');
   const [page, setPage] = useState(1);
   const [styleArtUrls, setStyleArtUrls] = useState<Record<string, string>>({});
+  const [previewTarget, setPreviewTarget] = useState<{
+    item: CosmeticItem;
+    thumbUrl?: string | null;
+    styleUrl?: string;
+  } | null>(null);
+  const [assetIndex, setAssetIndex] = useState<{
+    base_dir: string;
+    index: { sleeves: Record<string, string>; pets: Record<string, string>; emotes: Record<string, string> };
+  } | null>(null);
   const requestedStyleIds = useRef<Set<number>>(new Set());
   const mountedRef = useRef(true);
   const hasLoadedRef = useRef(false);
@@ -526,12 +891,25 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
       lastRefreshRef.current = now;
       load(true);
     };
+    const loadAssetIndex = () => {
+      invoke<{
+        base_dir: string;
+        index: { sleeves: Record<string, string>; pets: Record<string, string>; emotes: Record<string, string> };
+      }>('get_cosmetic_asset_index')
+        .then((res) => {
+          if (mountedRef.current && res) setAssetIndex(res);
+        })
+        .catch(() => {});
+    };
     window.addEventListener('focus', onChanged);
     window.addEventListener('rhystic-cosmetics-updated', onChanged);
+    window.addEventListener('rhystic-cosmetic-assets-updated', loadAssetIndex);
+    loadAssetIndex();
     return () => {
       mountedRef.current = false;
       window.removeEventListener('focus', onChanged);
       window.removeEventListener('rhystic-cosmetics-updated', onChanged);
+      window.removeEventListener('rhystic-cosmetic-assets-updated', loadAssetIndex);
     };
   }, [load]);
 
@@ -554,7 +932,8 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
       } else if (!isOwned(it)) {
         continue;
       }
-      c[it.kind] = (c[it.kind] || 0) + 1;
+      const ek = effectiveKind(it);
+      c[ek] = (c[ek] || 0) + 1;
     }
     return c;
   }, [items, ownershipFilter]);
@@ -695,7 +1074,9 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
       {/* Toolbar */}
       <div className="shrink-0 flex flex-col gap-2 bg-neutral-950 border border-white/10 px-3 py-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <GlassSearchInput placeholder={`Search ${KIND_INFO[kindFilter]?.label?.toLowerCase() || 'cosmetics'}...`} value={search} onChange={setSearch} />
+          {kindFilter !== 'overview' && (
+            <GlassSearchInput placeholder={`Search ${KIND_INFO[kindFilter]?.label?.toLowerCase() || 'cosmetics'}...`} value={search} onChange={setSearch} />
+          )}
           <div className="flex items-center gap-0.5 flex-wrap">
             {KIND_ORDER.map((k) => (
               <button
@@ -708,7 +1089,7 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
                     : 'border-transparent text-neutral-400 hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
-                {KIND_INFO[k]?.label || k} ({kindCounts[k] || 0})
+                {KIND_INFO[k]?.label || k}{k === 'overview' ? '' : ` (${kindCounts[k] || 0})`}
               </button>
             ))}
           </div>
@@ -722,6 +1103,7 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
           </button>
         </div>
+        {kindFilter !== 'overview' && (
         <div className="flex items-center gap-2 flex-wrap">
           {kindFilter === 'style' ? (
             <>
@@ -770,6 +1152,7 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
             </>
           )}
         </div>
+        )}
       </div>
 
       {loading ? (
@@ -789,6 +1172,222 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
             (StartHook log) and, on Linux, the live CosmeticsProvider memory reader. Open Arena and run Live Library Sync.
           </p>
         </div>
+      ) : kindFilter === 'overview' ? (
+        (() => {
+          const findItem = (kind: string, id: string | null | undefined) =>
+            id ? items.find((it) => it.kind === kind && it.item_id === id) || null : null;
+          const eqPet = findItem('pet', equipped?.pet);
+          const eqSleeve = findItem('sleeve', equipped?.card_back);
+          const eqAvatar = findItem('avatar', equipped?.avatar);
+          const eqTitle = findItem('title', equipped?.title);
+          const eqAllEmotes = (equipped?.emotes || [])
+            .map((eid) => findItem('emote', eid) || ({ kind: 'emote', item_id: eid, name: eid, owned: true } as CosmeticItem));
+          const eqStickers = eqAllEmotes
+            .filter((it) => isStickerItem(it))
+            .sort((a, b) => (resolveCosmeticThumbUrl(assetIndex, b) ? 1 : 0) - (resolveCosmeticThumbUrl(assetIndex, a) ? 1 : 0));
+          const eqPhrases = eqAllEmotes.filter((it) => !isStickerItem(it));
+          const showcaseStickers = eqStickers.slice(0, 15);
+          const showcasePhrases = eqPhrases.slice(0, 15);
+          const petUrl = eqPet ? resolveCosmeticThumbUrl(assetIndex, eqPet) : null;
+          const sleeveUrl = eqSleeve ? resolveCosmeticThumbUrl(assetIndex, eqSleeve) : null;
+          const petName = eqPet ? displayNameOf(eqPet) : equipped?.pet ? nameFor('pet', equipped.pet) : 'None Equipped';
+          const sleeveName = eqSleeve ? displayNameOf(eqSleeve) : equipped?.card_back ? nameFor('sleeve', equipped.card_back) : 'Default Card Back';
+          const avatarName = eqAvatar ? displayNameOf(eqAvatar) : equipped?.avatar ? nameFor('avatar', equipped.avatar) : 'Default Avatar';
+          const titleName = eqTitle ? displayNameOf(eqTitle) : equipped?.title ? nameFor('title', equipped.title) : null;
+
+          return (
+            <div className="flex-1 min-h-0 border border-white/10 bg-neutral-950/85 grid grid-cols-1 lg:grid-cols-[1fr_1.45fr_1fr] overflow-hidden">
+              {/* Left Column: Companions (Top) + Card Sleeves (Bottom) */}
+              <div className="flex flex-col min-h-0">
+                <button
+                  type="button"
+                  onClick={() => setKindFilter('pet')}
+                  className="group flex-1 min-h-[220px] hover:bg-white/[0.03] p-5 flex flex-col items-center justify-between cursor-pointer transition-colors text-center"
+                >
+                  <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2">
+                    <ShowcaseThumb url={petUrl} alt={petName} variant="pet" />
+                  </div>
+                  <div className="shrink-0 pt-2">
+                    <div className="text-base font-display font-bold uppercase tracking-wider text-white group-hover:text-amber-200 transition-colors">
+                      Companions
+                    </div>
+                    <div className="text-[11px] font-mono text-neutral-400 mt-0.5 truncate max-w-[260px]">
+                      {petName}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setKindFilter('sleeve')}
+                  className="group flex-1 min-h-[220px] hover:bg-white/[0.03] p-5 flex flex-col items-center justify-between cursor-pointer transition-colors text-center"
+                >
+                  <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2">
+                    <ShowcaseThumb url={sleeveUrl} alt={sleeveName} variant="sleeve" />
+                  </div>
+                  <div className="shrink-0 pt-2">
+                    <div className="text-base font-display font-bold uppercase tracking-wider text-white group-hover:text-amber-200 transition-colors">
+                      Card Sleeves
+                    </div>
+                    <div className="text-[11px] font-mono text-neutral-400 mt-0.5 truncate max-w-[260px]">
+                      {sleeveName}
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              {/* Center Column: Hero Avatar (~70%) + Top-Justified Title (~30%) right underneath */}
+              <div className="flex flex-col min-h-0">
+                <button
+                  type="button"
+                  onClick={() => setKindFilter('avatar')}
+                  className="group flex-[2.2] min-h-0 hover:bg-white/[0.03] px-6 pt-5 pb-2 flex flex-col items-center justify-between cursor-pointer transition-colors text-center relative overflow-hidden"
+                >
+                  <div className="flex-1 min-h-0 w-full flex items-center justify-center p-1">
+                    <ShowcaseAvatarHero avatarId={equipped?.avatar || null} name={avatarName} />
+                  </div>
+                  <div className="shrink-0 pt-1">
+                    <div className="text-lg font-display font-bold uppercase tracking-[0.14em] text-white group-hover:text-amber-200 transition-colors">
+                      Avatars
+                    </div>
+                    <div className="text-xs font-mono text-amber-200/90 mt-0.5 truncate max-w-[360px]">
+                      {avatarName}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setKindFilter('title')}
+                  className="group flex-[1] min-h-0 hover:bg-white/[0.03] px-6 pt-2 pb-4 flex flex-col items-center justify-start gap-1.5 cursor-pointer transition-colors text-center"
+                >
+                  <div className="relative w-full max-w-[300px] min-h-[62px] px-7 pt-3.5 pb-2 flex items-center justify-center">
+                    <svg
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                      viewBox="0 0 624 100"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id="showcase-title-plaque-grad" x1="0" y1="1" x2="0" y2="0">
+                          <stop offset="0%" stopColor="#09090B" />
+                          <stop offset="52%" stopColor="#18181D" />
+                          <stop offset="86%" stopColor="#2A2930" />
+                          <stop offset="100%" stopColor="#3A3840" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d={TITLE_PLAQUE_PATH}
+                        fill="url(#showcase-title-plaque-grad)"
+                        stroke={titleName ? '#EAE5D8' : '#52525B'}
+                        strokeWidth="2.4"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </svg>
+                    <span className={`relative z-10 font-display font-bold uppercase tracking-[0.16em] text-base text-center leading-tight ${titleName ? 'text-[#F5F1E6]' : 'text-neutral-500'}`}>
+                      {titleName || 'No Title Equipped'}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-display font-bold uppercase tracking-wider text-neutral-400 group-hover:text-amber-200 transition-colors">
+                    Titles
+                  </div>
+                </button>
+              </div>
+
+              {/* Right Column: Stickers (Top) + Emotes (Bottom) */}
+              <div className="flex flex-col min-h-0">
+                <button
+                  type="button"
+                  onClick={() => setKindFilter('sticker')}
+                  className="group flex-1 min-h-[220px] hover:bg-white/[0.03] p-5 flex flex-col items-center justify-between cursor-pointer transition-colors text-center"
+                >
+                  <div className="flex-1 min-h-0 w-full flex items-center justify-center">
+                    {showcaseStickers.length === 0 ? (
+                      <div className="flex flex-col items-center gap-2 text-neutral-500">
+                        <Sparkles className="w-8 h-8 opacity-40" />
+                        <span className="text-[10px] font-mono uppercase tracking-wider">No Stickers Equipped</span>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-x-3 gap-y-2.5 w-full max-w-[340px] py-1">
+                        {showcaseStickers.map((st) => {
+                          const stUrl = resolveCosmeticThumbUrl(assetIndex, st);
+                          const stName = displayNameOf(st);
+                          return (
+                            <div
+                              key={st.item_id}
+                              title={stName}
+                              className="h-[74px] p-1 flex items-center justify-center"
+                            >
+                              {stUrl ? (
+                                <img src={stUrl} alt={stName} className="max-w-full max-h-full object-contain" />
+                              ) : (
+                                <span className="text-[10px] font-sans font-semibold text-neutral-300 leading-tight line-clamp-2 text-center px-1">
+                                  {stName}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <div className="shrink-0 pt-2">
+                    <div className="text-base font-display font-bold uppercase tracking-wider text-white group-hover:text-amber-200 transition-colors">
+                      Stickers
+                    </div>
+                    <div className="text-[11px] font-mono text-neutral-400 mt-0.5">
+                      {eqStickers.length} equipped{eqStickers.length > 15 ? ' · showing 15' : ''}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setKindFilter('emote')}
+                  className="group flex-1 min-h-[220px] hover:bg-white/[0.03] p-5 flex flex-col items-center justify-between cursor-pointer transition-colors text-center"
+                >
+                  <div className="flex-1 min-h-0 w-full flex items-center justify-center">
+                    {showcasePhrases.length === 0 ? (
+                      <div className="flex flex-col items-center gap-2 text-neutral-500">
+                        <MessageSquare className="w-8 h-8 opacity-40" />
+                        <span className="text-[10px] font-mono uppercase tracking-wider">No Emotes Equipped</span>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-x-2.5 gap-y-3.5 w-full max-w-[380px]">
+                        {showcasePhrases.map((em) => {
+                          const emName = displayNameOf(em);
+                          return (
+                            <div
+                              key={em.item_id}
+                              title={emName}
+                              className="relative border border-white/65 bg-neutral-900/95 px-2 py-1.5 text-[10px] font-sans font-medium text-neutral-100 leading-tight flex items-center justify-center text-center min-h-[36px]"
+                            >
+                              <span className="line-clamp-2">{emName}</span>
+                              {/* Small squarish speech-bubble pointer triangle */}
+                              <span
+                                className="absolute -bottom-[6px] left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-neutral-900 border-r border-b border-white/65 rotate-45"
+                                aria-hidden="true"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <div className="shrink-0 pt-3">
+                    <div className="text-base font-display font-bold uppercase tracking-wider text-white group-hover:text-amber-200 transition-colors">
+                      Emotes
+                    </div>
+                    <div className="text-[11px] font-mono text-neutral-400 mt-0.5">
+                      {eqPhrases.length} equipped{eqPhrases.length > 15 ? ' · showing 15' : ''}
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </div>
+          );
+        })()
       ) : (
         <>
           {/* Equipped strip */}
@@ -830,14 +1429,19 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
               </div>
             ) : kindFilter === 'pet' || kindFilter === 'sleeve' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                {pageItems.map((it) => (
-                  <MediaCard
-                    key={`${it.kind}:${it.item_id}`}
-                    item={it}
-                    equipped={equippedKeys.has(`${it.kind}:${it.item_id}`)}
-                    accent={accent}
-                  />
-                ))}
+                {pageItems.map((it) => {
+                  const thumb = resolveCosmeticThumbUrl(assetIndex, it);
+                  return (
+                    <MediaCard
+                      key={`${it.kind}:${it.item_id}`}
+                      item={it}
+                      equipped={equippedKeys.has(`${it.kind}:${it.item_id}`)}
+                      accent={accent}
+                      thumbUrl={thumb}
+                      onPreview={() => setPreviewTarget({ item: it, thumbUrl: thumb })}
+                    />
+                  );
+                })}
               </div>
             ) : kindFilter === 'title' ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-2">
@@ -849,48 +1453,30 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
                   />
                 ))}
               </div>
+            ) : kindFilter === 'sticker' ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
+                {pageItems.map((it) => {
+                  const thumb = resolveCosmeticThumbUrl(assetIndex, it);
+                  return (
+                    <StickerTile
+                      key={`${it.kind}:${it.item_id}`}
+                      item={it}
+                      equipped={equippedKeys.has(`${it.kind}:${it.item_id}`)}
+                      thumbUrl={thumb}
+                      onPreview={() => setPreviewTarget({ item: it, thumbUrl: thumb })}
+                    />
+                  );
+                })}
+              </div>
             ) : kindFilter === 'emote' ? (
-              <div className="space-y-5">
-                {pageStickers.length > 0 && (
-                  <section className="space-y-2">
-                    <div className="flex items-center gap-2 border-b border-amber-400/25 pb-1.5">
-                      <Sparkles className="w-4 h-4 text-amber-300" />
-                      <h3 className="text-xs font-sans font-bold uppercase tracking-wider text-amber-200">
-                        Stickers
-                      </h3>
-                      <span className="text-[10px] font-mono text-neutral-500">({pageStickers.length})</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
-                      {pageStickers.map((it) => (
-                        <StickerTile
-                          key={`${it.kind}:${it.item_id}`}
-                          item={it}
-                          equipped={equippedKeys.has(`${it.kind}:${it.item_id}`)}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                )}
-                {pagePhrases.length > 0 && (
-                  <section className="space-y-2">
-                    <div className="flex items-center gap-2 border-b border-white/10 pb-1.5">
-                      <MessageSquare className="w-4 h-4 text-neutral-300" />
-                      <h3 className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-200">
-                        Emote Phrases
-                      </h3>
-                      <span className="text-[10px] font-mono text-neutral-500">({pagePhrases.length})</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
-                      {pagePhrases.map((it) => (
-                        <EmoteTile
-                          key={`${it.kind}:${it.item_id}`}
-                          item={it}
-                          equipped={equippedKeys.has(`${it.kind}:${it.item_id}`)}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                {pageItems.map((it) => (
+                  <EmoteTile
+                    key={`${it.kind}:${it.item_id}`}
+                    item={it}
+                    equipped={equippedKeys.has(`${it.kind}:${it.item_id}`)}
+                  />
+                ))}
               </div>
             ) : kindFilter === 'avatar' ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
@@ -899,19 +1485,24 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
                     key={`${it.kind}:${it.item_id}`}
                     item={it}
                     equipped={equippedKeys.has(`${it.kind}:${it.item_id}`)}
+                    onPreview={() => setPreviewTarget({ item: it })}
                   />
                 ))}
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
-                {pageItems.map((it) => (
-                  <StyleTile
-                    key={`${it.kind}:${it.item_id}`}
-                    item={it}
-                    equipped={equippedKeys.has(`${it.kind}:${it.item_id}`)}
-                    styleUrl={it.art_id != null ? styleArtUrls[String(it.art_id)] : undefined}
-                  />
-                ))}
+                {pageItems.map((it) => {
+                  const sUrl = it.art_id != null ? styleArtUrls[String(it.art_id)] : undefined;
+                  return (
+                    <StyleTile
+                      key={`${it.kind}:${it.item_id}`}
+                      item={it}
+                      equipped={equippedKeys.has(`${it.kind}:${it.item_id}`)}
+                      styleUrl={sUrl}
+                      onPreview={() => setPreviewTarget({ item: it, styleUrl: sUrl })}
+                    />
+                  );
+                })}
               </div>
             )}
           </div>
@@ -940,6 +1531,15 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
             </div>
           </div>
         </>
+      )}
+      {previewTarget && (
+        <CosmeticPreviewModal
+          item={previewTarget.item}
+          equipped={equippedKeys.has(`${previewTarget.item.kind}:${previewTarget.item.item_id}`)}
+          thumbUrl={previewTarget.thumbUrl}
+          styleUrl={previewTarget.styleUrl}
+          onClose={() => setPreviewTarget(null)}
+        />
       )}
     </div>
   );

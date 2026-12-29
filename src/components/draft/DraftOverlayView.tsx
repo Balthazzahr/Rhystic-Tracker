@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Pin, X, ExternalLink } from 'lucide-react';
 import { ManaPip } from '../ManaPip';
+import { DraftCardsGlyph } from '../common/SectionGlyphs';
 import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
 import {
@@ -453,7 +454,7 @@ export const DraftOverlayView: React.FC = () => {
         className="flex items-center justify-between gap-2 px-3 py-2 bg-neutral-900/95 border-b border-white/10 shrink-0 cursor-move"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <span className="ms ms-conspiracy text-lg text-teal-300 shrink-0" />
+          <DraftCardsGlyph className="w-5 h-5 text-teal-300 shrink-0" />
           <span className="font-display font-bold tracking-[0.12em] uppercase text-base text-white leading-none">
             DRAFT
           </span>

@@ -1419,6 +1419,19 @@ async fn apply_snapshot(
         .await;
         if captured > 0 {
             println!("[MEMORY_SYNC] Captured {} booster opening(s) from memory deltas", captured);
+        } else {
+            let igr_captured = crate::pack_capture::capture_memory_in_game_rewards(
+                db,
+                snapshot,
+                before,
+                after,
+                &before_collection,
+                &after_collection,
+            )
+            .await;
+            if igr_captured > 0 {
+                println!("[MEMORY_SYNC] Captured {} in-game card/wildcard reward(s) from memory deltas", igr_captured);
+            }
         }
     }
 

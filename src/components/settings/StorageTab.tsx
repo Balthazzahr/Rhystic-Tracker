@@ -35,8 +35,9 @@ export interface StorageTabProps {
   onPreDownloadArt: () => void;
   onClearCache: () => void;
 
-  // Avatar cache stats & actions
+  // Cosmetics cache stats & actions
   avatarCacheStats: { size_bytes: number; file_count: number } | null;
+  cosmeticAssetStats?: { sleeves_count: number; pets_count: number; emotes_count: number; size_bytes: number } | null;
   avatarDownloading: boolean;
   avatarClearing: boolean;
   avatarDownloadProgress: string | null;
@@ -84,6 +85,7 @@ export const StorageTab: React.FC<StorageTabProps> = ({
   onPreDownloadArt,
   onClearCache,
   avatarCacheStats,
+  cosmeticAssetStats,
   avatarDownloading,
   avatarClearing,
   avatarDownloadProgress,
@@ -243,29 +245,50 @@ export const StorageTab: React.FC<StorageTabProps> = ({
         </div>
       )}
 
-      {/* Arena Avatar Asset Cache */}
+      {/* Arena Cosmetics Asset Cache */}
       {(matchImageCache || !isSearching) && (
         <div className="space-y-3 pt-2">
           <div className="border-b border-white/10 pb-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
-              Arena Avatar Asset Cache
+              Arena Cosmetics Asset Cache
             </span>
             <span className="text-xs font-mono text-neutral-400">
-              {formatBytes(avatarCacheStats?.size_bytes ?? 0)}
+              {formatBytes((avatarCacheStats?.size_bytes ?? 0) + (cosmeticAssetStats?.size_bytes ?? 0))}
             </span>
           </div>
+          <p className="text-[11px] font-sans text-neutral-400 leading-relaxed">
+            Extracts Avatars, Card Sleeves, Companions, and Stickers/Emotes directly from your local MTG Arena client so they render in the Cosmetics section and match history.
+          </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 pt-1">
             <div className="border border-white/10 bg-white/[0.02] p-3">
-              <p className="text-[9.5px] font-mono uppercase text-neutral-500">Cached Avatars</p>
-              <p className="text-xl font-mono font-bold text-white tabular-nums mt-0.5">
-                {avatarCacheStats?.file_count?.toLocaleString() ?? 0} avatars
+              <p className="text-[9.5px] font-mono uppercase text-neutral-500">Avatars</p>
+              <p className="text-lg font-mono font-bold text-white tabular-nums mt-0.5">
+                {avatarCacheStats?.file_count?.toLocaleString() ?? 0}
               </p>
             </div>
             <div className="border border-white/10 bg-white/[0.02] p-3">
-              <p className="text-[9.5px] font-mono uppercase text-neutral-500">Avatar Storage Used</p>
-              <p className="text-xl font-mono font-bold text-white tabular-nums mt-0.5">
-                {formatBytes(avatarCacheStats?.size_bytes ?? 0)}
+              <p className="text-[9.5px] font-mono uppercase text-neutral-500">Card Sleeves</p>
+              <p className="text-lg font-mono font-bold text-white tabular-nums mt-0.5">
+                {cosmeticAssetStats?.sleeves_count?.toLocaleString() ?? 0}
+              </p>
+            </div>
+            <div className="border border-white/10 bg-white/[0.02] p-3">
+              <p className="text-[9.5px] font-mono uppercase text-neutral-500">Companions</p>
+              <p className="text-lg font-mono font-bold text-white tabular-nums mt-0.5">
+                {cosmeticAssetStats?.pets_count?.toLocaleString() ?? 0}
+              </p>
+            </div>
+            <div className="border border-white/10 bg-white/[0.02] p-3">
+              <p className="text-[9.5px] font-mono uppercase text-neutral-500">Stickers &amp; Emotes</p>
+              <p className="text-lg font-mono font-bold text-white tabular-nums mt-0.5">
+                {cosmeticAssetStats?.emotes_count?.toLocaleString() ?? 0}
+              </p>
+            </div>
+            <div className="border border-white/10 bg-white/[0.02] p-3 col-span-2 md:col-span-1">
+              <p className="text-[9.5px] font-mono uppercase text-neutral-500">Total Storage</p>
+              <p className="text-lg font-mono font-bold text-white tabular-nums mt-0.5">
+                {formatBytes((avatarCacheStats?.size_bytes ?? 0) + (cosmeticAssetStats?.size_bytes ?? 0))}
               </p>
             </div>
           </div>
@@ -278,7 +301,7 @@ export const StorageTab: React.FC<StorageTabProps> = ({
               className="px-4 py-2 border hover:brightness-125 active:scale-95 text-xs font-mono font-bold uppercase tracking-wider text-white transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Download className={`w-3.5 h-3.5 ${avatarDownloading ? 'animate-bounce' : ''}`} style={{ color: MTG_COLORS.blue.text }} />
-              {avatarDownloading ? 'Extracting…' : 'Extract Avatars from MTGA Client'}
+              {avatarDownloading ? 'Synchronizing…' : 'Synchronize Cosmetics'}
             </button>
             <button
               onClick={onClearAvatarCache}

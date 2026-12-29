@@ -2143,11 +2143,13 @@ impl DatabaseManager {
         .await;
 
         // Migration: Arena boosters always contain 8 cards. Normalize legacy
-        // under-counted openings (e.g. memory captures that only saw new cards).
+        // under-counted openings (e.g. memory captures that only saw new cards),
+        // excluding single/multi-card In-Game Rewards (`pack_kind = 'reward'`).
         let _ = sqlx::query(
             "UPDATE player_booster_openings \
              SET cards_opened_count = MAX(COALESCE(pack_count, 1), 1) * 8 \
-             WHERE COALESCE(cards_opened_count, 0) < MAX(COALESCE(pack_count, 1), 1) * 8",
+             WHERE COALESCE(pack_kind, 'booster') != 'reward' \
+               AND COALESCE(cards_opened_count, 0) < MAX(COALESCE(pack_count, 1), 1) * 8",
         )
         .execute(&pool)
         .await;
@@ -3899,23 +3901,26 @@ impl DatabaseManager {
                 .bind(key).fetch_optional(&self.pool).await?;
             if exists.is_some() { return Ok(None); }
         }
-        if let (Some(key), Some(sc)) = (memory_update_key, booster.set_code.as_deref()) {
-            let since = (chrono::Utc::now() - chrono::Duration::seconds(180)).to_rfc3339();
-            let recent: Option<i64> = sqlx::query_scalar("SELECT id FROM player_booster_openings WHERE capture_source = 'log' AND memory_update_key IS NULL AND timestamp >= ? AND UPPER(COALESCE(set_code, '')) = UPPER(?) ORDER BY id DESC LIMIT 1")
-                .bind(&since).bind(sc).fetch_optional(&self.pool).await?;
-            if let Some(id) = recent {
-                let wc = serde_json::to_string(&booster.wildcards)?;
-                let wheel = serde_json::to_string(&booster.wheel_rewards)?;
-                let opened = booster
-                    .pack_count
-                    .max(1)
-                    .saturating_mul(8)
-                    .max(booster.cards_opened_count)
-                    .max(booster.cards_detail.len() as u32);
-                let _ = sqlx::query("UPDATE player_booster_openings SET memory_update_key = ?, collation_id = COALESCE(collation_id, ?), cards_opened_count = CASE WHEN cards_opened_count = 0 THEN ? ELSE cards_opened_count END, wheel_rewards_json = CASE WHEN wheel_rewards_json = '[]' THEN ? ELSE wheel_rewards_json END, wildcards_json = CASE WHEN wildcards_json IS NULL OR wildcards_json = '{}' THEN ? ELSE wildcards_json END WHERE id = ?")
-                    .bind(key).bind(booster.collation_id.map(|v| v as i64)).bind(opened as i64).bind(&wheel).bind(&wc).bind(id)
-                    .execute(&self.pool).await?;
-                return Ok(Some(id));
+        let is_reward = booster.pack_kind.as_deref() == Some("reward");
+        if !is_reward {
+            if let (Some(key), Some(sc)) = (memory_update_key, booster.set_code.as_deref()) {
+                let since = (chrono::Utc::now() - chrono::Duration::seconds(180)).to_rfc3339();
+                let recent: Option<i64> = sqlx::query_scalar("SELECT id FROM player_booster_openings WHERE capture_source = 'log' AND memory_update_key IS NULL AND COALESCE(pack_kind, 'booster') != 'reward' AND timestamp >= ? AND UPPER(COALESCE(set_code, '')) = UPPER(?) ORDER BY id DESC LIMIT 1")
+                    .bind(&since).bind(sc).fetch_optional(&self.pool).await?;
+                if let Some(id) = recent {
+                    let wc = serde_json::to_string(&booster.wildcards)?;
+                    let wheel = serde_json::to_string(&booster.wheel_rewards)?;
+                    let opened = booster
+                        .pack_count
+                        .max(1)
+                        .saturating_mul(8)
+                        .max(booster.cards_opened_count)
+                        .max(booster.cards_detail.len() as u32);
+                    let _ = sqlx::query("UPDATE player_booster_openings SET memory_update_key = ?, collation_id = COALESCE(collation_id, ?), cards_opened_count = CASE WHEN cards_opened_count = 0 THEN ? ELSE cards_opened_count END, wheel_rewards_json = CASE WHEN wheel_rewards_json = '[]' THEN ? ELSE wheel_rewards_json END, wildcards_json = CASE WHEN wildcards_json IS NULL OR wildcards_json = '{}' THEN ? ELSE wildcards_json END WHERE id = ?")
+                        .bind(key).bind(booster.collation_id.map(|v| v as i64)).bind(opened as i64).bind(&wheel).bind(&wc).bind(id)
+                        .execute(&self.pool).await?;
+                    return Ok(Some(id));
+                }
             }
         }
         let now = chrono::Utc::now().to_rfc3339();
@@ -3942,18 +3947,23 @@ impl DatabaseManager {
         }
         let details_json = serde_json::to_string(&details)?;
         let wheel_json = serde_json::to_string(&booster.wheel_rewards)?;
-        let opened = booster
-            .pack_count
-            .max(1)
-            .saturating_mul(8)
-            .max(booster.cards_opened_count)
-            .max(details.len() as u32);
+        let opened = if is_reward {
+            booster.cards_opened_count.max(details.len() as u32)
+        } else {
+            booster
+                .pack_count
+                .max(1)
+                .saturating_mul(8)
+                .max(booster.cards_opened_count)
+                .max(details.len() as u32)
+        };
+        let stored_pack_count = if is_reward { 0i64 } else { booster.pack_count.max(1) as i64 };
         let ph = vec!["?"; 16].join(", ");
         let sql = format!("INSERT INTO player_booster_openings (timestamp, pack_id, cards_json, wildcards_json, vault_delta, set_code, pack_kind, pack_count, cards_detail_json, gold_awarded, gems_awarded, capture_source, collation_id, cards_opened_count, wheel_rewards_json, memory_update_key) VALUES ({ph})");
         let res = sqlx::query(&sql)
             .bind(ts).bind(&booster.pack_id).bind(&cards_json).bind(&wildcards_json)
             .bind(booster.vault_progress_delta).bind(&booster.set_code).bind(&booster.pack_kind)
-            .bind(booster.pack_count.max(1) as i64).bind(&details_json)
+            .bind(stored_pack_count).bind(&details_json)
             .bind(booster.gold_awarded as i64).bind(booster.gems_awarded as i64)
             .bind(capture_source).bind(booster.collation_id.map(|v| v as i64))
             .bind(opened as i64).bind(&wheel_json).bind(memory_update_key)
@@ -4344,6 +4354,13 @@ impl DatabaseManager {
                 .unwrap_or_else(|_| "[]".to_string());
             let cards_detail: Vec<crate::parser::BoosterCardDetail> =
                 serde_json::from_str(&details_str).unwrap_or_default();
+            let pack_kind: Option<String> = r.try_get("pack_kind").ok().flatten();
+            let raw_pack_count = r.try_get::<i64, _>("pack_count").unwrap_or(1);
+            let pack_count = if pack_kind.as_deref() == Some("reward") {
+                raw_pack_count.max(0) as u32
+            } else {
+                raw_pack_count.max(1) as u32
+            };
             list.push(BoosterOpeningDbRecord {
                 id: r.get("id"),
                 timestamp: r.get("timestamp"),
@@ -4352,8 +4369,8 @@ impl DatabaseManager {
                 wildcards,
                 vault_delta: r.get("vault_delta"),
                 set_code: r.try_get("set_code").ok().flatten(),
-                pack_kind: r.try_get("pack_kind").ok().flatten(),
-                pack_count: r.try_get::<i64, _>("pack_count").unwrap_or(1).max(1) as u32,
+                pack_kind,
+                pack_count,
                 cards_detail,
                 gold_awarded: r.try_get::<i64, _>("gold_awarded").unwrap_or(0).max(0) as u32,
                 gems_awarded: r.try_get::<i64, _>("gems_awarded").unwrap_or(0).max(0) as u32,

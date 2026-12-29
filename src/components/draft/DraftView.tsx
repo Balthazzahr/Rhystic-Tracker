@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event';
 import { ChevronDown, ChevronRight, Pin, ExternalLink } from 'lucide-react';
 import { RHYSTIC_GITHUB_ISSUES_URL } from '../WhatsNewModal';
 import { ManaPip } from '../ManaPip';
+import { DraftCardsGlyph } from '../common/SectionGlyphs';
 import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
 import {
@@ -797,7 +798,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
       {/* Page Header & Global Draft Toolbar (Data Source merged cleanly inline) */}
       <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/10 shrink-0 flex-wrap">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="ms ms-conspiracy text-2xl" style={{ color: accentColor }} />
+          <DraftCardsGlyph className="w-6 h-6" style={{ color: accentColor }} />
           <h1 className="text-[26px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
             DRAFT
           </h1>

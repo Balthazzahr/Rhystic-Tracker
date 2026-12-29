@@ -173,6 +173,7 @@ pub async fn get_pack_openings(limit: Option<i64>) -> Result<serde_json::Value, 
     grp_ids.dedup();
 
     let mut meta = std::collections::HashMap::<i64, serde_json::Value>::new();
+    let mut ratings = std::collections::HashMap::<i64, f64>::new();
     if !grp_ids.is_empty() {
         let placeholders = grp_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let sql = format!(
@@ -195,6 +196,22 @@ pub async fn get_pack_openings(limit: Option<i64>) -> Result<serde_json::Value, 
                     "colors": r.get::<Option<String>, _>("colors"),
                     "color_identity": r.get::<Option<String>, _>("color_identity"),
                 }));
+            }
+        }
+        // Optional 17Lands GIH WR enrichment from cached draft_card_ratings (All Decks).
+        let r_sql = format!(
+            "SELECT grp_id, MAX(gih_wr) AS gih_wr FROM draft_card_ratings WHERE color_filter = 'ALL' AND gih_wr IS NOT NULL AND grp_id IN ({placeholders}) GROUP BY grp_id"
+        );
+        let mut rq = sqlx::query(&r_sql);
+        for g in &grp_ids {
+            rq = rq.bind(*g);
+        }
+        if let Ok(rows) = rq.fetch_all(db.pool()).await {
+            for r in rows {
+                let gid: i64 = r.get("grp_id");
+                if let Ok(wr) = r.try_get::<f64, _>("gih_wr") {
+                    ratings.insert(gid, wr);
+                }
             }
         }
     }
@@ -235,6 +252,7 @@ pub async fn get_pack_openings(limit: Option<i64>) -> Result<serde_json::Value, 
                         "gold_awarded": d.gold_awarded,
                         "gems_awarded": d.gems_awarded,
                         "set_code": d.set_code,
+                        "gih_wr": ratings.get(&(d.grp_id as i64)).copied(),
                     });
                     if let (Some(obj), Some(m)) = (v.as_object_mut(), m) {
                         for (k, val) in m.as_object().unwrap() {
@@ -273,13 +291,18 @@ pub async fn get_pack_openings(limit: Option<i64>) -> Result<serde_json::Value, 
                 "cards": cards,
                 "capture_source": o.capture_source,
                 "collation_id": o.collation_id,
-                "cards_opened_count": o
-                    .pack_count
-                    .max(1)
-                    .saturating_mul(8)
-                    .max(o.cards_opened_count)
-                    .max(o.cards_detail.len() as u32)
-                    .max(o.cards.len() as u32),
+                "cards_opened_count": if o.pack_kind.as_deref() == Some("reward") {
+                    o.cards_opened_count
+                        .max(o.cards_detail.len() as u32)
+                        .max(o.cards.len() as u32)
+                } else {
+                    o.pack_count
+                        .max(1)
+                        .saturating_mul(8)
+                        .max(o.cards_opened_count)
+                        .max(o.cards_detail.len() as u32)
+                        .max(o.cards.len() as u32)
+                },
                 "wheel_rewards": o.wheel_rewards,
             })
         })

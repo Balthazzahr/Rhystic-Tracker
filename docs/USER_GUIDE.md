@@ -1,6 +1,6 @@
 # Rhystic Tracker — Official User Manual & Setup Guide
 
-Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v2.1.0**. This document explains how Rhystic Tracker operates under the hood, how to configure your Linux, macOS, or Windows environment, how to use every feature and analytical tool (including the **v2.1.0 Packs, Cosmetics & Profile features** and **v2.0.0 Live Draft Helper**), and how to troubleshoot common questions.
+Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v2.2.0**. This document explains how Rhystic Tracker operates under the hood, how to configure your Linux, macOS, or Windows environment, how to use every feature and analytical tool (including the **v2.2.0 Cosmetics Showcase & Packs Overhaul**, **v2.1.0 Collection Completion & Arena Achievements**, and **v2.0.0 Live Draft Helper**), and how to troubleshoot common questions.
 
 ---
 
@@ -543,20 +543,17 @@ Live Library Sync memory reading is currently **Linux-only**; macOS and Windows 
 
 ### Packs, Cosmetics, Collection Completion & Arena Achievements (v2.1.0)
 
-#### 📦 Packs & Pack Opening History
-The **Packs** sidebar page tracks booster openings from MTGA's `Player.log` (`CrackBoostersV3` / `cardsOpened`) and, on Linux, directly from memory `inventory_updates` (`Booster Open` source 23), collection diffs, wildcard wheel crossings, Vault progress and gem deltas via Live Library Sync.
-- **Unopened Packs & Progress:** Displays unopened boosters plus Uncommon/Rare-Mythic wildcard wheels, Vault progress, and Golden Pack progress.
-- **Pack Openings Analytics:** Shared 7D/30D/90D/1Y/All filter; 15 top KPIs; per-set stacked **Packs Opened Over Time** chart with set legend; segmented **Card Rarity Breakdown** bar with legend; **By Set Breakdown** and clickable **Top Pulls** in the right sidebar.
-- **Accurate 8-Card Accounting & First Pulls:** Every pack counts as 8 cards. Unlogged duplicates are reconciled using Vault progress/common-uncommon slot inference so rarity totals add up. First-copy pulls are marked with **First** badges in Top Pulls, history highlights, and opening details.
-- **Pack Opening History:** Search/filter toolbar with a 10-openings-per-page limit. **All** shows every logged card, **Rares / Mythics** shows only rare/mythic cards, and **Duplicates** shows logged duplicates or a note for unlogged duplicates converted to Vault/gems. Click any opening for the full detail modal.
+#### 📦 Packs, In-Game Rewards & Pack/Reward History
+The **Packs** sidebar page tracks booster openings from MTGA's `Player.log` (`CrackBoostersV3` / `cardsOpened`) and, on Linux, directly from memory `inventory_updates` (`Booster Open` source 23), collection diffs, wildcard wheel crossings, Vault progress, gem deltas, and **In-Game Card Rewards** (Mastery Track / event rewards) via Live Library Sync.
+- **Unopened Packs & Progress:** Displays unopened boosters plus taller Uncommon/Rare-Mythic wildcard wheels, Vault progress, and Golden Pack progress.
+- **Pack Openings Analytics:** Shared 7D/30D/90D/1Y/All filter; 4 visual telemetry cards; per-set stacked **Packs Opened Over Time** chart (Day/Week/Month/Year); **Card Rarity Breakdown** with clickable purple **Wildcards** drill-down; **Pulls by Color Identity** (with vintage gold-foil clickable **Multicolor** pair drill-down) & **Card Type** toggle; **By Set Breakdown** and 17Lands GIH WR weighted **Top Pulls** in the right sidebar.
+- **Pack & Card Reward History:** Click the **Pack & Card Reward History** button next to the **Pack Openings** heading to open the paginated history sub-view with **Packs Only**, **In-Game Rewards**, **Wildcards**, **Rares / Mythics**, and **Duplicates** filters. Click any opening for the full detail modal.
 
-#### 🎨 Cosmetics
-Click **Cosmetics** in the sidebar (directly under Packs). It loads owned items from Arena plus unowned catalogs with Owned / Not Owned / All filters.
-- **Card Styles:** Actual Arena CardArt previews extracted locally with Parallax and Alternate Art filters; Parallax styles animate on hover.
-- **Avatars:** Centered artwork; owned avatars plus available unowned catalog entries (unowned items are dimmed).
-- **Pets & Sleeves:** Compact 4-column cards with larger icons, release dates, and equipped highlights.
-- **Titles:** Flourished gold plaque frames (flat bottom, symmetrical curled top).
-- **Emotes & Stickers:** Stickers render as die-cut sticker tiles at the top; phrase emotes show localized speech bubbles (including Basic Good Game / Hello without internal prefixes). Pagination caps rendering at 40 cards per page.
+#### 🎨 Cosmetics & Synchronize Cosmetics
+Click **Cosmetics** in the sidebar (directly under Packs).
+- **Overview (Default Landing Page):** Mirrors the MTGA client Cosmetics screen in a unified full-viewport layout showing your equipped **Companion**, **Card Sleeve** (5:7), **Avatar** + custom ornate **Title** plaque directly underneath, up to 15 **Stickers**, and up to 15 speech-bubble **Emotes**.
+- **Synchronize Cosmetics:** Open **Settings → Storage → Arena Cosmetics Asset Cache** (or the First-Time Setup Wizard) and click **Synchronize Cosmetics** to extract Avatars, Card Sleeves, Companions, and static Stickers directly from your local MTGA client with live progress counts.
+- **Separate Tabs & Click-to-Preview:** Browse **Sleeves**, **Avatars**, **Pets**, **Titles**, **Stickers**, **Emotes**, and **Card Styles** independently. Click any Sleeve, Avatar, Pet, Sticker, or Card Style (art crop only) to inspect it in the blurred-backdrop **Cosmetics Previewer** modal (`Esc` or click outside to close).
 
 #### 🏅 Collection Completion
 Available under **Card Library → Completion** at the top. Shows an Arena-inspired set gallery with large set-symbol progress rings, gold (1+ copy) / emerald (full playset) completion states, sky playset progress, wildcard crafting costs, set-type/status filters and sorts. Click a set for the detail modal with missing-only checkbox, rarity/color/type filters, collector numbers, and click-through to Card Inspector.

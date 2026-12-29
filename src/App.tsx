@@ -35,6 +35,7 @@ import { FirstTimeSetupWizard } from './components/FirstTimeSetupWizard';
 import { AvatarOnboardingModal } from './components/AvatarOnboardingModal';
 import { LiveLibrarySyncWelcomeModal } from './components/LiveLibrarySyncWelcomeModal';
 import { LiveSyncStatusIndicator } from './components/LiveSyncStatusIndicator';
+import { BoosterPackGlyph, DraftCardsGlyph } from './components/common/SectionGlyphs';
 import {
   WhatsNewModal,
   RHYSTIC_GITHUB_ISSUES_URL,
@@ -83,8 +84,8 @@ const DEFAULT_SIDEBAR_ICONS: Record<string, string> = {
   leaderboards: 'ms-ability-kicker',
   live: 'ms-instant',
   draft: 'ms-conspiracy',
-  pack_openings: 'ms-counter-gold',
-  cosmetics: 'ms-ability-gift',
+  pack_openings: 'custom-pack',
+  cosmetics: 'ms-ability-constellation',
   settings: 'ms-ability-prototype',
 };
 
@@ -1140,11 +1141,11 @@ export default function App() {
     { id: 'ranked', label: 'Ranked Ladder', manaIcon: 'ms-ability-ascend' },
     { id: 'collection', label: 'Card Library', manaIcon: 'ms-library' },
     { id: 'decks', label: 'Deck Library', manaIcon: 'ms-ability-adventure' },
-    { id: 'pack_openings', label: 'Packs', manaIcon: 'ms-counter-gold' },
-    { id: 'cosmetics', label: 'Cosmetics', manaIcon: 'ms-ability-gift' },
+    { id: 'pack_openings', label: 'Packs', manaIcon: 'custom-pack' },
+    { id: 'cosmetics', label: 'Cosmetics', manaIcon: 'ms-ability-constellation' },
     { id: 'achievements', label: 'Achievements', manaIcon: 'ms-ability-duels-renowned' },
     { id: 'leaderboards', label: 'Leaderboards', manaIcon: 'ms-ability-kicker' },
-    { id: 'draft', label: 'Draft', manaIcon: 'ms-conspiracy' },
+    { id: 'draft', label: 'Draft', manaIcon: 'custom-draft' },
     { id: 'live', label: 'Live Match HUD', manaIcon: 'ms-instant' },
     { id: 'settings', label: 'Settings', manaIcon: 'ms-ability-prototype' },
   ];
@@ -1475,10 +1476,20 @@ export default function App() {
                   }}
                 >
                   <div className="flex items-center gap-3 min-w-0 w-full">
-                    <span
-                      className={`ms ${item.manaIcon} text-[16px] w-5 text-center shrink-0 leading-none`}
-                      style={{ color: itemColor }}
-                    />
+                    {item.manaIcon === 'custom-pack' ? (
+                      <span className="w-5 flex items-center justify-center shrink-0" style={{ color: itemColor }}>
+                        <BoosterPackGlyph className="w-[17px] h-[17px]" />
+                      </span>
+                    ) : item.manaIcon === 'custom-draft' ? (
+                      <span className="w-5 flex items-center justify-center shrink-0" style={{ color: itemColor }}>
+                        <DraftCardsGlyph className="w-[17px] h-[17px]" />
+                      </span>
+                    ) : (
+                      <span
+                        className={`ms ${item.manaIcon} text-[16px] w-5 text-center shrink-0 leading-none`}
+                        style={{ color: itemColor }}
+                      />
+                    )}
                     {!isSidebarCollapsed && (
                       <span className="truncate tracking-wide whitespace-nowrap">{item.label}</span>
                     )}
@@ -1654,7 +1665,7 @@ export default function App() {
           <div className="flex-1 min-h-0 flex flex-col space-y-3 px-8 py-4 overflow-hidden select-none">
             <div className="flex items-center justify-between pb-2 border-b border-white/10 shrink-0">
               <div className="flex items-center gap-2.5">
-                <span className="ms ms-ability-gift text-2xl leading-none" style={{ color: palette?.accent || '#A855F7' }} />
+                <span className="ms ms-ability-constellation text-2xl leading-none" style={{ color: palette?.accent || '#A855F7' }} />
                 <h1 className="text-[26px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
                   COSMETICS
                 </h1>

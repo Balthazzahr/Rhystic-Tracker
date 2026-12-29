@@ -1,6 +1,7 @@
 import React from "react";
 import { X, ExternalLink, Sparkles, ArrowRight } from "lucide-react";
 import symbolIcon from "../assets/RhysticTrackerICON.svg";
+import { BoosterPackGlyph } from "./common/SectionGlyphs";
 import { useModalEscape } from "../utils/modalStack";
 
 export const RHYSTIC_GITHUB_ISSUES_URL =
@@ -15,42 +16,30 @@ interface WhatsNewModalProps {
   onOpenGitHubIssues?: () => void;
 }
 
-const V21_FEATURES = [
+const V22_FEATURES = [
   {
-    title: "Packs & Live Capture",
-    icon: <i className="ms ms-counter-gold text-amber-400 text-base" />,
-    desc: "Dedicated Packs page with Linux memory-driven booster capture, 8-card pack accounting, per-set stacked bars + rarity breakdown, First-pull badges, clickable Top Pulls, and paginated Pack Opening History.",
-    badge: "Live Capture",
+    title: "Cosmetics Overview & Previewer",
+    icon: <i className="ms ms-ability-constellation text-fuchsia-400 text-base" />,
+    desc: "MTGA-style full-viewport Overview showing your equipped Companion, Card Sleeve (5:7), Hero Avatar, Ornate Title plaque, Stickers, and speech-bubble Emotes. Click any cosmetic to inspect it in a blurred-backdrop preview modal.",
+    badge: "New",
   },
   {
-    title: "Cosmetics Gallery",
-    icon: <i className="ms ms-ability-gift text-fuchsia-400 text-base" />,
-    desc: "Its own sidebar section with real Arena CardArt style previews (Parallax & Alternate Art filters), owned/unowned catalogs for avatars, pets, sleeves, titles, stickers and emotes, release dates, and equipped highlights.",
-    badge: "New Page",
+    title: "Unified Synchronize Cosmetics",
+    icon: <i className="ms ms-ability-prototype text-sky-400 text-base" />,
+    desc: "Settings -> Storage -> Arena Cosmetics Asset Cache extracts Avatars, Card Sleeves, Companions, and Stickers directly from your local MTGA client with live progress counts.",
+    badge: "Action Needed",
   },
   {
-    title: "Collection Completion",
-    icon: <i className="ms ms-library text-sky-400 text-base" />,
-    desc: "Arena-inspired set gallery with large set-symbol progress rings, 1+ copy vs 4× playset completion, wildcard crafting needs, set-type/status filters, and an interactive missing-card detail modal.",
+    title: "In-Game Rewards & Wildcards",
+    icon: <BoosterPackGlyph className="w-4 h-4 text-amber-400" />,
+    desc: "Mastery Track and event card rewards now log alongside booster openings with In-Game Rewards & Wildcards filters, plus a dedicated Pack & Card Reward History sub-view.",
+    badge: "Packs",
+  },
+  {
+    title: "Interactive Pack Analytics",
+    icon: <i className="ms ms-multicolor text-emerald-400 text-base" />,
+    desc: "Redesigned 4-card visual telemetry strip, clickable purple Wildcards drill-down, Pulls by Color Identity with vintage gold-foil Multicolor pair drill-down, Card Type toggle, and 17Lands GIH WR weighted Top Pulls.",
     badge: "Redesigned",
-  },
-  {
-    title: "Arena Achievements",
-    icon: <i className="ms ms-ability-duels-renowned text-emerald-400 text-base" />,
-    desc: "Localized Arena achievement categories with collapsible groups, persisted expand/collapse state, completion fills (gold Core, mana colors, set colors), and richer progress/description details.",
-    badge: "New Tab",
-  },
-  {
-    title: "Mastery XP Calculator",
-    icon: <i className="ms ms-planeswalker text-purple-400 text-base" />,
-    desc: "Calculate XP to target levels using daily/weekly win rewards, quests and season expiry; live memory captures periodic reset timestamps, mastery progress, richer rank snapshots and per-section sync diagnostics.",
-    badge: "Profile Sync",
-  },
-  {
-    title: "Cleaner Sidebar & Reports",
-    icon: <i className="ms ms-ability-prototype text-rose-400 text-base" />,
-    desc: "Arena Decks was removed in favour of Tracker Decks, Card Library keeps Cards + Completion, and Cosmetics now lives directly below Packs in the sidebar.",
-    badge: "Streamlined",
   },
 ];
 
@@ -76,14 +65,14 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">
-                  Version 2.1.0 · Major Release
+                  Version 2.2.0 · Major Release
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 bg-emerald-400/10 text-emerald-300 border border-emerald-400/30 rounded-none uppercase">
                   Stable
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-display font-bold uppercase tracking-wider text-white">
-                Packs, Cosmetics & Profile Depth
+                Cosmetics Showcase & Packs Overhaul
               </h2>
             </div>
           </div>
@@ -99,16 +88,24 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Content Body */}
         <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar">
           <p className="text-sm text-neutral-300 leading-relaxed font-sans">
-            Welcome to <strong className="text-white">Rhystic Tracker v2.1.0</strong>! This release adds a dedicated{" "}
-            <strong className="text-white">Packs</strong> workspace with live booster capture, a full{" "}
-            <strong className="text-white">Cosmetics</strong> gallery, redesigned{" "}
-            <strong className="text-white">Collection Completion</strong>, localized{" "}
-            <strong className="text-white">Arena Achievements</strong>, and deeper read-only Live Library Sync profile data.
+            Welcome to <strong className="text-white">Rhystic Tracker v2.2.0</strong>! This release introduces an MTGA-style{" "}
+            <strong className="text-white">Cosmetics Overview</strong> with local Sleeve, Companion, and Sticker art extraction, a{" "}
+            <strong className="text-white">Cosmetics Previewer</strong> modal,{" "}
+            <strong className="text-white">In-Game Card Rewards & Wildcard</strong> tracking, and interactive{" "}
+            <strong className="text-white">Pack Analytics</strong>.
           </p>
+
+          {/* First-launch Heads-Up for Cosmetics Sync */}
+          <div className="p-3.5 bg-amber-500/10 border border-amber-400/40 rounded-none text-xs text-amber-100 leading-relaxed font-sans">
+            <strong className="text-amber-300 uppercase font-mono tracking-wider">Heads-Up for Cosmetic Art:</strong>{" "}
+            To display your Card Sleeves, Companions, Stickers, and Avatars, open{" "}
+            <strong className="text-white">Settings &rarr; Storage &rarr; Arena Cosmetics Asset Cache</strong> and click{" "}
+            <strong className="text-white">Synchronize Cosmetics</strong> once after updating.
+          </div>
 
           {/* Feature Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {V21_FEATURES.map((feat) => (
+            {V22_FEATURES.map((feat) => (
               <div
                 key={feat.title}
                 className="p-3.5 bg-white/[0.02] border border-white/10 hover:border-white/20 transition-all flex flex-col gap-1.5 rounded-none"

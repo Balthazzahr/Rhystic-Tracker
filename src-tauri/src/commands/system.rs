@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use crate::db::{self, DatabaseManager};
 use crate::card_db;
 use crate::settings;
@@ -665,6 +665,7 @@ pub async fn extract_avatars_from_mtga_client(app: tauri::AppHandle) -> Result<A
 }
 
 const EMBEDDED_COSMETIC_STYLE_SCRIPT: &str = include_str!("../../scripts/extract_mtga_cosmetic_style_art.py");
+const EMBEDDED_COSMETIC_ASSETS_SCRIPT: &str = include_str!("../../scripts/extract_mtga_cosmetic_assets.py");
 
 /// Extract actual MTGA CardArt textures for card-style variants into the local
 /// cosmetics cache. Returns a map of art_id string -> PNG path.
@@ -706,6 +707,99 @@ pub async fn extract_cosmetic_style_art(
     let stdout = String::from_utf8_lossy(&output.stdout);
     let parsed: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|_| serde_json::json!({}));
     Ok(parsed)
+}
+
+fn dir_file_stats(dir: &Path) -> (usize, u64) {
+    let mut count = 0usize;
+    let mut bytes = 0u64;
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if let Ok(meta) = entry.metadata() {
+                if meta.is_file() {
+                    count += 1;
+                    bytes += meta.len();
+                }
+            }
+        }
+    }
+    (count, bytes)
+}
+
+#[tauri::command]
+pub async fn get_cosmetic_asset_index(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let cfg_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let base_dir = cfg_dir.join("cosmetics");
+    let index_path = base_dir.join("index.json");
+    let index: serde_json::Value = if index_path.exists() {
+        std::fs::read_to_string(&index_path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_else(|| serde_json::json!({ "sleeves": {}, "pets": {}, "emotes": {} }))
+    } else {
+        serde_json::json!({ "sleeves": {}, "pets": {}, "emotes": {} })
+    };
+    let (sleeves_count, sleeves_bytes) = dir_file_stats(&base_dir.join("sleeves"));
+    let (pets_count, pets_bytes) = dir_file_stats(&base_dir.join("pets"));
+    let (emotes_count, emotes_bytes) = dir_file_stats(&base_dir.join("emotes"));
+    let index_bytes = std::fs::metadata(&index_path).map(|m| m.len()).unwrap_or(0);
+    Ok(serde_json::json!({
+        "base_dir": base_dir.to_string_lossy().to_string(),
+        "index": index,
+        "stats": {
+            "sleeves_count": sleeves_count,
+            "pets_count": pets_count,
+            "emotes_count": emotes_count,
+            "size_bytes": sleeves_bytes + pets_bytes + emotes_bytes + index_bytes,
+        },
+    }))
+}
+
+#[tauri::command]
+pub async fn sync_cosmetic_assets(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let cfg_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let out_dir = cfg_dir.join("cosmetics");
+    std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+    let scripts_dir = cfg_dir.join("scripts");
+    let _ = std::fs::create_dir_all(&scripts_dir);
+    let script_path = scripts_dir.join("extract_mtga_cosmetic_assets.py");
+    std::fs::write(&script_path, EMBEDDED_COSMETIC_ASSETS_SCRIPT)
+        .map_err(|e| format!("Failed to materialize cosmetic assets script: {}", e))?;
+    let raw_arg = crate::card_db::find_latest_raw_card_db()
+        .and_then(|f| f.parent().map(|p| p.to_path_buf()))
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let log_arg = resolve_effective_log_path();
+    let py_bin = resolve_or_bootstrap_python(&app)?;
+    let out_dir_clone = out_dir.clone();
+    let app_clone = app.clone();
+    let status = tokio::task::spawn_blocking(move || -> Result<std::process::ExitStatus, String> {
+        use std::io::{BufRead, BufReader};
+        use std::process::Stdio;
+        let mut child = std::process::Command::new(&py_bin)
+            .arg(&script_path)
+            .arg(&raw_arg)
+            .arg(&out_dir_clone)
+            .arg(&log_arg)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        if let Some(stderr) = child.stderr.take() {
+            let reader = BufReader::new(stderr);
+            for line in reader.lines().map_while(Result::ok) {
+                if let Some(msg) = line.strip_prefix("PROGRESS:") {
+                    let _ = app_clone.emit("cosmetics-sync-progress", msg.trim().to_string());
+                }
+            }
+        }
+        child.wait().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if !status.success() {
+        return Err(format!("Cosmetic asset extractor exited with status {}", status));
+    }
+    get_cosmetic_asset_index(app).await
 }
 
 #[tauri::command]

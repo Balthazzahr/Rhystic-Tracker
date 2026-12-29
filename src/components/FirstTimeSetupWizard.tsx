@@ -90,9 +90,15 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
     setAvatarExtracting(true);
     try {
       await invoke('extract_avatars_from_mtga_client');
+      try {
+        await invoke('sync_cosmetic_assets');
+        window.dispatchEvent(new CustomEvent('rhystic-cosmetic-assets-updated'));
+      } catch (cosErr) {
+        console.warn('Cosmetic asset extraction warning:', cosErr);
+      }
       await fetchAvatarStatus();
     } catch (e) {
-      console.error('Failed to extract avatars:', e);
+      console.error('Failed to synchronize cosmetics:', e);
     } finally {
       setAvatarExtracting(false);
     }
@@ -397,16 +403,16 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                   </div>
                 )}
 
-                {/* Arena Avatar Library Extraction */}
+                {/* Arena Cosmetics Extraction */}
                 <div className="p-4 rounded-none border border-white/10 bg-white/[0.02] flex items-center justify-between">
                   <div>
-                    <div className="rt-label opacity-60">Arena Character Avatars</div>
+                    <div className="rt-label opacity-60">Arena Cosmetics (Avatars, Sleeves, Companions &amp; Emotes)</div>
                     <div className="text-sm font-bold font-sans text-white mt-0.5 flex items-center gap-2">
                       <Gamepad2 className="w-4 h-4 text-emerald-400" />
                       {avatarCount > 0 ? (
                         <span className="text-emerald-400 font-mono tabular-nums">{avatarCount.toLocaleString()} Avatars Ready</span>
                       ) : (
-                        <span className="text-neutral-400">Not Extracted Yet</span>
+                        <span className="text-neutral-400">Not Synchronized Yet</span>
                       )}
                     </div>
                   </div>
@@ -416,7 +422,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                     className="px-3 py-1.5 rounded-none text-xs font-bold font-sans uppercase tracking-wider text-white bg-white/10 hover:bg-white/20 border border-white/15 transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${avatarExtracting ? 'animate-spin' : ''}`} />
-                    {avatarExtracting ? 'Extracting...' : 'Extract Avatars from Client'}
+                    {avatarExtracting ? 'Synchronizing...' : 'Synchronize Cosmetics'}
                   </button>
                 </div>
               </div>
