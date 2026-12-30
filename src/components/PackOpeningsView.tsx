@@ -1153,8 +1153,6 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 flex flex-col gap-3">
-        {!showHistory && (
-          <>
         {/* Unopened packs */}
         <div className="border border-white/10 bg-neutral-950 p-3.5 shrink-0">
           <div className="flex items-center justify-between gap-3 mb-2.5">
@@ -1180,8 +1178,6 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
 
         {/* Wheel / Vault / Golden progress visuals */}
         {economy && <PackProgressCards economy={economy} />}
-          </>
-        )}
 
         {loading ? (
           <div className="py-24 text-center text-xs font-mono uppercase tracking-wider text-neutral-500">

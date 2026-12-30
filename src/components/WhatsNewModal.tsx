@@ -36,10 +36,10 @@ const V221_FEATURES = [
     badge: "New",
   },
   {
-    title: "Reliable Reward Capture",
+    title: "Smoother Reward History",
     icon: <i className="ms ms-ability-prototype text-sky-400 text-base" />,
-    desc: "Collision-proof reward keys and stale-update filtering keep in-game rewards from being dropped when inventory updates repeat, so card, wildcard, and cosmetic rewards all show up reliably.",
-    badge: "Fixed",
+    desc: "In-game card, wildcard, and cosmetic rewards are tracked together with your pack openings, so your history stays complete across daily wins, Mastery rewards, and events.",
+    badge: "Improved",
   },
 ];
 
@@ -91,15 +91,14 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             Welcome to <strong className="text-white">Rhystic Tracker v2.2.1</strong>! This update polishes{" "}
             <strong className="text-white">Packs &amp; Rewards</strong> with reward-inclusive charts, tabbed{" "}
             <strong className="text-white">Pack &amp; Card Reward History</strong> grouped by day, pinned centered
-            pagination, cosmetic in-game reward tracking, and reward-capture fixes.
+            pagination, and cosmetic in-game reward tracking.
           </p>
 
-          {/* Reward capture highlight */}
+          {/* Reward history highlight */}
           <div className="p-3.5 bg-amber-500/10 border border-amber-400/40 rounded-none text-xs text-amber-100 leading-relaxed font-sans">
-            <strong className="text-amber-300 uppercase font-mono tracking-wider">Reward Tracking Improved:</strong>{" "}
-            In-game card, wildcard, and cosmetic rewards now appear reliably in Pack &amp; Card Reward History —
-            including card styles, pets, and other cosmetics from events. Click a cosmetic reward to jump straight to
-            it in Cosmetics.
+            <strong className="text-amber-300 uppercase font-mono tracking-wider">Reward History Tip:</strong>{" "}
+            Daily Wins and In-Game Rewards are grouped by day with source labels shown next to each rarity. Click a
+            cosmetic reward to jump straight to it in Cosmetics.
           </div>
 
           {/* Feature Grid */}
