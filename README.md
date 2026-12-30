@@ -37,7 +37,7 @@ Built with **Tauri v2**, **Rust**, **React 18**, and **TypeScript**, it delivers
 - **Packs & Rewards:** Renamed section + wider sidebar; **Packs & Rewards Over Time** now includes in-game rewards at 1/8 pack per item in purple, with set colors matched to the Mastery Pass theme engine and purple reserved for rewards.
 - **Tabbed Reward History:** Persistent **Pack Openings** and **Pack & Card Reward History** tabs with a custom reward-history glyph; Daily Wins and In-Game Rewards combine per day under full-date dotted separators, horizontal tiles with inline source labels, 5 entries per page, and a pinned footer with centered Prev/Next pagination.
 - **In-Game Cosmetic Rewards:** Card styles, pets, sleeves, avatars, stickers/emotes, and titles from in-game rewards are captured and shown in history; clicking one jumps to its focused Cosmetics tab for preview.
-- **Reward Capture Fixes:** Collision-proof reward keys and stale-update filtering recover missed Midweek Magic / event rewards (including the backfilled Possession Engine reward).
+- **Reward Capture Fixes:** Collision-proof reward keys and stale-update filtering keep in-game card, wildcard, and cosmetic rewards from being dropped when inventory updates repeat.
 
 ## ✨ New in v2.2.0: Cosmetics Showcase, Synchronize Cosmetics & Packs Overhaul
 

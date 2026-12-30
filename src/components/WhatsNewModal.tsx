@@ -36,9 +36,9 @@ const V221_FEATURES = [
     badge: "New",
   },
   {
-    title: "Reward Capture Fixes",
+    title: "Reliable Reward Capture",
     icon: <i className="ms ms-ability-prototype text-sky-400 text-base" />,
-    desc: "Collision-proof reward keys and stale-update filtering recover missed Midweek Magic / event rewards, including the backfilled Possession Engine reward from your second win.",
+    desc: "Collision-proof reward keys and stale-update filtering keep in-game rewards from being dropped when inventory updates repeat, so card, wildcard, and cosmetic rewards all show up reliably.",
     badge: "Fixed",
   },
 ];
@@ -94,12 +94,12 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             pagination, cosmetic in-game reward tracking, and reward-capture fixes.
           </p>
 
-          {/* First-launch Heads-Up for Cosmetic Sync */}
+          {/* Reward capture highlight */}
           <div className="p-3.5 bg-amber-500/10 border border-amber-400/40 rounded-none text-xs text-amber-100 leading-relaxed font-sans">
-            <strong className="text-amber-300 uppercase font-mono tracking-wider">Recovered Reward:</strong>{" "}
-            The missed Midweek Magic reward (<strong className="text-white">Possession Engine</strong>) has been
-            backfilled and now appears in your daily reward history. Cosmetic in-game rewards also show there now —
-            click one to jump straight to it in Cosmetics.
+            <strong className="text-amber-300 uppercase font-mono tracking-wider">Reward Tracking Improved:</strong>{" "}
+            In-game card, wildcard, and cosmetic rewards now appear reliably in Pack &amp; Card Reward History —
+            including card styles, pets, and other cosmetics from events. Click a cosmetic reward to jump straight to
+            it in Cosmetics.
           </div>
 
           {/* Feature Grid */}

@@ -17,7 +17,7 @@ All notable changes to Rhystic Tracker are documented here.
 - **5 Entries Per Page & Pinned Footer:** History is locked to **5 entries per page**; the footer bar stays pinned to the bottom of the history view regardless of content height, with centered Prev / Page / Next pagination and a `5 entries / page` hint.
 
 ### 🎁 Reward Capture & In-Game Cosmetics
-- **Fixed Stale-Key Reward Drops:** In-game reward captures now use collision-proof keys (`sync_at` + delta + cosmetic fingerprint) and only attribute labels from genuinely fresh inventory updates. Fixed the dropped **Possession Engine** reward from the second Midweek Magic win (locally backfilled).
+- **Fixed Stale-Key Reward Drops:** In-game reward captures now use collision-proof keys (`sync_at` + delta + cosmetic fingerprint) and only attribute labels from genuinely fresh inventory updates, preventing event/daily-win card and wildcard rewards from being silently dropped when inventory updates repeat.
 - **Cosmetic In-Game Rewards:** In-game rewards that are not cards (card styles, pets, sleeves, avatars, stickers/emotes, titles) are captured from cosmetics snapshot diffs / fresh reward updates, stored in the new `cosmetic_rewards_json` column, and rendered in Pack & Card Reward History with catalog-resolved names.
 - **Focus Navigation to Cosmetics:** Clicking a cosmetic reward tile opens the Cosmetics section, selects the matching tab, and filters to only that reward; card styles extract their real Arena art and open in the large Cosmetics Previewer modal.
 
