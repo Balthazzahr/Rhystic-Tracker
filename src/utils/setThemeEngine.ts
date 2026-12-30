@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { normalizeScryfallSetCode } from "./cardImageCache";
 
@@ -382,4 +382,77 @@ export function useSetTheme(setCode: string): SetTheme {
   }, [upper]);
 
   return theme;
+}
+
+/** Synchronously read a set theme from the in-memory/localStorage cache, if any. */
+export function peekSetTheme(setCode: string): SetTheme | null {
+  const upper = setCode.trim().toUpperCase();
+  if (!upper) return null;
+  return memoryCache.get(upper) || loadStoredTheme(upper);
+}
+
+/**
+ * Resolve cached/sampled themes for multiple sets at once (e.g. the Packs &
+ * Rewards chart). Returns a map keyed by uppercased set code; any uncached
+ * sets start with the fallback theme and update once sampling completes.
+ */
+export function useSetThemes(setCodes: string[]): Record<string, SetTheme> {
+  const codesKey = setCodes
+    .map((c) => c.trim().toUpperCase())
+    .filter(Boolean)
+    .sort()
+    .join(",");
+  const codes = useMemo(() => (codesKey ? codesKey.split(",") : []), [codesKey]);
+  const [themes, setThemes] = useState<Record<string, SetTheme>>(() => {
+    const map: Record<string, SetTheme> = {};
+    for (const code of codes) {
+      map[code] = peekSetTheme(code) || getDefaultSetTheme(code);
+    }
+    return map;
+  });
+
+  useEffect(() => {
+    if (!codesKey) return;
+    let cancelled = false;
+    const codeList = codesKey.split(",");
+
+    // Fill any newly added codes synchronously first.
+    setThemes((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const code of codeList) {
+        if (!next[code]) {
+          next[code] = peekSetTheme(code) || getDefaultSetTheme(code);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+
+    for (const code of codeList) {
+      const cached = peekSetTheme(code);
+      if (cached) {
+        setThemes((prev) =>
+          prev[code] && prev[code].accent === cached.accent && prev[code].accentBright === cached.accentBright
+            ? prev
+            : { ...prev, [code]: cached }
+        );
+        continue;
+      }
+      ensureSetTheme(code).then((resolved) => {
+        if (cancelled) return;
+        setThemes((prev) =>
+          prev[code] && prev[code].accent === resolved.accent && prev[code].accentBright === resolved.accentBright
+            ? prev
+            : { ...prev, [code]: resolved }
+        );
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [codesKey]);
+
+  return themes;
 }

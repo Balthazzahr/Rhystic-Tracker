@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.2.0-38BDF8?style=flat-square&logo=git" alt="Version 2.2.0" /></a>
+  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.2.1-38BDF8?style=flat-square&logo=git" alt="Version 2.2.1" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Steam%20Deck-1793D1?style=flat-square&logo=linux" alt="Cross-Platform" />
   <img src="https://img.shields.io/badge/built%20with-Tauri%20v2%20%7C%20Rust%20%7C%20React-24C8D8?style=flat-square&logo=tauri" alt="Tauri" />
   <img src="https://img.shields.io/badge/database-SQLite-003B57?style=flat-square&logo=sqlite" alt="SQLite" />
@@ -31,6 +31,13 @@ Built with **Tauri v2**, **Rust**, **React 18**, and **TypeScript**, it delivers
 > **Fan Content & Data Disclaimer:** Rhystic Tracker is unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. Portions of the materials used are property of Wizards of the Coast. © Wizards of the Coast LLC. Card artwork and symbols are fetched via Scryfall's API. Draft card ratings and winning-deck targets are aggregated from [17Lands Public Data Sets](https://www.17lands.com/public_datasets) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (not affiliated with or endorsed by 17Lands).
 
 ---
+
+## ✨ New in v2.2.1: Packs & Rewards Polish, Reward History & Cosmetic Rewards
+
+- **Packs & Rewards:** Renamed section + wider sidebar; **Packs & Rewards Over Time** now includes in-game rewards at 1/8 pack per item in purple, with set colors matched to the Mastery Pass theme engine and purple reserved for rewards.
+- **Tabbed Reward History:** Persistent **Pack Openings** and **Pack & Card Reward History** tabs with a custom reward-history glyph; Daily Wins and In-Game Rewards combine per day under full-date dotted separators, horizontal tiles with inline source labels, 5 entries per page, and a pinned footer with centered Prev/Next pagination.
+- **In-Game Cosmetic Rewards:** Card styles, pets, sleeves, avatars, stickers/emotes, and titles from in-game rewards are captured and shown in history; clicking one jumps to its focused Cosmetics tab for preview.
+- **Reward Capture Fixes:** Collision-proof reward keys and stale-update filtering recover missed Midweek Magic / event rewards (including the backfilled Possession Engine reward).
 
 ## ✨ New in v2.2.0: Cosmetics Showcase, Synchronize Cosmetics & Packs Overhaul
 

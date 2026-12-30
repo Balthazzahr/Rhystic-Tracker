@@ -207,6 +207,34 @@ export default function App() {
     localStorage.setItem('activeTab', activeTab);
   }, [activeTab]);
 
+  // Reward → Cosmetics navigation focus (set when clicking a cosmetic reward in Packs & Rewards).
+  const [cosmeticFocus, setCosmeticFocus] = useState<{
+    kind: string;
+    item_id: string;
+    name?: string | null;
+    art_id?: number | null;
+    variant?: string | null;
+    token: number;
+  } | null>(null);
+  const cosmeticFocusSeq = useRef(0);
+  const openCosmeticFromReward = useCallback(
+    (target: {
+      kind: string;
+      item_id: string;
+      name?: string | null;
+      art_id?: number | null;
+      variant?: string | null;
+    }) => {
+      cosmeticFocusSeq.current += 1;
+      setCosmeticFocus({ ...target, token: cosmeticFocusSeq.current });
+      setActiveTab('cosmetics');
+    },
+    []
+  );
+  useEffect(() => {
+    if (activeTab !== 'cosmetics') setCosmeticFocus(null);
+  }, [activeTab]);
+
   // Allow overlay windows (e.g. Completed Draft Overlay) to jump straight back to the Draft tab
   useEffect(() => {
     const unlistenPromise = listen('navigate-to-draft', () => {
@@ -371,17 +399,17 @@ export default function App() {
     setActiveTab('settings');
   };
 
-  // One-time What's New Splash Modal for v2.1.0 (Packs, Cosmetics & Profile Depth)
+  // One-time What's New Splash Modal for v2.2.1 (Packs & Rewards polish)
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   useEffect(() => {
-    const seen = localStorage.getItem('rhystic_whats_new_2_1_0_seen');
+    const seen = localStorage.getItem('rhystic_whats_new_2_2_1_seen');
     if (!seen) {
       setShowWhatsNew(true);
     }
   }, []);
 
   const handleDismissWhatsNew = () => {
-    localStorage.setItem('rhystic_whats_new_2_1_0_seen', 'true');
+    localStorage.setItem('rhystic_whats_new_2_2_1_seen', 'true');
     setShowWhatsNew(false);
   };
 
@@ -1141,7 +1169,7 @@ export default function App() {
     { id: 'ranked', label: 'Ranked Ladder', manaIcon: 'ms-ability-ascend' },
     { id: 'collection', label: 'Card Library', manaIcon: 'ms-library' },
     { id: 'decks', label: 'Deck Library', manaIcon: 'ms-ability-adventure' },
-    { id: 'pack_openings', label: 'Packs', manaIcon: 'custom-pack' },
+    { id: 'pack_openings', label: 'Packs & Rewards', manaIcon: 'custom-pack' },
     { id: 'cosmetics', label: 'Cosmetics', manaIcon: 'ms-ability-constellation' },
     { id: 'achievements', label: 'Achievements', manaIcon: 'ms-ability-duels-renowned' },
     { id: 'leaderboards', label: 'Leaderboards', manaIcon: 'ms-ability-kicker' },
@@ -1393,7 +1421,7 @@ export default function App() {
         style={{ 
           backgroundColor: `${palette?.mantle || '#12141A'}EB`, 
           borderColor: palette?.border || '#2A2F3D',
-          width: isSidebarCollapsed ? '72px' : '220px'
+          width: isSidebarCollapsed ? '72px' : '240px'
         }}
       >
         <div className="flex flex-col flex-1 min-h-0">
@@ -1463,6 +1491,7 @@ export default function App() {
                     if (item.id !== 'live' && liveMatchState?.status === 'COMPLETED') {
                       setLiveMatchState(null);
                     }
+                    if (item.id === 'cosmetics') setCosmeticFocus(null);
                     setActiveTab(item.id as any);
                   }}
                   title={isSidebarCollapsed ? item.label : undefined}
@@ -1657,7 +1686,11 @@ export default function App() {
 
         {/* VIEW 4B: Pack Openings */}
         {activeTab === 'pack_openings' && (
-          <PackOpeningsView palette={palette} onShowCard={openCardOverlay} />
+          <PackOpeningsView
+            palette={palette}
+            onShowCard={openCardOverlay}
+            onOpenCosmetic={openCosmeticFromReward}
+          />
         )}
 
         {/* VIEW 4C: Cosmetics */}
@@ -1674,7 +1707,7 @@ export default function App() {
                 </span>
               </div>
             </div>
-            <CosmeticsPanel palette={palette} />
+            <CosmeticsPanel palette={palette} focus={cosmeticFocus} />
           </div>
         )}
 
@@ -1903,7 +1936,7 @@ export default function App() {
         <AvatarOnboardingModal onClose={() => setShowAvatarOnboarding(false)} />
       )}
 
-      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.1.0) */}
+      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.2.1) */}
       {setupStatusChecked && showWhatsNew && !showSplash && !showSetupWizard && !showAvatarOnboarding && !showLiveSyncWelcome && (
         <WhatsNewModal
           isOpen={showWhatsNew}

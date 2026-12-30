@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Package, RefreshCw, Sparkles, X, Coins, Gem, Award, Layers, Lock, Unlock, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Package, RefreshCw, Sparkles, X, Coins, Gem, Award, Layers, Lock, Unlock, ChevronLeft, ChevronRight, Palette, User, PawPrint, MessageSquare, Tag } from 'lucide-react';
 import { GlassSearchInput } from './common';
 import { CardImage } from './CardImage';
 import { SetSymbol } from './common/SetSymbol';
-import { BoosterPackGlyph } from './common/SectionGlyphs';
+import { BoosterPackGlyph, RewardHistoryGlyph } from './common/SectionGlyphs';
 import { usePlayerEconomy, getWildcardWheelProgress } from './dashboard/widgets/economyCommon';
 import { BoosterPackGroup } from './dashboard/widgets/CurrenciesVaultWidget';
 import { WildcardLotusCard, WildcardRarity } from './dashboard/widgets/WildcardLotusCard';
 import { ManaPip } from './ManaPip';
 import { useModalEscape } from '../utils/modalStack';
+import { useSetThemes } from '../utils/setThemeEngine';
 
 interface WheelReward {
   wheel: string;
@@ -39,6 +40,31 @@ interface PackCard {
   gih_wr?: number | null;
 }
 
+interface CosmeticReward {
+  kind: string;
+  item_id: string;
+  name?: string | null;
+  art_id?: number | null;
+  variant?: string | null;
+}
+
+interface CosmeticLookupItem {
+  kind: string;
+  item_id: string;
+  art_id?: number | null;
+  variant?: string | null;
+  display_name?: string | null;
+  subtitle?: string | null;
+}
+
+interface CosmeticRewardFocusTarget {
+  kind: string;
+  item_id: string;
+  name?: string | null;
+  art_id?: number | null;
+  variant?: string | null;
+}
+
 interface PackOpening {
   id: number;
   timestamp: string;
@@ -56,12 +82,25 @@ interface PackOpening {
   collation_id?: number | null;
   cards_opened_count?: number;
   wheel_rewards?: WheelReward[];
+  cosmetic_rewards?: CosmeticReward[];
 }
 
 interface PackOpeningsViewProps {
   palette: any;
   onShowCard?: (card: { name: string; grp_id?: number }) => void;
+  onOpenCosmetic?: (target: CosmeticRewardFocusTarget) => void;
 }
+
+type HistoryEntry =
+  | { kind: 'pack'; key: string; timestamp: string; opening: PackOpening }
+  | {
+      kind: 'reward-day';
+      key: string;
+      dayKey: string;
+      dateLabel: string;
+      timestamp: string;
+      rewards: PackOpening[];
+    };
 
 type TimeRange = '7d' | '30d' | '90d' | '1y' | 'all';
 type GroupBy = 'day' | 'week' | 'month' | 'year';
@@ -82,20 +121,111 @@ const WHEEL_REWARD_LABELS: Record<string, string> = {
   common_wildcard: 'Common Wildcard',
 };
 
-const SET_BAR_COLORS = [
-  '#F59E0B',
-  '#38BDF8',
-  '#34D399',
-  '#F472B6',
-  '#A78BFA',
-  '#FB7185',
-  '#FACC15',
-  '#2DD4BF',
-  '#60A5FA',
-  '#C084FC',
-  '#F97316',
-  '#4ADE80',
-];
+const REWARD_PURPLE = '#A855F7';
+const PACK_PURPLE_HUE_MIN = 245;
+const PACK_PURPLE_HUE_MAX = 330;
+
+const hexToHsl = (hex: string): [number, number, number] | null => {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex.trim());
+  if (!m) return null;
+  const r = parseInt(m[1], 16) / 255;
+  const g = parseInt(m[2], 16) / 255;
+  const b = parseInt(m[3], 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l * 100];
+  const d = max - min;
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  h = Math.round(h * 60);
+  if (h < 0) h += 360;
+  return [h, s * 100, l * 100];
+};
+
+const hslToHex = (h: number, sPct: number, lPct: number): string => {
+  const s = sPct / 100;
+  const l = lPct / 100;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return (
+    '#' +
+    [r, g, b]
+      .map((v) => Math.max(0, Math.min(255, Math.round((v + m) * 255))).toString(16).padStart(2, '0'))
+      .join('')
+  );
+};
+
+/**
+ * Set themes come from the same engine as the Mastery Pass widgets. Purple is
+ * reserved for In-Game Rewards in the Packs & Rewards chart, so nudge any
+ * purple-range set accent just outside the reserved band.
+ */
+const reserveRewardPurple = (hex: string): string => {
+  const hsl = hexToHsl(hex);
+  if (!hsl) return hex;
+  const [h, s, l] = hsl;
+  if (s < 18 || h < PACK_PURPLE_HUE_MIN || h > PACK_PURPLE_HUE_MAX) return hex;
+  const mid = (PACK_PURPLE_HUE_MIN + PACK_PURPLE_HUE_MAX) / 2;
+  const targetHue =
+    h < mid ? PACK_PURPLE_HUE_MIN - 15 : PACK_PURPLE_HUE_MAX + 15;
+  return hslToHex((targetHue + 360) % 360, s, l);
+};
+
+const formatPackUnits = (units: number): string => {
+  if (!Number.isFinite(units) || units <= 0) return '0';
+  const rounded = Math.round(units * 1000) / 1000;
+  return rounded % 1 === 0 ? String(rounded) : rounded.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+};
+
+const COSMETIC_KIND_LABELS: Record<string, string> = {
+  style: 'Card Style',
+  pet: 'Companion',
+  sleeve: 'Card Sleeve',
+  avatar: 'Avatar',
+  title: 'Title',
+  emote: 'Sticker / Emote',
+};
+
+const cosmeticKindLabel = (kind: string): string =>
+  COSMETIC_KIND_LABELS[kind] || kind.replace(/[_.]/g, ' ');
+
+const humanizeCosmeticId = (itemId: string): string => {
+  const cleaned = itemId
+    .replace(/^catalog:[a-z]+:/i, '')
+    .replace(/^Avatar_(Basic_|Portrait_|Standard_)?/i, '')
+    .replace(/^Card[Bb]ack_/, '')
+    .replace(/^Phrase_Basic_/, '')
+    .replace(/^Phrase_/, '')
+    .replace(/^(Sticker_|Achievements_|Title_)/, '')
+    .replace(/[_.]+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .trim();
+  return cleaned || itemId;
+};
+
+const renderCosmeticKindIcon = (kind: string) => {
+  if (kind === 'style') return <Palette className="w-4 h-4" />;
+  if (kind === 'pet') return <PawPrint className="w-4 h-4" />;
+  if (kind === 'sleeve') return <Layers className="w-4 h-4" />;
+  if (kind === 'avatar') return <User className="w-4 h-4" />;
+  if (kind === 'title') return <Tag className="w-4 h-4" />;
+  if (kind === 'emote') return <MessageSquare className="w-4 h-4" />;
+  return <Sparkles className="w-4 h-4" />;
+};
 
 const RARITY_BREAKDOWN = [
   { key: 'common', label: 'Commons', color: '#94A3B8' },
@@ -210,6 +340,30 @@ const bucketKey = (d: Date, group: GroupBy): string => {
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+const localDayKey = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+const formatHistoryDay = (d: Date): string =>
+  `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(-2)}`;
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS_FULL = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const ordinalDay = (day: number): string => {
+  const rem100 = day % 100;
+  if (rem100 >= 11 && rem100 <= 13) return `${day}th`;
+  switch (day % 10) {
+    case 1: return `${day}st`;
+    case 2: return `${day}nd`;
+    case 3: return `${day}rd`;
+    default: return `${day}th`;
+  }
+};
+const formatHistoryDayHeading = (d: Date): string =>
+  `${WEEKDAYS[d.getDay()]}, ${ordinalDay(d.getDate())} ${MONTHS_FULL[d.getMonth()]} ${d.getFullYear()}`;
+
 const bucketLabel = (d: Date, group: GroupBy): string => {
   if (group === 'day') return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
   if (group === 'week') {
@@ -246,6 +400,9 @@ const cardsOpenedOf = (o: PackOpening) => {
   // expose newly-added cards + wildcards, so never report fewer than 8 per pack.
   return Math.max(packCountOf(o) * 8, count, o.cards.length + inPackWc);
 };
+/** Number of reward items (cards, in-pack wildcards, and cosmetics) in a reward row. */
+const rewardItemsOf = (o: PackOpening) =>
+  isRewardOpening(o) ? cardsOpenedOf(o) + (o.cosmetic_rewards?.length || 0) : 0;
 const duplicateCountOf = (o: PackOpening) => {
   if (isRewardOpening(o)) {
     return o.cards.filter((c) => !c.added_to_inventory).length;
@@ -441,7 +598,7 @@ const PackProgressCards: React.FC<{ economy: any }> = ({ economy }) => {
   );
 };
 
-export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onShowCard }) => {
+export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onShowCard, onOpenCosmetic }) => {
   const [openings, setOpenings] = useState<PackOpening[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -457,11 +614,12 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
   const [showMultiColorDrilldown, setShowMultiColorDrilldown] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
-  const HISTORY_PAGE_SIZE = 10;
+  const HISTORY_PAGE_SIZE = 5;
   const { economy } = usePlayerEconomy(60000);
   useModalEscape(!!selected, () => setSelected(null), 5);
   const hasLoadedRef = useRef(false);
   const lastRefreshRef = useRef(0);
+  const [cosmeticLookup, setCosmeticLookup] = useState<Record<string, CosmeticLookupItem>>({});
 
   const load = useCallback(async (silent = false) => {
     if (!silent && !hasLoadedRef.current) setLoading(true);
@@ -496,6 +654,45 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
     };
   }, [load]);
 
+  const cosmeticRewardCount = useMemo(
+    () => openings.reduce((sum, o) => sum + (o.cosmetic_rewards?.length || 0), 0),
+    [openings]
+  );
+  useEffect(() => {
+    if (cosmeticRewardCount === 0) return;
+    let cancelled = false;
+    invoke<{ items?: CosmeticLookupItem[] }>('get_cosmetics_inventory')
+      .then((res) => {
+        if (cancelled || !res?.items) return;
+        const map: Record<string, CosmeticLookupItem> = {};
+        for (const it of res.items) {
+          map[`${it.kind}:${it.item_id}`] = it;
+          if (it.kind === 'style' && it.art_id != null) {
+            map[`style:${it.art_id}:${it.variant || ''}`] = it;
+          }
+        }
+        setCosmeticLookup(map);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [cosmeticRewardCount]);
+
+  const resolveCosmeticRewardInfo = useCallback(
+    (reward: CosmeticReward) => {
+      const item =
+        cosmeticLookup[`${reward.kind}:${reward.item_id}`] ||
+        (reward.kind === 'style' && reward.art_id != null
+          ? cosmeticLookup[`style:${reward.art_id}:${reward.variant || ''}`]
+          : undefined);
+      const name = item?.display_name || reward.name || humanizeCosmeticId(reward.item_id);
+      const subtitle = item?.subtitle || cosmeticKindLabel(reward.kind);
+      return { item, name, subtitle };
+    },
+    [cosmeticLookup]
+  );
+
   const now = useMemo(() => new Date(), [openings]);
   const scopedOpenings = useMemo(() => {
     const cutoff = rangeStart(timeRange, now);
@@ -512,6 +709,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
   const stats = useMemo(() => {
     let packs = 0;
     let rewardEvents = 0;
+    let rewardItems = 0;
     let cardsOpened = 0;
     let trackedCards = 0;
     let mythics = 0;
@@ -538,7 +736,10 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
       const packCount = packCountOf(o);
       const openedCount = cardsOpenedOf(o);
       const isReward = isRewardOpening(o);
-      if (isReward) rewardEvents += 1;
+      if (isReward) {
+        rewardEvents += 1;
+        rewardItems += rewardItemsOf(o);
+      }
       packs += packCount;
       cardsOpened += openedCount;
       trackedCards += o.cards.length + sumWildcards(inPackWildcardsOf(o));
@@ -640,6 +841,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
     return {
       packs,
       rewardEvents,
+      rewardItems,
       cardsOpened,
       trackedCards,
       mythics,
@@ -674,6 +876,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
       key: string;
       label: string;
       packs: number;
+      rewardCards: number;
       rares: number;
       mythics: number;
       commons: number;
@@ -710,6 +913,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
       key,
       label,
       packs: 0,
+      rewardCards: 0,
       rares: 0,
       mythics: 0,
       commons: 0,
@@ -739,11 +943,17 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
         map.set(key, entry);
         buckets.push(entry);
       }
-      const packsForBucket = packCountOf(o);
-      const setKey = openingSetCode(o) || 'UNKNOWN';
-      entry.packs += packsForBucket;
+      const isReward = isRewardOpening(o);
       entry.cards += cardsOpenedOf(o);
-      entry.bySet[setKey] = (entry.bySet[setKey] || 0) + packsForBucket;
+      if (isReward) {
+        // In-Game Rewards fill 1/8 of a pack per card/item received.
+        entry.rewardCards += rewardItemsOf(o);
+      } else {
+        const packsForBucket = packCountOf(o);
+        const setKey = openingSetCode(o) || 'UNKNOWN';
+        entry.packs += packsForBucket;
+        entry.bySet[setKey] = (entry.bySet[setKey] || 0) + packsForBucket;
+      }
       const rc = inferredRarityCounts(o);
       entry.commons += rc.commons;
       entry.uncommons += rc.uncommons;
@@ -752,19 +962,24 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
       entry.wildcards += rc.wildcards;
     }
     buckets.sort((a, b) => a.key.localeCompare(b.key));
-    const maxPacks = Math.max(1, ...buckets.map((b) => b.packs));
-    return { buckets, maxPacks };
+    const maxUnits = Math.max(1, ...buckets.map((b) => b.packs + b.rewardCards / 8));
+    return { buckets, maxUnits };
   }, [scopedOpenings, timeRange, groupBy, now]);
 
+  const chartSetCodes = useMemo(() => stats.bySet.map(([code]) => code), [stats.bySet]);
+  const setThemes = useSetThemes(chartSetCodes.filter((code) => code !== 'UNKNOWN'));
   const setColorMap = useMemo(() => {
     const map: Record<string, string> = {};
-    stats.bySet.forEach(([code], idx) => {
-      map[code] = idx < SET_BAR_COLORS.length
-        ? SET_BAR_COLORS[idx]
-        : `hsl(${Math.round((idx * 137.508) % 360)} 68% 56%)`;
-    });
+    for (const code of chartSetCodes) {
+      if (code === 'UNKNOWN') {
+        map[code] = '#64748B';
+        continue;
+      }
+      const theme = setThemes[code];
+      map[code] = theme ? reserveRewardPurple(theme.accent) : '#64748B';
+    }
     return map;
-  }, [stats.bySet]);
+  }, [chartSetCodes, setThemes]);
 
   const rarityTotal = stats.commons + stats.uncommons + stats.rares + stats.mythics + stats.inPackWildcards;
   const wcDetailText = WILDCARD_ORDER
@@ -807,16 +1022,71 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
       return (
         (o.set_name || o.set_code || '').toLowerCase().includes(q) ||
         (o.pack_id || '').toLowerCase().includes(q) ||
-        o.cards.some((c) => (c.name || '').toLowerCase().includes(q))
+        o.cards.some((c) => (c.name || '').toLowerCase().includes(q)) ||
+        (o.cosmetic_rewards || []).some((c) => {
+          const info = resolveCosmeticRewardInfo(c);
+          return `${info.name} ${c.item_id} ${cosmeticKindLabel(c.kind)}`
+            .toLowerCase()
+            .includes(q);
+        })
       );
     });
-  }, [openings, search, filter, speciesSet, timeRange, now]);
+  }, [openings, search, filter, speciesSet, timeRange, now, resolveCosmeticRewardInfo]);
 
-  const totalHistoryPages = Math.max(1, Math.ceil(filtered.length / HISTORY_PAGE_SIZE));
+  const historyEntries = useMemo<HistoryEntry[]>(() => {
+    const entries: HistoryEntry[] = [];
+    const rewardGroups = new Map<
+      string,
+      { dayKey: string; dateLabel: string; timestamp: number; rewards: PackOpening[] }
+    >();
+    for (const o of filtered) {
+      if (isRewardOpening(o)) {
+        const d = new Date(o.timestamp);
+        const valid = !Number.isNaN(d.getTime());
+        const dayDate = valid ? d : new Date(0);
+        const dayKey = localDayKey(dayDate);
+        let group = rewardGroups.get(dayKey);
+        if (!group) {
+          group = {
+            dayKey,
+            dateLabel: formatHistoryDay(dayDate),
+            timestamp: valid ? d.getTime() : 0,
+            rewards: [],
+          };
+          rewardGroups.set(dayKey, group);
+        }
+        group.rewards.push(o);
+        if (valid && d.getTime() > group.timestamp) group.timestamp = d.getTime();
+      } else {
+        entries.push({ kind: 'pack', key: `pack-${o.id}`, timestamp: o.timestamp, opening: o });
+      }
+    }
+    for (const group of rewardGroups.values()) {
+      const rewards = [...group.rewards].sort(
+        (a, b) => (b.timestamp || '').localeCompare(a.timestamp || '') || b.id - a.id
+      );
+      entries.push({
+        kind: 'reward-day',
+        key: `reward-${group.dayKey}`,
+        dayKey: group.dayKey,
+        dateLabel: group.dateLabel,
+        timestamp: new Date(group.timestamp || 0).toISOString(),
+        rewards,
+      });
+    }
+    entries.sort((a, b) => {
+      const ta = Date.parse(a.timestamp);
+      const tb = Date.parse(b.timestamp);
+      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+    });
+    return entries;
+  }, [filtered]);
+
+  const totalHistoryPages = Math.max(1, Math.ceil(historyEntries.length / HISTORY_PAGE_SIZE));
   const safeHistoryPage = Math.min(historyPage, totalHistoryPages);
-  const historyPageOpenings = useMemo(
-    () => filtered.slice((safeHistoryPage - 1) * HISTORY_PAGE_SIZE, safeHistoryPage * HISTORY_PAGE_SIZE),
-    [filtered, safeHistoryPage]
+  const historyPageEntries = useMemo(
+    () => historyEntries.slice((safeHistoryPage - 1) * HISTORY_PAGE_SIZE, safeHistoryPage * HISTORY_PAGE_SIZE),
+    [historyEntries, safeHistoryPage]
   );
 
   useEffect(() => {
@@ -827,29 +1097,64 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
   const totalUnopened = boosters.reduce((sum, b) => sum + (b.count || 0), 0);
   const accent = palette?.accent || '#A855F7';
 
+  const renderViewTabs = () => (
+    <div className="flex items-center gap-1 border border-white/10 bg-white/[0.02] p-0.5 flex-wrap">
+      <button
+        type="button"
+        onClick={() => setShowHistory(false)}
+        className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-sans font-bold uppercase tracking-wider border rounded-none transition-colors cursor-pointer ${
+          !showHistory
+            ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
+            : 'border-transparent text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+        }`}
+      >
+        <BoosterPackGlyph className="w-4 h-4" />
+        <span>Pack Openings</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setShowHistory(true)}
+        className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-sans font-bold uppercase tracking-wider border rounded-none transition-colors cursor-pointer ${
+          showHistory
+            ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
+            : 'border-transparent text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+        }`}
+        title="View full Pack Opening & Card Reward History"
+      >
+        <RewardHistoryGlyph className="w-4 h-4" />
+        <span>Pack &amp; Card Reward History</span>
+        <span className={`font-mono text-[11px] tabular-nums ${showHistory ? 'text-amber-300/90' : 'text-neutral-500'}`}>
+          ({openings.length})
+        </span>
+      </button>
+    </div>
+  );
+
   return (
     <div className="flex-1 min-h-0 flex flex-col space-y-3 px-8 py-4 overflow-hidden select-none">
       <div className="flex items-center justify-between pb-2 border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2.5">
           <BoosterPackGlyph className="w-6 h-6" style={{ color: accent }} />
           <h1 className="text-[26px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
-            PACKS
+            PACKS &amp; REWARDS
           </h1>
           <span className="text-xs text-neutral-400 font-sans ml-2">
-            ({stats.packs.toLocaleString()} packs · {stats.cardsOpened.toLocaleString()} cards · {stats.mythics} mythics)
+            ({stats.packs.toLocaleString()} packs · {stats.rewardItems.toLocaleString()} rewards · {stats.cardsOpened.toLocaleString()} cards · {stats.mythics} mythics)
           </span>
         </div>
         <button
           type="button"
           onClick={() => load(true)}
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider bg-transparent hover:bg-white/[0.08] text-neutral-300 hover:text-white transition-colors cursor-pointer"
-          title="Refresh pack openings"
+          title="Refresh packs & rewards"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 flex flex-col gap-3">
+        {!showHistory && (
+          <>
         {/* Unopened packs */}
         <div className="border border-white/10 bg-neutral-950 p-3.5 shrink-0">
           <div className="flex items-center justify-between gap-3 mb-2.5">
@@ -875,6 +1180,8 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
 
         {/* Wheel / Vault / Golden progress visuals */}
         {economy && <PackProgressCards economy={economy} />}
+          </>
+        )}
 
         {loading ? (
           <div className="py-24 text-center text-xs font-mono uppercase tracking-wider text-neutral-500">
@@ -888,36 +1195,22 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
               <Package className="w-6 h-6 opacity-50" />
             </div>
             <h3 className="text-lg font-display font-bold tracking-wide uppercase text-white">
-              No Pack Openings Tracked Yet
+              No Packs or Rewards Tracked Yet
             </h3>
             <p className="text-xs font-sans text-neutral-400 max-w-xl mx-auto leading-relaxed">
-              Pack openings are captured automatically from live memory inventory updates on Linux (including
-              wildcard wheel rewards and vault/gem deltas), and from MTGA's <span className="font-mono text-neutral-200">CrackBoostersV3</span> log
-              when available. Open a pack while Rhystic is running and it will appear here.
+              Booster openings and in-game card rewards (Mastery Track, daily wins, and events) are captured
+              automatically from live memory inventory updates on Linux, and booster openings from MTGA's{' '}
+              <span className="font-mono text-neutral-200">CrackBoostersV3</span> log when available. Open a pack or
+              claim a reward while Rhystic is running and it will appear here.
             </p>
           </div>
         ) : !showHistory ? (
           <>
             {/* Unified Pack Openings analytics block (fills remaining viewport height) */}
             <div className="border border-white/10 bg-neutral-950 flex-1 flex flex-col min-h-0">
-              {/* Block header + prominent History button + shared range filter */}
+              {/* Tab selector + shared range filter */}
               <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/10 flex-wrap">
-                <div className="flex items-center gap-3 min-w-0 flex-wrap">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <BoosterPackGlyph className="w-5 h-5" style={{ color: accent }} />
-                    <span className="text-sm font-sans font-bold uppercase tracking-wider text-amber-300">Pack Openings</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowHistory(true)}
-                    className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-sans font-bold uppercase tracking-wider border border-amber-400/60 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 hover:text-white transition-colors cursor-pointer rounded-none"
-                    title="View full Pack Opening & Card Reward History"
-                  >
-                    <span className="ms ms-loyalty text-sm leading-none text-amber-300" />
-                    <span>Pack &amp; Card Reward History</span>
-                    <span className="font-mono text-[11px] text-amber-300/90 tabular-nums">({openings.length})</span>
-                  </button>
-                </div>
+                {renderViewTabs()}
                 <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5 border border-white/10">
                   {([
                     ['7d', '7D'],
@@ -1102,8 +1395,8 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                   <div className="flex-1 flex flex-col min-h-[250px]">
                     <div className="flex items-center justify-between gap-2 flex-wrap mb-2 shrink-0">
                     <div>
-                      <div className="text-sm font-sans font-bold uppercase tracking-wider text-neutral-100">Packs Opened Over Time</div>
-                      <div className="text-[10px] font-sans text-neutral-500">Each bar is segmented by set; hover for the set breakdown.</div>
+                      <div className="text-sm font-sans font-bold uppercase tracking-wider text-neutral-100">Packs &amp; Rewards Over Time</div>
+                      <div className="text-[10px] font-sans text-neutral-500">Each bar is segmented by set; in-game rewards fill 1/8 pack per card in purple.</div>
                     </div>
                     <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5 border border-white/10">
                       {([
@@ -1126,26 +1419,34 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                     </div>
                   </div>
                   {chart.buckets.length === 0 ? (
-                    <div className="py-16 text-center text-xs font-sans text-neutral-500">No pack openings in this range.</div>
+                    <div className="py-16 text-center text-xs font-sans text-neutral-500">No pack openings or rewards in this range.</div>
                   ) : (
                     <div className="relative flex-1 min-h-[190px] flex items-end gap-3 border-b border-white/10 pb-6 pt-5 overflow-x-auto custom-scrollbar">
                       {chart.buckets.map((b, idx) => {
-                        const heightPct = b.packs > 0 ? Math.max(8, Math.round((b.packs / chart.maxPacks) * 100)) : 0;
+                        const rewardUnits = b.rewardCards / 8;
+                        const totalUnits = b.packs + rewardUnits;
+                        const heightPct = totalUnits > 0 ? Math.max(2, (totalUnits / chart.maxUnits) * 100) : 0;
                         const showLabel = chart.buckets.length <= 14 || idx % Math.ceil(chart.buckets.length / 10) === 0;
-                        const setEntries = Object.entries(b.bySet).sort((a, c) => c[1] - a[1]);
+                        const setEntries = Object.entries(b.bySet)
+                          .filter(([, count]) => count > 0)
+                          .sort((a, c) => c[1] - a[1]);
                         const breakdown = setEntries.map(([code, count]) => `${code}: ${count}`).join(' · ');
+                        const rewardBreakdown =
+                          b.rewardCards > 0
+                            ? ` + ${b.rewardCards} reward ${b.rewardCards === 1 ? 'item' : 'items'} (${formatPackUnits(rewardUnits)} pack-equiv)`
+                            : '';
                         return (
                           <div key={b.key} className="flex-1 min-w-[24px] max-w-[84px] h-full flex flex-col items-center justify-end relative group">
-                            {b.packs > 0 && (
+                            {totalUnits > 0 && (
                               <span className="mb-1 text-[11px] font-mono font-bold text-neutral-300 tabular-nums leading-none">
-                                {b.packs}
+                                {formatPackUnits(totalUnits)}
                               </span>
                             )}
-                            {b.packs > 0 ? (
+                            {totalUnits > 0 ? (
                               <div
                                 className="w-full max-w-[56px] flex flex-col-reverse transition-all"
                                 style={{ height: `${heightPct}%` }}
-                                title={`${b.label}: ${b.packs} ${b.packs === 1 ? 'pack' : 'packs'}${breakdown ? ` · ${breakdown}` : ''} · ${b.rares} rares · ${b.mythics} mythics · ${b.cards} cards`}
+                                title={`${b.label}: ${b.packs} ${b.packs === 1 ? 'pack' : 'packs'}${rewardBreakdown}${breakdown ? ` · ${breakdown}` : ''} · ${b.rares} rares · ${b.mythics} mythics · ${b.cards} cards`}
                               >
                                 {setEntries.map(([code, count]) => (
                                   <div
@@ -1154,11 +1455,22 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                                     style={{
                                       flexGrow: count,
                                       flexBasis: 0,
-                                      backgroundColor: setColorMap[code] || '#F59E0B',
+                                      backgroundColor: setColorMap[code] || '#64748B',
                                     }}
                                     title={`${code}: ${count} ${count === 1 ? 'pack' : 'packs'}`}
                                   />
                                 ))}
+                                {b.rewardCards > 0 && (
+                                  <div
+                                    className="w-full min-h-[2px] border-t border-black/25"
+                                    style={{
+                                      flexGrow: rewardUnits,
+                                      flexBasis: 0,
+                                      backgroundColor: REWARD_PURPLE,
+                                    }}
+                                    title={`In-Game Rewards: ${b.rewardCards} ${b.rewardCards === 1 ? 'item' : 'items'} (${formatPackUnits(rewardUnits)} pack)`}
+                                  />
+                                )}
                               </div>
                             ) : (
                               <div className="w-full max-w-[56px] h-[2px] bg-white/10" />
@@ -1171,16 +1483,26 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                       })}
                     </div>
                   )}
-                  {stats.bySet.length > 0 && (
+                  {(stats.bySet.length > 0 || stats.rewardEvents > 0) && (
                     <div className="mt-2 flex items-center gap-x-4 gap-y-1 flex-wrap shrink-0">
                       {stats.bySet.map(([code, b]) => (
                         <span key={code} className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-neutral-300">
-                          <span className="w-2.5 h-2.5 border border-white/20 shrink-0" style={{ backgroundColor: setColorMap[code] || '#F59E0B' }} />
+                          <span className="w-2.5 h-2.5 border border-white/20 shrink-0" style={{ backgroundColor: setColorMap[code] || '#64748B' }} />
                           {code !== 'UNKNOWN' && <SetSymbol setCode={code} className="text-xs text-neutral-200" />}
                           <span>{code === 'UNKNOWN' ? 'Unknown' : code}</span>
                           <span className="text-neutral-500">({b.packs} {b.packs === 1 ? 'pack' : 'packs'})</span>
                         </span>
                       ))}
+                      {stats.rewardEvents > 0 && (
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-purple-200">
+                          <span className="w-2.5 h-2.5 border border-white/20 shrink-0" style={{ backgroundColor: REWARD_PURPLE }} />
+                          <Award className="w-3 h-3 text-purple-300" />
+                          <span>In-Game Rewards</span>
+                          <span className="text-neutral-500">
+                            ({stats.rewardItems} {stats.rewardItems === 1 ? 'item' : 'items'} · {formatPackUnits(stats.rewardItems / 8)} pack)
+                          </span>
+                        </span>
+                      )}
                     </div>
                   )}
                   </div>
@@ -1698,7 +2020,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                         <div key={code} className="py-2 border-b border-white/[0.05] last:border-0">
                           <div className="flex items-center justify-between gap-3">
                             <span className="flex items-center gap-2 text-xs sm:text-[13px] font-mono text-neutral-200 min-w-0">
-                              <span className="w-2.5 h-2.5 border border-white/20 shrink-0" style={{ backgroundColor: setColorMap[code] || '#F59E0B' }} />
+                              <span className="w-2.5 h-2.5 border border-white/20 shrink-0" style={{ backgroundColor: setColorMap[code] || '#64748B' }} />
                               {code !== 'UNKNOWN' && <SetSymbol setCode={code} className="text-neutral-300 text-base shrink-0" />}
                               <span className="truncate">{code === 'UNKNOWN' ? 'Unknown' : code}</span>
                             </span>
@@ -1792,26 +2114,10 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
             </div>
           </>
         ) : (
-          <>
-            {/* Dedicated Pack Opening & Card Reward History sub-view */}
-            <div className="border border-white/10 bg-neutral-950 p-3 flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-3 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setShowHistory(false)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono font-bold uppercase tracking-wider border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] text-white cursor-pointer rounded-none transition-colors"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  <span>Back to Pack Openings</span>
-                </button>
-                <div className="flex items-center gap-2">
-                  <span className="ms ms-loyalty text-base leading-none text-amber-300" />
-                  <h2 className="text-sm font-sans font-bold uppercase tracking-wider text-amber-300 whitespace-nowrap">
-                    Pack Opening &amp; Card Reward History
-                  </h2>
-                  <span className="text-[11px] font-mono text-neutral-400 tabular-nums">({filtered.length})</span>
-                </div>
-              </div>
+          <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+            {/* Pack & Card Reward History header with shared tabs + range filter */}
+            <div className="shrink-0 border border-white/10 bg-neutral-950 px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+              {renderViewTabs()}
               <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5 border border-white/10">
                 {([
                   ['7d', '7D'],
@@ -1823,7 +2129,12 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setTimeRange(id)}
+                    onClick={() => {
+                      setTimeRange(id);
+                      if (id === '90d') setGroupBy('week');
+                      else if (id === '1y') setGroupBy('month');
+                      else if (id === '7d' || id === '30d') setGroupBy('day');
+                    }}
                     className={`px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider cursor-pointer rounded-none transition-colors ${
                       timeRange === id ? 'bg-amber-500/15 text-amber-200' : 'text-neutral-400 hover:text-white hover:bg-white/[0.06]'
                     }`}
@@ -1834,14 +2145,14 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
               </div>
             </div>
 
-            {/* Pack Opening & Card Reward History toolbar */}
-            <div className="flex items-center gap-2.5 flex-wrap">
+            {/* Pack & Card Reward History toolbar */}
+            <div className="shrink-0 flex items-center gap-2.5 flex-wrap">
               <GlassSearchInput placeholder="Search sets, rewards, or cards..." value={search} onChange={setSearch} />
               <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5 border border-white/10">
                 {([
                   ['all', 'All'],
                   ['packs', 'Packs Only'],
-                  ['rewards', 'In-Game Rewards'],
+                  ['rewards', 'Rewards'],
                   ['hits', 'Rares / Mythics'],
                   ['wildcards', 'Wildcards'],
                   ['duplicates', 'Duplicates'],
@@ -1885,202 +2196,400 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
               )}
             </div>
 
-            {/* Pack Opening History list */}
-            <div className="space-y-2">
-              {filtered.length === 0 ? (
+            {/* History list: individual pack openings + daily rolled-up reward sections */}
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 space-y-2">
+              {historyEntries.length === 0 ? (
                 <div className="py-12 text-center text-xs font-sans text-neutral-400 border border-white/10 bg-neutral-950">
-                  No pack openings match the current filters.
+                  No packs or rewards match the current filters.
                 </div>
               ) : (
-                historyPageOpenings.map((o) => {
-                  const isReward = isRewardOpening(o);
-                  const rareMythicCards = o.cards.filter((c) => (c.rarity || 0) >= 4);
-                  const duplicateCards = o.cards.filter((c) => !c.added_to_inventory);
-                  const top =
-                    filter === 'hits'
-                      ? rareMythicCards
-                      : filter === 'duplicates'
-                        ? duplicateCards
-                        : o.cards;
-                  const firstCount = o.cards.filter((c) => c.is_first).length;
-                  const code = openingSetCode(o) || rareMythicCards.find((c) => c.set_code || c.card_set_code)?.set_code || rareMythicCards.find((c) => c.card_set_code)?.card_set_code || o.cards.find((c) => c.set_code || c.card_set_code)?.set_code || o.cards.find((c) => c.card_set_code)?.card_set_code || '';
-                  const duplicateCount = duplicateCountOf(o);
-                  const allWc = normalizeWildcards(o.wildcards);
-                  const wildcards = sumWildcards(allWc);
-                  const inPackWcCount = sumWildcards(inPackWildcardsOf(o));
-                  const loggedSlotCount = o.cards.length + inPackWcCount;
-                  const wcEntries = WILDCARD_ORDER.filter((r) => allWc[r] > 0).map((r) => ({ rarity: r, count: allWc[r] }));
+                historyPageEntries.map((entry, pageIdx) => {
+                  const entryDate = new Date(entry.timestamp);
+                  const entryDayKey = localDayKey(entryDate);
+                  const prevDayKey =
+                    pageIdx > 0
+                      ? localDayKey(new Date(historyPageEntries[pageIdx - 1].timestamp))
+                      : null;
+                  const daySeparator =
+                    pageIdx === 0 || entryDayKey !== prevDayKey ? (
+                      <div className="flex items-center gap-3 pt-2 pb-0.5 select-none">
+                        <span className="text-xs font-sans font-semibold tracking-wide text-neutral-200 whitespace-nowrap">
+                          {formatHistoryDayHeading(entryDate)}
+                        </span>
+                        <span className="flex-1 min-w-[24px] border-t border-dotted border-white/20" aria-hidden="true" />
+                      </div>
+                    ) : null;
+                  if (entry.kind === 'pack') {
+                    const o = entry.opening;
+                    const rareMythicCards = o.cards.filter((c) => (c.rarity || 0) >= 4);
+                    const duplicateCards = o.cards.filter((c) => !c.added_to_inventory);
+                    const top =
+                      filter === 'hits'
+                        ? rareMythicCards
+                        : filter === 'duplicates'
+                          ? duplicateCards
+                          : o.cards;
+                    const firstCount = o.cards.filter((c) => c.is_first).length;
+                    const code = openingSetCode(o) || rareMythicCards.find((c) => c.set_code || c.card_set_code)?.set_code || rareMythicCards.find((c) => c.card_set_code)?.card_set_code || o.cards.find((c) => c.set_code || c.card_set_code)?.set_code || o.cards.find((c) => c.card_set_code)?.card_set_code || '';
+                    const duplicateCount = duplicateCountOf(o);
+                    const allWc = normalizeWildcards(o.wildcards);
+                    const wildcards = sumWildcards(allWc);
+                    const inPackWcCount = sumWildcards(inPackWildcardsOf(o));
+                    const loggedSlotCount = o.cards.length + inPackWcCount;
+                    const wcEntries = WILDCARD_ORDER.filter((r) => allWc[r] > 0).map((r) => ({ rarity: r, count: allWc[r] }));
+                    return (
+                      <React.Fragment key={entry.key}>
+                        {daySeparator}
+                        <button
+                          type="button"
+                          onClick={() => setSelected(o)}
+                        style={{ contain: 'layout style paint' }}
+                        className="w-full text-left border bg-neutral-950 hover:bg-neutral-900 p-3 transition-colors cursor-pointer rounded-none border-white/10 hover:border-white/25"
+                      >
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {code ? (
+                              <SetSymbol setCode={code} className="text-amber-300 text-2xl shrink-0" />
+                            ) : (
+                              <Package className="w-5 h-5 text-amber-300" />
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-mono font-bold uppercase tracking-wider text-white">
+                                  {o.set_name || code || 'Booster Pack'}
+                                </span>
+                                {o.pack_count > 1 && (
+                                  <span className="text-[10px] font-mono font-bold text-amber-300">×{o.pack_count} packs</span>
+                                )}
+                                {o.pack_kind === 'golden' && (
+                                  <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-yellow-400/50 text-yellow-300">Golden</span>
+                                )}
+                                {duplicateCount > 0 && (
+                                  <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-white/15 text-neutral-400">
+                                    {duplicateCount} {duplicateCount === 1 ? 'duplicate' : 'duplicates'}
+                                  </span>
+                                )}
+                                {cardsOpenedOf(o) > loggedSlotCount && (
+                                  <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-amber-400/30 text-amber-300/90">
+                                    {loggedSlotCount}/{cardsOpenedOf(o)} logged
+                                  </span>
+                                )}
+                                {firstCount > 0 && (
+                                  <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-emerald-400/40 bg-emerald-500/10 text-emerald-200">
+                                    {firstCount} First {firstCount === 1 ? 'pull' : 'pulls'}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[10px] font-mono text-neutral-500">{formatDate(o.timestamp)}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 text-[10px] font-mono text-neutral-400 flex-wrap">
+                            {(o.wheel_rewards || []).map((w, idx) => (
+                              <span
+                                key={`${w.wheel}-${w.reward}-${idx}`}
+                                className="px-1.5 py-0.5 border border-sky-400/35 bg-sky-500/10 text-sky-300"
+                                title={`${w.wheel} wheel reward`}
+                              >
+                                Wheel: +{w.count || 1} {WHEEL_REWARD_LABELS[w.reward] || w.reward}
+                              </span>
+                            ))}
+                            {o.vault_delta != null && o.vault_delta > 0 && (
+                              <span className="text-purple-300">Vault +{o.vault_delta.toFixed(2)}%</span>
+                            )}
+                            {o.gems_awarded > 0 && <span className="text-fuchsia-300">+{o.gems_awarded} gems</span>}
+                            {o.gold_awarded > 0 && <span className="text-amber-300">+{o.gold_awarded} gold</span>}
+                            {wildcards > 0 && <span className="text-purple-200">{wildcards} wildcard{wildcards === 1 ? '' : 's'}</span>}
+                          </div>
+                        </div>
+                        {(top.length > 0 || (wcEntries.length > 0 && filter !== 'duplicates' && filter !== 'hits')) ? (
+                          <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+                            {wcEntries.length > 0 && filter !== 'duplicates' && filter !== 'hits' && wcEntries.map(({ rarity: wcRarity, count: wcCount }) => (
+                              <div
+                                key={`wc-${wcRarity}`}
+                                className="flex flex-col items-center justify-center border border-purple-400/35 bg-neutral-900 px-2.5 py-1.5 shrink-0 min-w-[58px]"
+                                title={`${wcCount}× ${WILDCARD_LABELS[wcRarity]}`}
+                              >
+                                <WildcardLotusCard rarity={wcRarity} size="md" />
+                                <span
+                                  className="mt-1 text-[10px] font-mono font-bold tabular-nums leading-none"
+                                  style={{ color: WILDCARD_COLORS[wcRarity] }}
+                                >
+                                  ×{wcCount}
+                                </span>
+                              </div>
+                            ))}
+                            {top.map((c, idx) => {
+                              const r = RARITY[c.rarity || 0] || { color: '#9CA3AF', label: '—' };
+                              return (
+                                <div
+                                  key={`${c.grp_id}-${idx}`}
+                                  className="flex items-center gap-1.5 border border-white/10 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[170px]"
+                                >
+                                  <div className="w-8 h-11 overflow-hidden shrink-0 border border-white/10">
+                                    <CardImage
+                                      name={c.name || `Card #${c.grp_id}`}
+                                      version="art_crop"
+                                      alt={c.name || ''}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <span className="block text-[10px] font-sans font-semibold truncate" style={{ color: r.color }}>
+                                      {c.name || `Card #${c.grp_id}`}
+                                    </span>
+                                    <div className="flex items-center gap-1 mt-0.5">
+                                      <span className="block text-[9px] font-mono text-neutral-500 uppercase tracking-wider">
+                                        {r.label}
+                                      </span>
+                                      {c.is_first && (
+                                        <span className="text-[8px] font-mono font-bold uppercase tracking-wider px-1 border border-emerald-400/50 bg-emerald-500/10 text-emerald-200">
+                                          First
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : filter === 'duplicates' && duplicateCount > 0 ? (
+                          <div className="mt-2.5 text-[10px] font-sans text-neutral-500">
+                            {duplicateCount} duplicate {duplicateCount === 1 ? 'card was' : 'cards were'} converted to vault/gems and not individually logged.
+                          </div>
+                        ) : null}
+                        </button>
+                      </React.Fragment>
+                    );
+                  }
+
+                  // Daily Wins & In-Game Rewards rolled up per local calendar day.
+                  const rewards = entry.rewards;
+                  const totalCards = rewards.reduce((sum, r) => sum + r.cards.length, 0);
+                  const totalWildcards = rewards.reduce(
+                    (sum, r) => sum + sumWildcards(normalizeWildcards(r.wildcards)),
+                    0
+                  );
+                  const totalCosmetics = rewards.reduce(
+                    (sum, r) => sum + (r.cosmetic_rewards?.length || 0),
+                    0
+                  );
                   return (
-                    <button
-                      key={o.id}
-                      type="button"
-                      onClick={() => setSelected(o)}
-                      style={{ contain: 'layout style paint' }}
-                      className={`w-full text-left border bg-neutral-950 hover:bg-neutral-900 p-3 transition-colors cursor-pointer rounded-none ${
-                        isReward
-                          ? 'border-emerald-500/30 hover:border-emerald-400/50'
-                          : 'border-white/10 hover:border-white/25'
-                      }`}
-                    >
+                    <React.Fragment key={entry.key}>
+                      {daySeparator}
+                      <div
+                        style={{ contain: 'layout style paint' }}
+                        className="w-full border border-purple-400/30 bg-neutral-950 p-3 rounded-none"
+                      >
                       <div className="flex items-center justify-between gap-3 flex-wrap">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          {isReward ? (
-                            <div className="w-7 h-7 border border-emerald-400/40 bg-emerald-500/10 flex items-center justify-center shrink-0">
-                              <Award className="w-4 h-4 text-emerald-300" />
-                            </div>
-                          ) : code ? (
-                            <SetSymbol setCode={code} className="text-amber-300 text-2xl shrink-0" />
-                          ) : (
-                            <Package className="w-5 h-5 text-amber-300" />
-                          )}
+                          <div className="w-7 h-7 border border-purple-400/45 bg-purple-500/10 flex items-center justify-center shrink-0">
+                            <Award className="w-4 h-4 text-purple-300" />
+                          </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-xs font-mono font-bold uppercase tracking-wider text-white">
-                                {isReward ? (o.pack_id || 'In-Game Reward') : (o.set_name || code || 'Booster Pack')}
+                                Daily Wins and In-Game Rewards
                               </span>
-                              {isReward && (
-                                <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-emerald-400/50 bg-emerald-500/10 text-emerald-200">
-                                  In-Game Reward
-                                </span>
-                              )}
-                              {!isReward && o.pack_count > 1 && (
-                                <span className="text-[10px] font-mono font-bold text-amber-300">×{o.pack_count} packs</span>
-                              )}
-                              {o.pack_kind === 'golden' && (
-                                <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-yellow-400/50 text-yellow-300">Golden</span>
-                              )}
-                              {duplicateCount > 0 && (
-                                <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-white/15 text-neutral-400">
-                                  {duplicateCount} {duplicateCount === 1 ? 'duplicate' : 'duplicates'}
-                                </span>
-                              )}
-                              {!isReward && cardsOpenedOf(o) > loggedSlotCount && (
-                                <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-amber-400/30 text-amber-300/90">
-                                  {loggedSlotCount}/{cardsOpenedOf(o)} logged
-                                </span>
-                              )}
-                              {firstCount > 0 && (
-                                <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-emerald-400/40 bg-emerald-500/10 text-emerald-200">
-                                  {firstCount} First {firstCount === 1 ? 'pull' : 'pulls'}
-                                </span>
-                              )}
                             </div>
-                            <span className="text-[10px] font-mono text-neutral-500">{formatDate(o.timestamp)}</span>
+                            <span className="text-[10px] font-mono text-neutral-500">
+                              {rewards.length} {rewards.length === 1 ? 'reward' : 'rewards'} · {totalCards}{' '}
+                              {totalCards === 1 ? 'card' : 'cards'}
+                              {totalWildcards > 0
+                                ? ` · ${totalWildcards} wildcard${totalWildcards === 1 ? '' : 's'}`
+                                : ''}
+                              {totalCosmetics > 0
+                                ? ` · ${totalCosmetics} cosmetic${totalCosmetics === 1 ? '' : 's'}`
+                                : ''}
+                            </span>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 text-[10px] font-mono text-neutral-400 flex-wrap">
-                          {(o.wheel_rewards || []).map((w, idx) => (
-                            <span
-                              key={`${w.wheel}-${w.reward}-${idx}`}
-                              className="px-1.5 py-0.5 border border-sky-400/35 bg-sky-500/10 text-sky-300"
-                              title={`${w.wheel} wheel reward`}
-                            >
-                              Wheel: +{w.count || 1} {WHEEL_REWARD_LABELS[w.reward] || w.reward}
-                            </span>
-                          ))}
-                          {o.vault_delta != null && o.vault_delta > 0 && (
-                            <span className="text-purple-300">Vault +{o.vault_delta.toFixed(2)}%</span>
-                          )}
-                          {o.gems_awarded > 0 && <span className="text-fuchsia-300">+{o.gems_awarded} gems</span>}
-                          {o.gold_awarded > 0 && <span className="text-amber-300">+{o.gold_awarded} gold</span>}
-                          {wildcards > 0 && <span className="text-purple-200">{wildcards} wildcard{wildcards === 1 ? '' : 's'}</span>}
-                        </div>
                       </div>
-                      {(top.length > 0 || (wcEntries.length > 0 && filter !== 'duplicates' && filter !== 'hits')) ? (
-                        <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-                          {wcEntries.length > 0 && filter !== 'duplicates' && filter !== 'hits' && wcEntries.map(({ rarity: wcRarity, count: wcCount }) => (
-                            <div
-                              key={`wc-${wcRarity}`}
-                              className="flex flex-col items-center justify-center border border-purple-400/35 bg-neutral-900 px-2.5 py-1.5 shrink-0 min-w-[58px]"
-                              title={`${wcCount}× ${WILDCARD_LABELS[wcRarity]}`}
-                            >
-                              <WildcardLotusCard rarity={wcRarity} size="md" />
-                              <span
-                                className="mt-1 text-[10px] font-mono font-bold tabular-nums leading-none"
-                                style={{ color: WILDCARD_COLORS[wcRarity] }}
-                              >
-                                ×{wcCount}
-                              </span>
-                            </div>
-                          ))}
-                          {top.map((c, idx) => {
-                            const r = RARITY[c.rarity || 0] || { color: '#9CA3AF', label: '—' };
-                            return (
-                              <div
-                                key={`${c.grp_id}-${idx}`}
-                                className="flex items-center gap-1.5 border border-white/10 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[170px]"
-                              >
-                                <div className="w-8 h-11 overflow-hidden shrink-0 border border-white/10">
-                                  <CardImage
-                                    name={c.name || `Card #${c.grp_id}`}
-                                    version="art_crop"
-                                    alt={c.name || ''}
-                                    className="w-full h-full object-cover"
-                                  />
-                                </div>
-                                <div className="min-w-0">
-                                  <span className="block text-[10px] font-sans font-semibold truncate" style={{ color: r.color }}>
-                                    {c.name || `Card #${c.grp_id}`}
+                      <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+                        {rewards.map((r) => {
+                          const sourceLabel = r.pack_id || 'In-Game Reward';
+                          const rareMythicCards = r.cards.filter((c) => (c.rarity || 0) >= 4);
+                          const duplicateCards = r.cards.filter((c) => !c.added_to_inventory);
+                          const top =
+                            filter === 'hits'
+                              ? rareMythicCards
+                              : filter === 'duplicates'
+                                ? duplicateCards
+                                : r.cards;
+                          const allWc = normalizeWildcards(r.wildcards);
+                          const wcEntries = WILDCARD_ORDER.filter((rr) => allWc[rr] > 0).map((rr) => ({
+                            rarity: rr,
+                            count: allWc[rr],
+                          }));
+                          const showWc = wcEntries.length > 0 && filter !== 'duplicates' && filter !== 'hits';
+                          const cosmeticRewards = r.cosmetic_rewards || [];
+                          if (top.length === 0 && !showWc && cosmeticRewards.length === 0) return null;
+                          return (
+                            <React.Fragment key={r.id}>
+                              {showWc && wcEntries.map(({ rarity: wcRarity, count: wcCount }) => (
+                                <div
+                                  key={`wc-${r.id}-${wcRarity}`}
+                                  className="flex flex-col items-center justify-center border border-purple-400/35 bg-neutral-900 px-2.5 py-1.5 shrink-0 min-w-[58px]"
+                                  title={`${wcCount}× ${WILDCARD_LABELS[wcRarity]} · ${sourceLabel}`}
+                                >
+                                  <WildcardLotusCard rarity={wcRarity} size="md" />
+                                  <span
+                                    className="mt-1 text-[10px] font-mono font-bold tabular-nums leading-none"
+                                    style={{ color: WILDCARD_COLORS[wcRarity] }}
+                                  >
+                                    ×{wcCount}
                                   </span>
-                                  <div className="flex items-center gap-1 mt-0.5">
-                                    <span className="block text-[9px] font-mono text-neutral-500 uppercase tracking-wider">
-                                      {r.label}
-                                    </span>
-                                    {c.is_first && (
-                                      <span className="text-[8px] font-mono font-bold uppercase tracking-wider px-1 border border-emerald-400/50 bg-emerald-500/10 text-emerald-200">
-                                        First
-                                      </span>
-                                    )}
-                                  </div>
+                                  <span
+                                    className="mt-0.5 text-[8px] font-mono uppercase tracking-wider text-neutral-500 max-w-[86px] truncate"
+                                    title={sourceLabel}
+                                  >
+                                    {sourceLabel}
+                                  </span>
                                 </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : filter === 'duplicates' && duplicateCount > 0 ? (
-                        <div className="mt-2.5 text-[10px] font-sans text-neutral-500">
-                          {duplicateCount} duplicate {duplicateCount === 1 ? 'card was' : 'cards were'} converted to vault/gems and not individually logged.
-                        </div>
-                      ) : null}
-                    </button>
+                              ))}
+                              {top.map((c, idx) => {
+                                const rarity = RARITY[c.rarity || 0] || { color: '#9CA3AF', label: '—' };
+                                const cardContent = (
+                                  <>
+                                    <div className="w-8 h-11 overflow-hidden shrink-0 border border-white/10">
+                                      <CardImage
+                                        name={c.name || `Card #${c.grp_id}`}
+                                        version="art_crop"
+                                        alt={c.name || ''}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <span className="block text-[10px] font-sans font-semibold truncate" style={{ color: rarity.color }}>
+                                        {c.name || `Card #${c.grp_id}`}
+                                      </span>
+                                      <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                                        <span
+                                          className="block text-[9px] font-mono text-neutral-500 uppercase tracking-wider truncate"
+                                          title={`${rarity.label} · ${sourceLabel}`}
+                                        >
+                                          {rarity.label} · {sourceLabel}
+                                        </span>
+                                        {c.is_first && (
+                                          <span className="text-[8px] font-mono font-bold uppercase tracking-wider px-1 border border-emerald-400/50 bg-emerald-500/10 text-emerald-200 shrink-0">
+                                            First
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </>
+                                );
+                                return onShowCard ? (
+                                  <button
+                                    key={`${r.id}-${c.grp_id}-${idx}`}
+                                    type="button"
+                                    onClick={() =>
+                                      onShowCard({ name: c.name || `Card #${c.grp_id}`, grp_id: c.grp_id })
+                                    }
+                                    className="flex items-center gap-1.5 border border-white/10 hover:border-purple-400/50 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[220px] text-left cursor-pointer rounded-none transition-colors"
+                                  >
+                                    {cardContent}
+                                  </button>
+                                ) : (
+                                  <div
+                                    key={`${r.id}-${c.grp_id}-${idx}`}
+                                    className="flex items-center gap-1.5 border border-white/10 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[220px]"
+                                  >
+                                    {cardContent}
+                                  </div>
+                                );
+                              })}
+                              {cosmeticRewards.map((cos, idx) => {
+                                const info = resolveCosmeticRewardInfo(cos);
+                                const tileContent = (
+                                  <>
+                                    <div className="w-9 h-9 border border-fuchsia-400/30 bg-fuchsia-500/10 flex items-center justify-center shrink-0 text-fuchsia-200">
+                                      {renderCosmeticKindIcon(cos.kind)}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <span className="block text-[10px] font-sans font-semibold truncate text-fuchsia-100">
+                                        {info.name}
+                                      </span>
+                                      <span
+                                        className="block text-[9px] font-mono text-neutral-500 uppercase tracking-wider truncate"
+                                        title={`${info.subtitle} · ${sourceLabel} · Click to open in Cosmetics`}
+                                      >
+                                        {info.subtitle} · {sourceLabel}
+                                      </span>
+                                    </div>
+                                  </>
+                                );
+                                const tileKey = `cos-${r.id}-${cos.kind}-${cos.item_id}-${idx}`;
+                                return onOpenCosmetic ? (
+                                  <button
+                                    key={tileKey}
+                                    type="button"
+                                    onClick={() =>
+                                      onOpenCosmetic({
+                                        kind: cos.kind,
+                                        item_id: cos.item_id,
+                                        name: info.name,
+                                        art_id: info.item?.art_id ?? cos.art_id ?? null,
+                                        variant: info.item?.variant ?? cos.variant ?? null,
+                                      })
+                                    }
+                                    className="flex items-center gap-1.5 border border-fuchsia-400/35 hover:border-fuchsia-400/70 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[230px] text-left cursor-pointer rounded-none transition-colors"
+                                    title={`Open ${info.name} in Cosmetics`}
+                                  >
+                                    {tileContent}
+                                  </button>
+                                ) : (
+                                  <div
+                                    key={tileKey}
+                                    className="flex items-center gap-1.5 border border-fuchsia-400/25 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[230px]"
+                                  >
+                                    {tileContent}
+                                  </div>
+                                );
+                              })}
+                            </React.Fragment>
+                          );
+                        })}
+                      </div>
+                      </div>
+                    </React.Fragment>
                   );
                 })
               )}
             </div>
 
-            {filtered.length > 0 && (
-              <div className="flex items-center justify-between gap-3 border border-white/10 bg-neutral-950 px-3 py-2">
-                <span className="text-[10px] font-mono text-neutral-400 tabular-nums">
-                  {filtered.length} {filtered.length === 1 ? 'opening' : 'openings'}
-                  {totalHistoryPages > 1 && (
-                    <> · showing {(safeHistoryPage - 1) * HISTORY_PAGE_SIZE + 1}–{Math.min(filtered.length, safeHistoryPage * HISTORY_PAGE_SIZE)}</>
-                  )}
+            <div className="shrink-0 flex items-center gap-3 border border-white/10 bg-neutral-950 px-3 py-2">
+              <span className="flex-1 min-w-0 text-[10px] font-mono text-neutral-400 tabular-nums truncate">
+                {historyEntries.length} {historyEntries.length === 1 ? 'entry' : 'entries'}
+                {totalHistoryPages > 1 && (
+                  <> · showing {(safeHistoryPage - 1) * HISTORY_PAGE_SIZE + 1}–{Math.min(historyEntries.length, safeHistoryPage * HISTORY_PAGE_SIZE)}</>
+                )}
+              </span>
+              <div className="flex items-center justify-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setHistoryPage((p) => Math.max(1, Math.min(totalHistoryPages, p) - 1))}
+                  disabled={safeHistoryPage <= 1}
+                  className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border border-white/10 text-neutral-300 hover:text-white hover:bg-white/[0.06] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed rounded-none"
+                >
+                  <ChevronLeft className="w-3 h-3" /> Prev
+                </button>
+                <span className="text-[10px] font-mono text-neutral-400 px-2">
+                  Page <span className="text-white font-bold">{safeHistoryPage}</span> of {totalHistoryPages}
                 </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setHistoryPage((p) => Math.max(1, Math.min(totalHistoryPages, p) - 1))}
-                    disabled={safeHistoryPage <= 1}
-                    className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border border-white/10 text-neutral-300 hover:text-white hover:bg-white/[0.06] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed rounded-none"
-                  >
-                    <ChevronLeft className="w-3 h-3" /> Prev
-                  </button>
-                  <span className="text-[10px] font-mono text-neutral-400 px-2">
-                    Page <span className="text-white font-bold">{safeHistoryPage}</span> of {totalHistoryPages}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setHistoryPage((p) => Math.min(totalHistoryPages, Math.min(totalHistoryPages, p) + 1))}
-                    disabled={safeHistoryPage >= totalHistoryPages}
-                    className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border border-white/10 text-neutral-300 hover:text-white hover:bg-white/[0.06] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed rounded-none"
-                  >
-                    Next <ChevronRight className="w-3 h-3" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setHistoryPage((p) => Math.min(totalHistoryPages, Math.min(totalHistoryPages, p) + 1))}
+                  disabled={safeHistoryPage >= totalHistoryPages}
+                  className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border border-white/10 text-neutral-300 hover:text-white hover:bg-white/[0.06] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed rounded-none"
+                >
+                  Next <ChevronRight className="w-3 h-3" />
+                </button>
               </div>
-            )}
-
-          </>
+              <span className="flex-1 min-w-0 text-right text-[10px] font-mono text-neutral-500 tabular-nums truncate">
+                {HISTORY_PAGE_SIZE} entries / page
+              </span>
+            </div>
+          </div>
         )}
       </div>
 

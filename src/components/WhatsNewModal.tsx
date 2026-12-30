@@ -1,7 +1,7 @@
 import React from "react";
 import { X, ExternalLink, Sparkles, ArrowRight } from "lucide-react";
 import symbolIcon from "../assets/RhysticTrackerICON.svg";
-import { BoosterPackGlyph } from "./common/SectionGlyphs";
+import { BoosterPackGlyph, RewardHistoryGlyph } from "./common/SectionGlyphs";
 import { useModalEscape } from "../utils/modalStack";
 
 export const RHYSTIC_GITHUB_ISSUES_URL =
@@ -16,30 +16,30 @@ interface WhatsNewModalProps {
   onOpenGitHubIssues?: () => void;
 }
 
-const V22_FEATURES = [
+const V221_FEATURES = [
   {
-    title: "Cosmetics Overview & Previewer",
+    title: "Packs & Rewards",
+    icon: <BoosterPackGlyph className="w-4 h-4 text-amber-400" />,
+    desc: "The Packs section is now Packs & Rewards with a wider sidebar. Packs & Rewards Over Time includes in-game rewards at 1/8 pack per card in purple, with set colors matched to the Mastery Pass theme engine.",
+    badge: "Renamed",
+  },
+  {
+    title: "Combined Reward History",
+    icon: <RewardHistoryGlyph className="w-4 h-4 text-amber-400" />,
+    desc: "Pack Openings and Pack & Card Reward History are now tabs. Daily Wins and In-Game Rewards combine per day under full-date dotted separators with horizontal tiles, inline source labels, 5 entries per page, and a pinned centered footer.",
+    badge: "Redesigned",
+  },
+  {
+    title: "In-Game Cosmetic Rewards",
     icon: <i className="ms ms-ability-constellation text-fuchsia-400 text-base" />,
-    desc: "MTGA-style full-viewport Overview showing your equipped Companion, Card Sleeve (5:7), Hero Avatar, Ornate Title plaque, Stickers, and speech-bubble Emotes. Click any cosmetic to inspect it in a blurred-backdrop preview modal.",
+    desc: "Non-card rewards like card styles, pets, sleeves, avatars, stickers and titles now log in history. Click one to jump to its focused Cosmetics tab and open the previewer.",
     badge: "New",
   },
   {
-    title: "Unified Synchronize Cosmetics",
+    title: "Reward Capture Fixes",
     icon: <i className="ms ms-ability-prototype text-sky-400 text-base" />,
-    desc: "Settings -> Storage -> Arena Cosmetics Asset Cache extracts Avatars, Card Sleeves, Companions, and Stickers directly from your local MTGA client with live progress counts.",
-    badge: "Action Needed",
-  },
-  {
-    title: "In-Game Rewards & Wildcards",
-    icon: <BoosterPackGlyph className="w-4 h-4 text-amber-400" />,
-    desc: "Mastery Track and event card rewards now log alongside booster openings with In-Game Rewards & Wildcards filters, plus a dedicated Pack & Card Reward History sub-view.",
-    badge: "Packs",
-  },
-  {
-    title: "Interactive Pack Analytics",
-    icon: <i className="ms ms-multicolor text-emerald-400 text-base" />,
-    desc: "Redesigned 4-card visual telemetry strip, clickable purple Wildcards drill-down, Pulls by Color Identity with vintage gold-foil Multicolor pair drill-down, Card Type toggle, and 17Lands GIH WR weighted Top Pulls.",
-    badge: "Redesigned",
+    desc: "Collision-proof reward keys and stale-update filtering recover missed Midweek Magic / event rewards, including the backfilled Possession Engine reward from your second win.",
+    badge: "Fixed",
   },
 ];
 
@@ -65,14 +65,14 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">
-                  Version 2.2.0 · Major Release
+                  Version 2.2.1 · Minor Update
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 bg-emerald-400/10 text-emerald-300 border border-emerald-400/30 rounded-none uppercase">
                   Stable
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-display font-bold uppercase tracking-wider text-white">
-                Cosmetics Showcase & Packs Overhaul
+                Packs &amp; Rewards &amp; Reward History
               </h2>
             </div>
           </div>
@@ -88,24 +88,23 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Content Body */}
         <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar">
           <p className="text-sm text-neutral-300 leading-relaxed font-sans">
-            Welcome to <strong className="text-white">Rhystic Tracker v2.2.0</strong>! This release introduces an MTGA-style{" "}
-            <strong className="text-white">Cosmetics Overview</strong> with local Sleeve, Companion, and Sticker art extraction, a{" "}
-            <strong className="text-white">Cosmetics Previewer</strong> modal,{" "}
-            <strong className="text-white">In-Game Card Rewards & Wildcard</strong> tracking, and interactive{" "}
-            <strong className="text-white">Pack Analytics</strong>.
+            Welcome to <strong className="text-white">Rhystic Tracker v2.2.1</strong>! This update polishes{" "}
+            <strong className="text-white">Packs &amp; Rewards</strong> with reward-inclusive charts, tabbed{" "}
+            <strong className="text-white">Pack &amp; Card Reward History</strong> grouped by day, pinned centered
+            pagination, cosmetic in-game reward tracking, and reward-capture fixes.
           </p>
 
-          {/* First-launch Heads-Up for Cosmetics Sync */}
+          {/* First-launch Heads-Up for Cosmetic Sync */}
           <div className="p-3.5 bg-amber-500/10 border border-amber-400/40 rounded-none text-xs text-amber-100 leading-relaxed font-sans">
-            <strong className="text-amber-300 uppercase font-mono tracking-wider">Heads-Up for Cosmetic Art:</strong>{" "}
-            To display your Card Sleeves, Companions, Stickers, and Avatars, open{" "}
-            <strong className="text-white">Settings &rarr; Storage &rarr; Arena Cosmetics Asset Cache</strong> and click{" "}
-            <strong className="text-white">Synchronize Cosmetics</strong> once after updating.
+            <strong className="text-amber-300 uppercase font-mono tracking-wider">Recovered Reward:</strong>{" "}
+            The missed Midweek Magic reward (<strong className="text-white">Possession Engine</strong>) has been
+            backfilled and now appears in your daily reward history. Cosmetic in-game rewards also show there now —
+            click one to jump straight to it in Cosmetics.
           </div>
 
           {/* Feature Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {V22_FEATURES.map((feat) => (
+            {V221_FEATURES.map((feat) => (
               <div
                 key={feat.title}
                 className="p-3.5 bg-white/[0.02] border border-white/10 hover:border-white/20 transition-all flex flex-col gap-1.5 rounded-none"
@@ -140,7 +139,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Footer Actions */}
         <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex items-center justify-between gap-3 flex-wrap">
           <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">
-            Shown once on v2.1.0 · 17Lands Data (CC BY 4.0)
+            Shown once on v2.2.1 · 17Lands Data (CC BY 4.0)
           </span>
           <div className="flex items-center gap-2.5 flex-wrap">
             <button

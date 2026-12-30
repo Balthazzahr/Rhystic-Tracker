@@ -224,6 +224,7 @@ CREATE TABLE IF NOT EXISTS player_booster_openings (
     collation_id INTEGER,
     cards_opened_count INTEGER NOT NULL DEFAULT 0,
     wheel_rewards_json TEXT NOT NULL DEFAULT '[]',
+    cosmetic_rewards_json TEXT NOT NULL DEFAULT '[]',
     memory_update_key TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_player_booster_openings_timestamp ON player_booster_openings(timestamp);
@@ -1021,6 +1022,7 @@ pub struct BoosterOpeningDbRecord {
     pub collation_id: Option<i64>,
     pub cards_opened_count: u32,
     pub wheel_rewards: Vec<serde_json::Value>,
+    pub cosmetic_rewards: Vec<crate::parser::CosmeticRewardRecord>,
     pub memory_update_key: Option<String>,
 }
 
@@ -2123,6 +2125,7 @@ impl DatabaseManager {
             ("collation_id", "ALTER TABLE player_booster_openings ADD COLUMN collation_id INTEGER"),
             ("cards_opened_count", "ALTER TABLE player_booster_openings ADD COLUMN cards_opened_count INTEGER NOT NULL DEFAULT 0"),
             ("wheel_rewards_json", "ALTER TABLE player_booster_openings ADD COLUMN wheel_rewards_json TEXT NOT NULL DEFAULT '[]'"),
+            ("cosmetic_rewards_json", "ALTER TABLE player_booster_openings ADD COLUMN cosmetic_rewards_json TEXT NOT NULL DEFAULT '[]'"),
             ("memory_update_key", "ALTER TABLE player_booster_openings ADD COLUMN memory_update_key TEXT"),
         ] {
             let exists: Option<String> = sqlx::query_scalar(
@@ -3947,6 +3950,7 @@ impl DatabaseManager {
         }
         let details_json = serde_json::to_string(&details)?;
         let wheel_json = serde_json::to_string(&booster.wheel_rewards)?;
+        let cosmetics_json = serde_json::to_string(&booster.cosmetic_rewards)?;
         let opened = if is_reward {
             booster.cards_opened_count.max(details.len() as u32)
         } else {
@@ -3958,15 +3962,15 @@ impl DatabaseManager {
                 .max(details.len() as u32)
         };
         let stored_pack_count = if is_reward { 0i64 } else { booster.pack_count.max(1) as i64 };
-        let ph = vec!["?"; 16].join(", ");
-        let sql = format!("INSERT INTO player_booster_openings (timestamp, pack_id, cards_json, wildcards_json, vault_delta, set_code, pack_kind, pack_count, cards_detail_json, gold_awarded, gems_awarded, capture_source, collation_id, cards_opened_count, wheel_rewards_json, memory_update_key) VALUES ({ph})");
+        let ph = vec!["?"; 17].join(", ");
+        let sql = format!("INSERT INTO player_booster_openings (timestamp, pack_id, cards_json, wildcards_json, vault_delta, set_code, pack_kind, pack_count, cards_detail_json, gold_awarded, gems_awarded, capture_source, collation_id, cards_opened_count, wheel_rewards_json, cosmetic_rewards_json, memory_update_key) VALUES ({ph})");
         let res = sqlx::query(&sql)
             .bind(ts).bind(&booster.pack_id).bind(&cards_json).bind(&wildcards_json)
             .bind(booster.vault_progress_delta).bind(&booster.set_code).bind(&booster.pack_kind)
             .bind(stored_pack_count).bind(&details_json)
             .bind(booster.gold_awarded as i64).bind(booster.gems_awarded as i64)
             .bind(capture_source).bind(booster.collation_id.map(|v| v as i64))
-            .bind(opened as i64).bind(&wheel_json).bind(memory_update_key)
+            .bind(opened as i64).bind(&wheel_json).bind(&cosmetics_json).bind(memory_update_key)
             .execute(&self.pool).await?;
         let id = res.last_insert_rowid();
         if apply_collection {
@@ -4331,7 +4335,7 @@ impl DatabaseManager {
             r#"
             SELECT id, timestamp, pack_id, cards_json, wildcards_json, vault_delta,
                    set_code, pack_kind, pack_count, cards_detail_json, gold_awarded, gems_awarded,
-                   capture_source, collation_id, cards_opened_count, wheel_rewards_json, memory_update_key
+                   capture_source, collation_id, cards_opened_count, wheel_rewards_json, cosmetic_rewards_json, memory_update_key
             FROM player_booster_openings
             ORDER BY id DESC LIMIT ?
             "#
@@ -4379,6 +4383,9 @@ impl DatabaseManager {
                 cards_opened_count: r.try_get::<i64, _>("cards_opened_count").unwrap_or(0).max(0) as u32,
                 wheel_rewards: r.try_get::<String, _>("wheel_rewards_json").ok()
                     .and_then(|s| serde_json::from_str::<Vec<serde_json::Value>>(&s).ok())
+                    .unwrap_or_default(),
+                cosmetic_rewards: r.try_get::<String, _>("cosmetic_rewards_json").ok()
+                    .and_then(|s| serde_json::from_str::<Vec<crate::parser::CosmeticRewardRecord>>(&s).ok())
                     .unwrap_or_default(),
                 memory_update_key: r.try_get::<Option<String>, _>("memory_update_key").ok().flatten(),
             });
@@ -8866,6 +8873,7 @@ mod tests {
                 "wheel": "uncommon", "reward": "uncommon_wildcard", "count": 1,
                 "position_before": 1, "position_after": 2, "completed": true
             })],
+            cosmetic_rewards: Vec::new(),
         };
         let id = db.record_memory_booster_opening(&rec, "mem-key-1", "memory").await.unwrap();
         assert!(id.is_some());

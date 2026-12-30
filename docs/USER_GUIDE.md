@@ -1,6 +1,6 @@
 # Rhystic Tracker — Official User Manual & Setup Guide
 
-Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v2.2.0**. This document explains how Rhystic Tracker operates under the hood, how to configure your Linux, macOS, or Windows environment, how to use every feature and analytical tool (including the **v2.2.0 Cosmetics Showcase & Packs Overhaul**, **v2.1.0 Collection Completion & Arena Achievements**, and **v2.0.0 Live Draft Helper**), and how to troubleshoot common questions.
+Welcome to the comprehensive user manual and setup guide for **Rhystic Tracker v2.2.1**. This document explains how Rhystic Tracker operates under the hood, how to configure your Linux, macOS, or Windows environment, how to use every feature and analytical tool (including the **v2.2.1 Packs & Rewards / Reward History polish**, **v2.2.0 Cosmetics Showcase & Packs Overhaul**, **v2.1.0 Collection Completion & Arena Achievements**, and **v2.0.0 Live Draft Helper**), and how to troubleshoot common questions.
 
 ---
 
@@ -543,11 +543,11 @@ Live Library Sync memory reading is currently **Linux-only**; macOS and Windows 
 
 ### Packs, Cosmetics, Collection Completion & Arena Achievements (v2.1.0)
 
-#### 📦 Packs, In-Game Rewards & Pack/Reward History
-The **Packs** sidebar page tracks booster openings from MTGA's `Player.log` (`CrackBoostersV3` / `cardsOpened`) and, on Linux, directly from memory `inventory_updates` (`Booster Open` source 23), collection diffs, wildcard wheel crossings, Vault progress, gem deltas, and **In-Game Card Rewards** (Mastery Track / event rewards) via Live Library Sync.
+#### 📦 Packs & Rewards, In-Game Rewards & Pack/Reward History
+The **Packs & Rewards** sidebar page tracks booster openings from MTGA's `Player.log` (`CrackBoostersV3` / `cardsOpened`) and, on Linux, directly from memory `inventory_updates` (`Booster Open` source 23), collection diffs, wildcard wheel crossings, Vault progress, gem deltas, and **In-Game Rewards** (Mastery Track, daily wins, and event card/wildcard/cosmetic rewards) via Live Library Sync.
 - **Unopened Packs & Progress:** Displays unopened boosters plus taller Uncommon/Rare-Mythic wildcard wheels, Vault progress, and Golden Pack progress.
-- **Pack Openings Analytics:** Shared 7D/30D/90D/1Y/All filter; 4 visual telemetry cards; per-set stacked **Packs Opened Over Time** chart (Day/Week/Month/Year); **Card Rarity Breakdown** with clickable purple **Wildcards** drill-down; **Pulls by Color Identity** (with vintage gold-foil clickable **Multicolor** pair drill-down) & **Card Type** toggle; **By Set Breakdown** and 17Lands GIH WR weighted **Top Pulls** in the right sidebar.
-- **Pack & Card Reward History:** Click the **Pack & Card Reward History** button next to the **Pack Openings** heading to open the paginated history sub-view with **Packs Only**, **In-Game Rewards**, **Wildcards**, **Rares / Mythics**, and **Duplicates** filters. Click any opening for the full detail modal.
+- **Pack Openings Analytics:** Shared 7D/30D/90D/1Y/All filter; 4 visual telemetry cards; per-set stacked **Packs & Rewards Over Time** chart (Day/Week/Month/Year) where in-game rewards fill 1/8 pack per item in purple and set colors match the Mastery Pass theme engine; **Card Rarity Breakdown** with clickable purple **Wildcards** drill-down; **Pulls by Color Identity** (with vintage gold-foil clickable **Multicolor** pair drill-down) & **Card Type** toggle; **By Set Breakdown** and 17Lands GIH WR weighted **Top Pulls** in the right sidebar.
+- **Pack & Card Reward History:** Switch to the **Pack & Card Reward History** tab next to **Pack Openings**. Daily Wins and In-Game Rewards are combined into one section per day beneath full-day dotted separators, with horizontal tiles and inline source labels (`Daily Win` / `In-Game Reward`), filters (**Packs Only**, **Rewards**, **Wildcards**, **Rares / Mythics**, **Duplicates**), 5 entries per page, and a pinned centered pagination footer. Click pack openings for the detail modal; click reward cards for Card Inspector or cosmetics to jump to their focused Cosmetics tab and previewer.
 
 #### 🎨 Cosmetics & Synchronize Cosmetics
 Click **Cosmetics** in the sidebar (directly under Packs).

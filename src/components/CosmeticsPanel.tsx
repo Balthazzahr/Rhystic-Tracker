@@ -51,8 +51,18 @@ interface CosmeticsResponse {
   equipped: Equipped;
 }
 
+export interface CosmeticFocusTarget {
+  kind: string;
+  item_id: string;
+  name?: string | null;
+  art_id?: number | null;
+  variant?: string | null;
+  token?: number;
+}
+
 interface CosmeticsPanelProps {
   palette: any;
+  focus?: CosmeticFocusTarget | null;
 }
 
 const KIND_ORDER = ['overview', 'sleeve', 'avatar', 'pet', 'title', 'sticker', 'emote', 'style'];
@@ -842,7 +852,7 @@ const CosmeticPreviewModal: React.FC<{
   );
 };
 
-export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
+export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }) => {
   const [data, setData] = useState<CosmeticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -851,6 +861,13 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
   const [ownershipFilter, setOwnershipFilter] = useState<'owned' | 'unowned' | 'all'>('owned');
   const [styleFilter, setStyleFilter] = useState<'all' | 'parallax' | 'alternate'>('all');
   const [page, setPage] = useState(1);
+  const [focusFilter, setFocusFilter] = useState<{
+    kind: string;
+    item_id: string;
+    art_id?: number | null;
+    variant?: string | null;
+  } | null>(null);
+  const appliedFocusRef = useRef<string | number | null>(null);
   const [styleArtUrls, setStyleArtUrls] = useState<Record<string, string>>({});
   const [previewTarget, setPreviewTarget] = useState<{
     item: CosmeticItem;
@@ -916,6 +933,45 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
   const items = data?.items ?? [];
   const unlocks = data?.unlocks ?? [];
   const equipped = data?.equipped;
+
+  // Apply a reward-focus target (from Packs & Rewards) once the inventory loads.
+  useEffect(() => {
+    if (!focus) return;
+    const token =
+      focus.token ?? `${focus.kind}:${focus.item_id}:${focus.art_id ?? ''}:${focus.variant ?? ''}`;
+    if (appliedFocusRef.current === token) return;
+    if (loading && items.length === 0) return;
+    const found = items.find(
+      (it) =>
+        it.kind === focus.kind &&
+        (it.item_id === focus.item_id ||
+          (focus.art_id != null &&
+            it.art_id === focus.art_id &&
+            (!focus.variant || it.variant === focus.variant)))
+    );
+    const targetKind = found
+      ? effectiveKind(found)
+      : focus.kind === 'emote'
+        ? 'emote'
+        : focus.kind;
+    setKindFilter(KIND_INFO[targetKind] ? targetKind : 'overview');
+    setOwnershipFilter('owned');
+    setStyleFilter('all');
+    setSearch('');
+    setPage(1);
+    setFocusFilter(
+      found
+        ? { kind: found.kind, item_id: found.item_id, art_id: found.art_id, variant: found.variant }
+        : {
+            kind: focus.kind,
+            item_id: focus.item_id,
+            art_id: focus.art_id ?? null,
+            variant: focus.variant ?? null,
+          }
+    );
+    setPreviewTarget(null);
+    appliedFocusRef.current = token;
+  }, [focus, items, loading]);
 
   const displayLookup = useMemo(() => {
     const map = new Map<string, string>();
@@ -991,6 +1047,15 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = items.filter((it) => {
+      if (focusFilter) {
+        const sameKind = it.kind === focusFilter.kind;
+        const sameItem =
+          it.item_id === focusFilter.item_id ||
+          (focusFilter.art_id != null &&
+            it.art_id === focusFilter.art_id &&
+            (!focusFilter.variant || it.variant === focusFilter.variant));
+        return sameKind && sameItem;
+      }
       if (!matchesKind(it, kindFilter)) return false;
       if (kindFilter === 'style') {
         if (!isOwned(it)) return false;
@@ -1013,7 +1078,7 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
       if (a.owned !== b.owned) return a.owned ? -1 : 1;
       return displayNameOf(a).localeCompare(displayNameOf(b)) || a.item_id.localeCompare(b.item_id);
     });
-  }, [items, search, kindFilter, ownershipFilter, styleFilter]);
+  }, [items, search, kindFilter, ownershipFilter, styleFilter, focusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -1068,6 +1133,12 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
   }, [pageItems, kindFilter]);
 
   const accent = palette?.accent || '#A855F7';
+  const focusedItem = focusFilter
+    ? items.find((it) => it.kind === focusFilter.kind && it.item_id === focusFilter.item_id) || null
+    : null;
+  const focusedLabel = focusedItem
+    ? displayNameOf(focusedItem)
+    : focus?.name || focusFilter?.item_id || '';
 
   return (
     <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-hidden">
@@ -1075,14 +1146,24 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
       <div className="shrink-0 flex flex-col gap-2 bg-neutral-950 border border-white/10 px-3 py-2">
         <div className="flex items-center gap-2 flex-wrap">
           {kindFilter !== 'overview' && (
-            <GlassSearchInput placeholder={`Search ${KIND_INFO[kindFilter]?.label?.toLowerCase() || 'cosmetics'}...`} value={search} onChange={setSearch} />
+            <GlassSearchInput
+              placeholder={`Search ${KIND_INFO[kindFilter]?.label?.toLowerCase() || 'cosmetics'}...`}
+              value={search}
+              onChange={(value) => {
+                setFocusFilter(null);
+                setSearch(value);
+              }}
+            />
           )}
           <div className="flex items-center gap-0.5 flex-wrap">
             {KIND_ORDER.map((k) => (
               <button
                 key={k}
                 type="button"
-                onClick={() => setKindFilter(k)}
+                onClick={() => {
+                  setFocusFilter(null);
+                  setKindFilter(k);
+                }}
                 className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer rounded-none border ${
                   kindFilter === k
                     ? 'border-amber-400/50 bg-amber-500/10 text-amber-200 font-bold'
@@ -1116,7 +1197,10 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setStyleFilter(id)}
+                  onClick={() => {
+                    setFocusFilter(null);
+                    setStyleFilter(id);
+                  }}
                   className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
                     styleFilter === id
                       ? 'border-amber-400/50 bg-amber-500/10 text-amber-200 font-bold'
@@ -1139,7 +1223,10 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setOwnershipFilter(id)}
+                  onClick={() => {
+                    setFocusFilter(null);
+                    setOwnershipFilter(id);
+                  }}
                   className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
                     ownershipFilter === id
                       ? 'border-amber-400/50 bg-amber-500/10 text-amber-200 font-bold'
@@ -1154,6 +1241,25 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
         </div>
         )}
       </div>
+
+      {focusFilter && (
+        <div className="shrink-0 border border-fuchsia-400/40 bg-fuchsia-500/10 px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0">
+            <Sparkles className="w-3.5 h-3.5 text-fuchsia-300 shrink-0" />
+            <span className="text-[10px] font-mono uppercase tracking-wider text-fuchsia-200 truncate">
+              Reward focus: {focusedLabel}{KIND_INFO[kindFilter]?.label ? ` · ${KIND_INFO[kindFilter].label}` : ''}
+            </span>
+            <span className="text-[10px] font-sans text-neutral-400 hidden sm:inline">Click the tile to preview.</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFocusFilter(null)}
+            className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border border-fuchsia-400/40 hover:bg-fuchsia-500/20 text-fuchsia-100 cursor-pointer rounded-none transition-colors"
+          >
+            Show all {KIND_INFO[kindFilter]?.label || 'items'}
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="py-24 text-center text-xs font-mono uppercase tracking-wider text-neutral-500">
@@ -1537,7 +1643,11 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette }) => {
           item={previewTarget.item}
           equipped={equippedKeys.has(`${previewTarget.item.kind}:${previewTarget.item.item_id}`)}
           thumbUrl={previewTarget.thumbUrl}
-          styleUrl={previewTarget.styleUrl}
+          styleUrl={
+            previewTarget.item.kind === 'style' && previewTarget.item.art_id != null
+              ? styleArtUrls[String(previewTarget.item.art_id)] || previewTarget.styleUrl
+              : previewTarget.styleUrl
+          }
           onClose={() => setPreviewTarget(null)}
         />
       )}

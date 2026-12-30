@@ -4,8 +4,9 @@
 
 use crate::db::{DatabaseManager, EconomySnapshotRecord};
 use crate::memread::{Section, Snapshot};
-use crate::parser::{BoosterCardDetail, BoosterOpeningRecord};
-use std::collections::{BTreeMap, HashMap};
+use crate::parser::{BoosterCardDetail, BoosterOpeningRecord, CosmeticRewardRecord};
+use sqlx::Row;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub async fn capture_memory_booster_openings(
     db: &DatabaseManager,
@@ -184,6 +185,7 @@ pub async fn capture_memory_booster_openings(
         collation_id,
         cards_opened_count,
         wheel_rewards,
+        cosmetic_rewards: Vec::new(),
     };
     let batch_key = keys.join(",");
     match db
@@ -203,6 +205,171 @@ pub async fn capture_memory_booster_openings(
 /// draft/sealed card pools, basic land grants, starter decks, cleanup).
 const NON_REWARD_SOURCES: &[i32] = &[19, 22, 23, 24, 33, 37];
 
+/// Store/purchase sources that should never be classified as in-game rewards.
+const PURCHASE_SOURCES: &[i32] = &[11, 12, 13, 21, 30];
+
+fn classify_vanity_kind(raw: &str) -> &'static str {
+    let lower = raw.to_lowercase();
+    if lower.starts_with("cardback_") || lower.starts_with("cardback") {
+        "sleeve"
+    } else if lower.starts_with("avatar_") {
+        "avatar"
+    } else if lower.starts_with("title_") || lower.contains("/titles/") || lower.contains("title/") {
+        "title"
+    } else if lower.starts_with("phrase_")
+        || lower.starts_with("sticker_")
+        || lower.starts_with("achievements_")
+        || lower.contains("emote")
+        || lower.contains("sticker")
+    {
+        "emote"
+    } else {
+        "pet"
+    }
+}
+
+/// Collect cosmetics newly added between the previous `cosmetic_inventory`
+/// snapshot and the current memory snapshot (plus any fresh reward update
+/// deltas), so non-card rewards like card styles/pets render as rewards.
+async fn collect_new_cosmetic_rewards(
+    db: &DatabaseManager,
+    snapshot: &Snapshot,
+    fresh_updates: &[crate::db::InventoryUpdateRecord],
+    skip_for_purchase: bool,
+) -> Vec<CosmeticRewardRecord> {
+    let existing_rows = sqlx::query("SELECT kind, item_id FROM cosmetic_inventory")
+        .fetch_all(db.pool())
+        .await
+        .unwrap_or_default();
+    if existing_rows.is_empty() || skip_for_purchase {
+        return Vec::new();
+    }
+    let mut existing: HashSet<(String, String)> = existing_rows
+        .iter()
+        .map(|r| {
+            let kind: String = r.get("kind");
+            let item_id: String = r.get("item_id");
+            (kind, item_id)
+        })
+        .collect();
+    // Also treat cosmetics already captured in reward history as seen, so a
+    // delayed full cosmetics snapshot cannot log the same reward twice.
+    if let Ok(rows) = sqlx::query(
+        "SELECT cosmetic_rewards_json FROM player_booster_openings \
+         WHERE pack_kind = 'reward' AND cosmetic_rewards_json IS NOT NULL AND cosmetic_rewards_json != '[]'",
+    )
+    .fetch_all(db.pool())
+    .await
+    {
+        for r in rows {
+            let raw: String = r.try_get("cosmetic_rewards_json").unwrap_or_default();
+            if let Ok(list) = serde_json::from_str::<Vec<CosmeticRewardRecord>>(&raw) {
+                for c in list {
+                    existing.insert((c.kind, c.item_id));
+                }
+            }
+        }
+    }
+
+    let snapshot_items: Vec<crate::parser::CosmeticEntryRecord> =
+        if let Section::Ok { data } = &snapshot.cosmetics {
+            crate::memory_sync::map_cosmetics(data)
+                .map(|(items, _)| items)
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+
+    let mut out: Vec<CosmeticRewardRecord> = Vec::new();
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    let mut push_unique = |rec: CosmeticRewardRecord| {
+        let key = (rec.kind.clone(), rec.item_id.clone());
+        if existing.contains(&key) || !seen.insert(key) {
+            return;
+        }
+        out.push(rec);
+    };
+
+    for it in &snapshot_items {
+        push_unique(CosmeticRewardRecord {
+            kind: it.kind.clone(),
+            item_id: it.item_id.clone(),
+            name: it.name.clone(),
+            art_id: it.art_id,
+            variant: it.variant.clone(),
+        });
+    }
+
+    // Fresh reward update deltas can reveal cosmetics even when the full
+    // cosmetics section was unavailable for this snapshot.
+    for u in fresh_updates {
+        for skin in &u.art_skins_added {
+            let ccv = skin.ccv.trim();
+            let matched = snapshot_items.iter().find(|it| {
+                it.kind == "style"
+                    && it.art_id == Some(skin.art_id)
+                    && (ccv.is_empty() || it.variant.as_deref() == Some(ccv))
+            });
+            let rec = if let Some(it) = matched {
+                CosmeticRewardRecord {
+                    kind: "style".to_string(),
+                    item_id: it.item_id.clone(),
+                    name: it.name.clone(),
+                    art_id: it.art_id.or(Some(skin.art_id)),
+                    variant: it.variant.clone(),
+                }
+            } else {
+                let item_id = if ccv.is_empty() {
+                    skin.art_id.to_string()
+                } else {
+                    format!("{}.{}", skin.art_id, ccv)
+                };
+                CosmeticRewardRecord {
+                    kind: "style".to_string(),
+                    item_id,
+                    name: None,
+                    art_id: Some(skin.art_id),
+                    variant: (!ccv.is_empty()).then(|| ccv.to_string()),
+                }
+            };
+            push_unique(rec);
+        }
+        for raw in &u.vanity_items_added {
+            let raw_trim = raw.trim();
+            if raw_trim.is_empty() {
+                continue;
+            }
+            let matched = snapshot_items.iter().find(|it| {
+                it.kind != "style"
+                    && (it.item_id == raw_trim
+                        || (it.kind == "pet"
+                            && it.item_id.starts_with(&format!("{}.", raw_trim))))
+            });
+            let rec = if let Some(it) = matched {
+                CosmeticRewardRecord {
+                    kind: it.kind.clone(),
+                    item_id: it.item_id.clone(),
+                    name: it.name.clone(),
+                    art_id: None,
+                    variant: it.variant.clone(),
+                }
+            } else {
+                CosmeticRewardRecord {
+                    kind: classify_vanity_kind(raw_trim).to_string(),
+                    item_id: raw_trim.to_string(),
+                    name: None,
+                    art_id: None,
+                    variant: None,
+                }
+            };
+            push_unique(rec);
+        }
+    }
+
+    out.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.item_id.cmp(&b.item_id)));
+    out
+}
+
 /// Reconstructs In-Game Reward (IGR) card & wildcard grants (Mastery Pass,
 /// Daily/Weekly Wins, Events, Ranked Season, Mail, Vault) when no booster pack
 /// was opened in the sync.
@@ -213,6 +380,7 @@ pub async fn capture_memory_in_game_rewards(
     after: &EconomySnapshotRecord,
     before_collection: &HashMap<i64, i64>,
     after_collection: &HashMap<i64, i64>,
+    sync_at: &str,
 ) -> usize {
     let before_packs: u32 = before.boosters.iter().map(|b| b.count).sum();
     let after_packs: u32 = after.boosters.iter().map(|b| b.count).sum();
@@ -260,14 +428,13 @@ pub async fn capture_memory_in_game_rewards(
     };
     let gems_awarded = after.gems.saturating_sub(before.gems);
 
-    if cards_detail.is_empty() && total_wc == 0 {
-        return 0;
-    }
-
-    // Inspect recent inventory updates for source attribution & non-reward filtering.
+    // Inspect recent inventory updates for source attribution & non-reward
+    // filtering. Memory's `_updates` feed can keep returning stale historical
+    // entries from earlier sessions, so only updates that have not already been
+    // persisted in `inventory_updates` are treated as fresh attribution.
     let mut reward_label: Option<String> = None;
-    let mut update_keys: Vec<String> = Vec::new();
-    let mut saw_existing_igr = false;
+    let mut fresh_updates: Vec<crate::db::InventoryUpdateRecord> = Vec::new();
+    let mut cosmetic_purchase = false;
     if let Section::Ok { data } = &snapshot.inventory_updates {
         if let Ok(updates) = crate::memory_sync::map_inventory_updates(data) {
             for u in &updates {
@@ -279,26 +446,42 @@ pub async fn capture_memory_in_game_rewards(
                     }
                     continue;
                 }
-                let exists: Option<i64> = sqlx::query_scalar(
-                    "SELECT id FROM player_booster_openings WHERE memory_update_key = ? LIMIT 1",
+                let seen: Option<String> = sqlx::query_scalar(
+                    "SELECT update_key FROM inventory_updates WHERE update_key = ? LIMIT 1",
                 )
-                .bind(format!("igr:{}", u.update_key))
+                .bind(&u.update_key)
                 .fetch_optional(db.pool())
                 .await
                 .ok()
                 .flatten();
-                if exists.is_some() {
-                    saw_existing_igr = true;
+                if seen.is_some() {
+                    continue;
+                }
+                if PURCHASE_SOURCES.contains(&u.source) {
+                    cosmetic_purchase = true;
                     continue;
                 }
                 if reward_label.is_none() && u.source != 0 {
                     reward_label = Some(u.source_label.clone());
                 }
-                update_keys.push(u.update_key.clone());
+                fresh_updates.push(u.clone());
             }
         }
     }
-    if saw_existing_igr && update_keys.is_empty() {
+
+    // In-game rewards can be non-card cosmetics (e.g. the final Midweek Magic
+    // reward card style/pet). Include newly observed cosmetics, but never
+    // classify store purchases as rewards.
+    let currency_spent = after.gems < before.gems || after.gold < before.gold;
+    let cosmetic_rewards = collect_new_cosmetic_rewards(
+        db,
+        snapshot,
+        &fresh_updates,
+        currency_spent || cosmetic_purchase,
+    )
+    .await;
+
+    if cards_detail.is_empty() && total_wc == 0 && cosmetic_rewards.is_empty() {
         return 0;
     }
 
@@ -315,23 +498,28 @@ pub async fn capture_memory_in_game_rewards(
     }
 
     let source_label = reward_label.unwrap_or_else(|| "In-Game Reward".to_string());
-    let batch_key = if !update_keys.is_empty() {
-        format!("igr:{}", update_keys.join(","))
-    } else {
-        format!(
-            "igr:{}:{}:{},{},{},{}",
-            after.timestamp,
-            cards_added
-                .iter()
-                .map(|g| g.to_string())
-                .collect::<Vec<_>>()
-                .join("-"),
-            wc_c,
-            wc_u,
-            wc_r,
-            wc_m
-        )
-    };
+    // Always include the fresh sync timestamp plus the captured delta so a
+    // stale/repeated inventory update can never collide with an earlier reward
+    // and silently drop a new one.
+    let cosmetics_fp = cosmetic_rewards
+        .iter()
+        .map(|c| format!("{}:{}", c.kind, c.item_id))
+        .collect::<Vec<_>>()
+        .join("|");
+    let batch_key = format!(
+        "igr:{}:{}:{},{},{},{}:{}",
+        sync_at,
+        cards_added
+            .iter()
+            .map(|g| g.to_string())
+            .collect::<Vec<_>>()
+            .join("-"),
+        wc_c,
+        wc_u,
+        wc_r,
+        wc_m,
+        cosmetics_fp
+    );
 
     let record = BoosterOpeningRecord {
         pack_id: Some(source_label),
@@ -347,6 +535,7 @@ pub async fn capture_memory_in_game_rewards(
         gems_awarded,
         collation_id: None,
         wheel_rewards: Vec::new(),
+        cosmetic_rewards,
     };
 
     match db
@@ -366,7 +555,10 @@ pub async fn capture_memory_in_game_rewards(
 mod tests {
     use super::*;
     use crate::db::{BoosterPackDto, DatabaseManager, EconomySnapshotRecord};
-    use crate::memread::{InventoryUpdatesSection, MemoryBoosterChange, MemoryInventoryUpdate};
+    use crate::memread::{
+        CosmeticsSection, InventoryUpdatesSection, MemoryBoosterChange, MemoryCardStyle,
+        MemoryCosmeticItem, MemoryInventoryUpdate,
+    };
     use std::collections::BTreeMap;
 
     fn err<T>() -> Section<T> {
@@ -441,7 +633,7 @@ mod tests {
         let after = eco(2, 1, 154, 1, 2205);
         let before_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1)]).into_iter().collect();
         let after_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1), (202, 1)]).into_iter().collect();
-        let count = capture_memory_in_game_rewards(&db, &snapshot, &before, &after, &before_coll, &after_coll).await;
+        let count = capture_memory_in_game_rewards(&db, &snapshot, &before, &after, &before_coll, &after_coll, "2026-12-29T23:16:55Z").await;
         assert_eq!(count, 1);
         let rows = db.get_recent_booster_openings(5).await.unwrap();
         assert_eq!(rows.len(), 1);
@@ -452,8 +644,80 @@ mod tests {
         assert_eq!(rows[0].cards, vec![202]);
         assert!(rows[0].cards_detail[0].is_first);
         // Idempotent on second sync.
-        let again = capture_memory_in_game_rewards(&db, &snapshot, &before, &after, &before_coll, &after_coll).await;
+        let again = capture_memory_in_game_rewards(&db, &snapshot, &before, &after, &before_coll, &after_coll, "2026-12-29T23:16:55Z").await;
         assert_eq!(again, 0);
+    }
+
+    #[tokio::test]
+    async fn stale_inventory_update_keys_do_not_drop_second_reward() {
+        let db = DatabaseManager::init().await.unwrap();
+        // Simulate stale memory `_updates` entries already persisted earlier in
+        // the day. Both reward captures see the same update list, but the
+        // second reward must still be recorded with a distinct key.
+        let stale_updates = InventoryUpdatesSection {
+            updates: vec![MemoryInventoryUpdate {
+                source: 2, // Daily Win
+                xp_gained: 25,
+                ..Default::default()
+            }],
+        };
+        let mapped = crate::memory_sync::map_inventory_updates(&stale_updates).unwrap();
+        db.insert_inventory_updates(&mapped, "memory").await.unwrap();
+        let snapshot = Snapshot {
+            pid: Some(1), fatal: None,
+            collection: err(), inventory: err(), rank: err(), quests: err(),
+            reward_tracks: err(), mastery_rewards: err(), periodic_rewards: err(),
+            mastery_progress: err(), arena_achievements: err(), arena_decks: err(),
+            cosmetics: err(),
+            inventory_updates: Section::Ok { data: stale_updates },
+        };
+        let before = eco(2, 1, 154, 1, 2205);
+        let after = eco(2, 1, 154, 1, 2205);
+        let before_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1)]).into_iter().collect();
+        let after_coll_1: HashMap<i64, i64> =
+            BTreeMap::from([(100, 1), (94879, 1)]).into_iter().collect();
+        let first = capture_memory_in_game_rewards(
+            &db,
+            &snapshot,
+            &before,
+            &after,
+            &before_coll,
+            &after_coll_1,
+            "2026-12-29T23:16:55Z",
+        )
+        .await;
+        assert_eq!(first, 1);
+
+        let after_coll_2: HashMap<i64, i64> =
+            BTreeMap::from([(100, 1), (94879, 1), (94856, 1)]).into_iter().collect();
+        let second = capture_memory_in_game_rewards(
+            &db,
+            &snapshot,
+            &before,
+            &after,
+            &after_coll_1,
+            &after_coll_2,
+            "2026-12-29T23:32:31Z",
+        )
+        .await;
+        assert_eq!(second, 1);
+
+        let rows = db.get_recent_booster_openings(5).await.unwrap();
+        assert_eq!(rows.len(), 2);
+        let first_row = rows.iter().find(|r| r.cards == vec![94879]).expect("first reward row");
+        let second_row = rows.iter().find(|r| r.cards == vec![94856]).expect("second reward row");
+        assert_eq!(first_row.pack_id.as_deref(), Some("In-Game Reward"));
+        assert_eq!(second_row.pack_id.as_deref(), Some("In-Game Reward"));
+        let keys: Vec<String> = sqlx::query_scalar(
+            "SELECT memory_update_key FROM player_booster_openings ORDER BY id",
+        )
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(keys.len(), 2);
+        assert_ne!(keys[0], keys[1]);
+        assert!(keys[0].starts_with("igr:2026-12-29T23:16:55Z:"));
+        assert!(keys[1].starts_with("igr:2026-12-29T23:32:31Z:"));
     }
 
     #[tokio::test]
@@ -472,7 +736,89 @@ mod tests {
         after.wc_uncommon = 153;
         let before_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1)]).into_iter().collect();
         let after_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1), (205, 1)]).into_iter().collect();
-        let count = capture_memory_in_game_rewards(&db, &snapshot, &before, &after, &before_coll, &after_coll).await;
+        let count = capture_memory_in_game_rewards(&db, &snapshot, &before, &after, &before_coll, &after_coll, "2026-12-29T23:16:55Z").await;
         assert_eq!(count, 0);
+    }
+
+    #[tokio::test]
+    async fn captures_cosmetic_rewards_from_new_cosmetics_snapshot() {
+        let db = DatabaseManager::init().await.unwrap();
+        // Seed a previous cosmetics inventory so the sync has a baseline.
+        let initial = vec![crate::parser::CosmeticEntryRecord {
+            kind: "pet".to_string(),
+            item_id: "INIT_Pet".to_string(),
+            ..Default::default()
+        }];
+        db.sync_cosmetics(&initial, None, "memory").await.unwrap();
+
+        let snapshot = Snapshot {
+            pid: Some(1), fatal: None,
+            collection: err(), inventory: err(), rank: err(), quests: err(),
+            reward_tracks: err(), mastery_rewards: err(), periodic_rewards: err(),
+            mastery_progress: err(), arena_achievements: err(), arena_decks: err(),
+            cosmetics: Section::Ok { data: CosmeticsSection {
+                art_styles: vec![MemoryCardStyle {
+                    id: "12345.ALT".to_string(),
+                    art_id: 12345,
+                    variant: "ALT".to_string(),
+                    explicit_grp_ids: vec![],
+                    acquisition_flags: 0,
+                }],
+                avatars: vec![],
+                pets: vec![
+                    MemoryCosmeticItem { id: "INIT_Pet".to_string(), ..Default::default() },
+                    MemoryCosmeticItem {
+                        id: "MWM_Pet".to_string(),
+                        name: Some("MWM Pet".to_string()),
+                        variant: Some("Level1".to_string()),
+                        ..Default::default()
+                    },
+                ],
+                sleeves: vec![], emotes: vec![], titles: vec![],
+                equipped: Default::default(),
+            } },
+            inventory_updates: err(),
+        };
+        let before = eco(2, 1, 154, 1, 2205);
+        let after = eco(2, 1, 154, 1, 2205);
+        let before_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1)]).into_iter().collect();
+        let after_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1)]).into_iter().collect();
+        let count = capture_memory_in_game_rewards(
+            &db,
+            &snapshot,
+            &before,
+            &after,
+            &before_coll,
+            &after_coll,
+            "2026-12-31T02:00:00Z",
+        )
+        .await;
+        assert_eq!(count, 1);
+        let rows = db.get_recent_booster_openings(5).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].pack_kind.as_deref(), Some("reward"));
+        assert_eq!(rows[0].pack_id.as_deref(), Some("In-Game Reward"));
+        assert!(rows[0].cards.is_empty());
+        assert_eq!(rows[0].cards_opened_count, 0);
+        assert_eq!(rows[0].cosmetic_rewards.len(), 2);
+        assert_eq!(rows[0].cosmetic_rewards[0].kind, "pet");
+        assert_eq!(rows[0].cosmetic_rewards[0].item_id, "MWM_Pet");
+        assert_eq!(rows[0].cosmetic_rewards[0].name.as_deref(), Some("MWM Pet"));
+        assert_eq!(rows[0].cosmetic_rewards[1].kind, "style");
+        assert_eq!(rows[0].cosmetic_rewards[1].item_id, "12345.ALT");
+        assert_eq!(rows[0].cosmetic_rewards[1].art_id, Some(12345));
+
+        // Idempotent once the snapshot no longer differs.
+        let again = capture_memory_in_game_rewards(
+            &db,
+            &snapshot,
+            &before,
+            &after,
+            &before_coll,
+            &after_coll,
+            "2026-12-31T02:00:00Z",
+        )
+        .await;
+        assert_eq!(again, 0);
     }
 }

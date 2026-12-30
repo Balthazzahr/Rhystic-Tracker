@@ -304,6 +304,7 @@ pub async fn get_pack_openings(limit: Option<i64>) -> Result<serde_json::Value, 
                         .max(o.cards.len() as u32)
                 },
                 "wheel_rewards": o.wheel_rewards,
+                "cosmetic_rewards": o.cosmetic_rewards,
             })
         })
         .collect();

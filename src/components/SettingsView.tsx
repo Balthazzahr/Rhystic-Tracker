@@ -763,7 +763,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { value: 'matches', label: 'Match History' },
     { value: 'ranked', label: 'Ranked Ladder' },
     { value: 'decks', label: 'Deck Library' },
-    { value: 'pack_openings', label: 'Packs' },
+    { value: 'pack_openings', label: 'Packs & Rewards' },
     { value: 'cosmetics', label: 'Cosmetics' },
     { value: 'collection', label: 'Card Library / Collection' },
     { value: 'achievements', label: 'Achievements (Trophy Case)' },

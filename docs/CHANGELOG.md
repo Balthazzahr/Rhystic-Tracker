@@ -2,6 +2,29 @@
 
 All notable changes to Rhystic Tracker are documented here.
 
+## [2.2.1] - 2026-12-30 — 📦 Packs & Rewards Polish, Reward History & Cosmetic Rewards
+
+### 📦 Packs & Rewards
+- **Packs & Rewards Section:** Renamed **Packs** → **Packs & Rewards** in the sidebar, page title, and startup-tab settings, with a wider expanded sidebar (`240px`).
+- **Rewards in Packs & Rewards Over Time:** In-game rewards (cards, wildcards, and cosmetics) now fill **1/8 pack per item** as a reserved purple segment with legend/tooltip breakdown; total pack-equivalent labels include rewards.
+- **Mastery-Matched Set Colors:** Pack segment colors now use the same Scryfall-derived `setThemeEngine` palette as the Mastery Pass (e.g. Star Trek copper); any purple-range set accent is shifted out of the reserved purple band.
+- **Tabbed Workspace & New History Icon:** Pack Openings and **Pack & Card Reward History** are now persistent tabs with a new custom `RewardHistoryGlyph` next to the existing pack glyph; the old History/Back buttons were removed.
+
+### 🗂️ Pack & Card Reward History
+- **Combined Daily Rewards:** Daily Wins and In-Game Rewards are rolled up per local calendar day into one **Daily Wins and In-Game Rewards** section with combined card/wildcard/cosmetic totals.
+- **Horizontal Reward Tiles:** Rewards flow horizontally in a wrapping row with the source (`Daily Win` / `In-Game Reward`) shown inline next to rarity instead of purple source badges.
+- **Full-Day Separators:** Every day gets a background-free heading (`Monday, 28th December 2026`) with a subtle dotted rule extending across the row; day headers repeat cleanly across pages.
+- **5 Entries Per Page & Pinned Footer:** History is locked to **5 entries per page**; the footer bar stays pinned to the bottom of the history view regardless of content height, with centered Prev / Page / Next pagination and a `5 entries / page` hint.
+
+### 🎁 Reward Capture & In-Game Cosmetics
+- **Fixed Stale-Key Reward Drops:** In-game reward captures now use collision-proof keys (`sync_at` + delta + cosmetic fingerprint) and only attribute labels from genuinely fresh inventory updates. Fixed the dropped **Possession Engine** reward from the second Midweek Magic win (locally backfilled).
+- **Cosmetic In-Game Rewards:** In-game rewards that are not cards (card styles, pets, sleeves, avatars, stickers/emotes, titles) are captured from cosmetics snapshot diffs / fresh reward updates, stored in the new `cosmetic_rewards_json` column, and rendered in Pack & Card Reward History with catalog-resolved names.
+- **Focus Navigation to Cosmetics:** Clicking a cosmetic reward tile opens the Cosmetics section, selects the matching tab, and filters to only that reward; card styles extract their real Arena art and open in the large Cosmetics Previewer modal.
+
+### 🔧 Internal Fixes
+- Added regression tests for stale inventory update keys and cosmetic reward capture.
+- Fixed the date-sensitive periodic reward reset test fixture so the full suite stays green.
+
 ## [2.2.0] - 2026-12-30 — ✨ Cosmetics Showcase, Synchronize Cosmetics & Packs Overhaul
 
 ### 🎨 Cosmetics Showcase, Local Asset Sync & Previewer

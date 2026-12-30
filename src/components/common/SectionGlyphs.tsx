@@ -53,3 +53,28 @@ export const DraftCardsGlyph: React.FC<GlyphProps> = ({ className = 'w-4 h-4', s
     />
   </svg>
 );
+
+/**
+ * Custom monochrome Card Reward History glyph: a stacked card silhouette
+ * with a centre reward sparkle, matching the Packs and Draft glyphs.
+ */
+export const RewardHistoryGlyph: React.FC<GlyphProps> = ({ className = 'w-4 h-4', style }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={`inline-block shrink-0 ${className}`}
+    style={style}
+    aria-hidden="true"
+  >
+    {/* Back card */}
+    <path fill="currentColor" d="M3.5 2.5H13.5V4.8H6V15.5H3.5V2.5Z" />
+    {/* Front reward card with sparkle cutout */}
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      fill="currentColor"
+      d="M7 6.5H19.5V21.5H7V6.5ZM13.25 9.4L12.1 11.85L9.65 13L12.1 14.15L13.25 16.6L14.4 14.15L16.85 13L14.4 11.85L13.25 9.4Z"
+    />
+  </svg>
+);

@@ -1427,6 +1427,7 @@ async fn apply_snapshot(
                 after,
                 &before_collection,
                 &after_collection,
+                &at,
             )
             .await;
             if igr_captured > 0 {
@@ -2559,8 +2560,10 @@ mod tests {
             },
             periodic_rewards: Section::Ok {
                 data: PeriodicRewardsSection {
-                    daily_reset: "2026-12-28T09:00:00+00:00".to_string(),
-                    weekly_reset: "2027-01-03T09:00:00+00:00".to_string(),
+                    // Keep the fixture in the far future so the assertion below
+                    // is not invalidated when the real clock passes these dates.
+                    daily_reset: "2099-12-28T09:00:00+00:00".to_string(),
+                    weekly_reset: "2100-01-03T09:00:00+00:00".to_string(),
                 },
             },
             mastery_progress: Section::Ok {
@@ -2621,8 +2624,8 @@ mod tests {
         assert!(arena[0].is_close_to_complete);
 
         let tracks = db.get_reward_tracks_status().await.unwrap();
-        assert!(tracks.daily_reset_timestamp.starts_with("2026-12-28T09:00:00"));
-        assert!(tracks.weekly_reset_timestamp.starts_with("2027-01-03T09:00:00"));
+        assert!(tracks.daily_reset_timestamp.starts_with("2099-12-28T09:00:00"));
+        assert!(tracks.weekly_reset_timestamp.starts_with("2100-01-03T09:00:00"));
         let pass = db.get_mastery_pass_status().await.unwrap().unwrap();
         assert_eq!(pass.set_code, "TRK");
         assert_eq!(pass.current_level, 54);

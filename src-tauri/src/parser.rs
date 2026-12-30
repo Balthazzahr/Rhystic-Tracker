@@ -75,6 +75,18 @@ pub struct BoosterCardDetail {
     pub set_code: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct CosmeticRewardRecord {
+    pub kind: String,
+    pub item_id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub art_id: Option<u32>,
+    #[serde(default)]
+    pub variant: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct BoosterOpeningRecord {
     pub pack_id: Option<String>,
@@ -99,6 +111,8 @@ pub struct BoosterOpeningRecord {
     pub cards_opened_count: u32,
     #[serde(default)]
     pub wheel_rewards: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub cosmetic_rewards: Vec<CosmeticRewardRecord>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -1861,6 +1875,7 @@ pub fn extract_booster_opening(v: &serde_json::Value) -> Option<BoosterOpeningRe
         collation_id: if collation > 0 { Some(collation as u32) } else { None },
         cards_opened_count,
         wheel_rewards: Vec::new(),
+        cosmetic_rewards: Vec::new(),
     })
 }
 
