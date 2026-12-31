@@ -92,7 +92,7 @@ export const DeckAchievementsModal: React.FC<DeckAchievementsModalProps> = ({
             {/* Deck Art Badge */}
             {effectiveDeckArt && (
               <div
-                className="w-12 h-12 rounded-full border border-white/20 overflow-hidden shrink-0 shadow-lg bg-black/40 flex items-center justify-center"
+                className="w-12 h-12 rounded-full border border-white/20 overflow-hidden shrink-0 shadow-lg rt-panel-inset flex items-center justify-center"
                 style={{ borderColor: `${accentColor}80` }}
               >
                 <CardImage
@@ -123,7 +123,7 @@ export const DeckAchievementsModal: React.FC<DeckAchievementsModalProps> = ({
         </div>
 
         {/* Modal Container */}
-        <div className="w-full max-h-[82vh] bg-neutral-950 border border-white/20 rounded-none flex flex-col overflow-hidden shadow-2xl">
+        <div className="w-full max-h-[82vh] rt-panel-solid border border-white/20 rounded-none flex flex-col overflow-hidden shadow-2xl">
           {/* Sub-header Navigation */}
           <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 bg-white/[0.02]">
             <div className="flex items-center gap-2">
@@ -160,7 +160,7 @@ export const DeckAchievementsModal: React.FC<DeckAchievementsModalProps> = ({
                 return (
                   <div
                     key={group.achievement}
-                    className="border border-white/10 bg-black/40 p-3.5 space-y-2.5"
+                    className="border border-white/10 rt-panel-inset p-3.5 space-y-2.5"
                   >
                     {/* Achievement Group Header with Clickable Deep Link */}
                     <div className="flex items-center justify-between border-b border-white/10 pb-2">
@@ -213,7 +213,7 @@ export const DeckAchievementsModal: React.FC<DeckAchievementsModalProps> = ({
                               onClose();
                               onShowCard && onShowCard({ name: card.card_name, grp_id: card.grp_id }, false);
                             }}
-                            className="flex items-center gap-2 p-1.5 border border-white/10 bg-neutral-900/50 hover:bg-white/10 transition-colors text-left group overflow-hidden cursor-pointer"
+                            className="flex items-center gap-2 p-1.5 border border-white/10 rt-panel-inset hover:bg-white/10 transition-colors text-left group overflow-hidden cursor-pointer"
                             title="Click to view card details"
                           >
                             <div className="w-8 h-8 overflow-hidden shrink-0 border border-white/10 bg-neutral-900 shadow-sm">
@@ -226,7 +226,7 @@ export const DeckAchievementsModal: React.FC<DeckAchievementsModalProps> = ({
                             <span className="font-sans font-bold text-xs truncate flex-1 min-w-0 text-neutral-200 group-hover:text-white group-hover:underline">
                               {card.card_name}
                             </span>
-                            <span className="shrink-0 text-[9.5px] font-mono font-bold px-1.5 py-0.2 border border-white/10 bg-black/60 text-neutral-200 tabular-nums">
+                            <span className="shrink-0 text-[9.5px] font-mono font-bold px-1.5 py-0.2 border border-white/10 rt-panel-inset text-neutral-200 tabular-nums">
                               {card.count > 1 ? `×${card.count}` : '1×'}
                             </span>
                           </button>

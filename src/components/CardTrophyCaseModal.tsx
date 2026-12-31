@@ -116,7 +116,7 @@ export const CardTrophyCaseModal: React.FC<CardTrophyCaseModalProps> = ({
         </div>
 
         {/* Main Modal Window */}
-        <div className="w-full max-h-[78vh] flex flex-col bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden relative z-10">
+        <div className="w-full max-h-[78vh] flex flex-col rt-panel-solid border border-white/20 shadow-2xl overflow-hidden relative z-10">
           {/* Subheader banner inside window */}
           <div className="px-5 py-3 border-b border-white/10 bg-white/[0.03] flex items-center justify-between shrink-0">
             <span className="text-xs font-mono text-neutral-400 uppercase tracking-wider">
@@ -150,7 +150,7 @@ export const CardTrophyCaseModal: React.FC<CardTrophyCaseModalProps> = ({
                     <div
                       key={trophy.title}
                       onClick={() => handleOpenAchievement(trophy.title)}
-                      className="flex flex-col items-center justify-between p-5 border border-white/10 bg-black/40 hover:bg-white/10 hover:border-white/30 hover:scale-[1.03] transition-all text-center min-w-[220px] max-w-[250px] min-h-[250px] gap-3 shadow-xl group cursor-pointer"
+                      className="flex flex-col items-center justify-between p-5 border border-white/10 rt-panel-inset hover:bg-white/10 hover:border-white/30 hover:scale-[1.03] transition-all text-center min-w-[220px] max-w-[250px] min-h-[250px] gap-3 shadow-xl group cursor-pointer"
                       title="Click to inspect this achievement and all decorated cards in the library"
                     >
                       {/* Sized Badge Emblem without text overlap */}

@@ -84,7 +84,7 @@ export const EconomyOverviewWidget: React.FC<WidgetProps> = React.memo(({ widget
                 </span>
               </div>
             </div>
-            <div className="w-full h-2 bg-neutral-900 border border-purple-900/40 overflow-hidden">
+            <div className="w-full h-2 rt-panel-inset border border-purple-900/40 overflow-hidden">
               <div
                 className={`h-full transition-all duration-500 ${
                   isVaultReady
@@ -173,7 +173,7 @@ export const EconomyOverviewWidget: React.FC<WidgetProps> = React.memo(({ widget
                     className={`h-1.5 border transition-colors ${
                       idx < wheels.rareWheel
                         ? "bg-amber-400 border-amber-300 shadow-[0_0_4px_rgba(251,191,36,0.4)]"
-                        : "bg-neutral-900 border-white/10"
+                        : "rt-panel-inset border-white/10"
                     }`}
                   />
                 ))}
@@ -198,7 +198,7 @@ export const EconomyOverviewWidget: React.FC<WidgetProps> = React.memo(({ widget
                     className={`h-1.5 border transition-colors ${
                       idx < wheels.uncommonWheel
                         ? "bg-sky-400 border-sky-300 shadow-[0_0_4px_rgba(56,189,248,0.4)]"
-                        : "bg-neutral-900 border-white/10"
+                        : "rt-panel-inset border-white/10"
                     }`}
                   />
                 ))}
@@ -260,7 +260,7 @@ export const EconomyOverviewWidget: React.FC<WidgetProps> = React.memo(({ widget
                   className={`h-2 border transition-colors ${
                     idx < goldenProgress
                       ? "bg-amber-400 border-yellow-200 shadow-[0_0_4px_rgba(234,179,8,0.3)]"
-                      : "bg-neutral-900 border-white/10"
+                      : "rt-panel-inset border-white/10"
                   }`}
                 />
               ))}

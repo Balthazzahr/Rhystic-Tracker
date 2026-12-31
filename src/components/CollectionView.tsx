@@ -986,12 +986,12 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
           <h1 className="text-[26px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
             CARD LIBRARY
           </h1>
-          <div className="flex items-center bg-white/[0.03] p-0.5 gap-0.5 ml-2">
+          <div className="rt-panel-inset flex items-center border border-white/10 p-0.5 gap-0.5 ml-2">
             <button
               type="button"
               onClick={() => setCollectionTab('cards')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer rounded-none ${
-                collectionTab === 'cards' ? 'bg-white/[0.12] text-white' : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer border rounded-none ${
+                collectionTab === 'cards' ? 'rt-tab-selected' : 'rt-tab-unselected'
               }`}
             >
               <span className="ms ms-library text-xs leading-none" /> Cards
@@ -999,8 +999,8 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
             <button
               type="button"
               onClick={() => setCollectionTab('completion')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer rounded-none ${
-                collectionTab === 'completion' ? 'bg-white/[0.12] text-white' : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer border rounded-none ${
+                collectionTab === 'completion' ? 'rt-tab-selected' : 'rt-tab-unselected'
               }`}
             >
               <span className="ms ms-ability-kicker text-xs leading-none" /> Completion
@@ -1114,7 +1114,7 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
               {sortOpen && (
                 <>
                   <div className="fixed inset-0 z-20" onClick={() => setSortOpen(false)} />
-                  <div className="absolute right-0 top-full mt-1 z-30 w-52 border border-white/15 bg-neutral-950 shadow-xl">
+                  <div className="absolute right-0 top-full mt-1 z-30 w-52 border border-white/15 rt-panel-solid shadow-xl">
                     {(['name','cmc','rarity','set','released','count'] as const).map((k) => (
                       <button
                         key={k}
@@ -1132,12 +1132,12 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
         </div>
 
         {/* View toggle */}
-        <div className="flex items-center bg-white/[0.03] p-0.5 overflow-hidden gap-0.5">
+        <div className="rt-panel-inset flex items-center border border-white/10 p-0.5 overflow-hidden gap-0.5">
           <button
             onClick={() => setView('cards')}
             title="Card view"
-            className={`flex items-center justify-center px-2 py-1 transition-all cursor-pointer ${
-              view === 'cards' ? 'bg-white/[0.12] text-white shadow-sm font-bold' : 'opacity-40 hover:opacity-90 hover:bg-white/[0.05] text-neutral-400'
+            className={`flex items-center justify-center px-2 py-1 border rounded-none transition-all cursor-pointer ${
+              view === 'cards' ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5" />
@@ -1145,8 +1145,8 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
           <button
             onClick={() => setView('table')}
             title="Table view"
-            className={`flex items-center justify-center px-2 py-1 transition-all cursor-pointer ${
-              view === 'table' ? 'bg-white/[0.12] text-white shadow-sm font-bold' : 'opacity-40 hover:opacity-90 hover:bg-white/[0.05] text-neutral-400'
+            className={`flex items-center justify-center px-2 py-1 border rounded-none transition-all cursor-pointer ${
+              view === 'table' ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
             }`}
           >
             <Table2 className="w-3.5 h-3.5" />
@@ -1281,11 +1281,11 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
           onClick={() => setShowAdvModal(false)}
         >
           <div
-            className="w-[900px] max-w-full max-h-[85vh] flex flex-col bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden"
+            className="w-[900px] max-w-full max-h-[85vh] flex flex-col rt-panel-solid border border-white/20 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-5 h-5" style={{ color: palette?.accent || '#A855F7' }} />
                 <h2 className="text-lg font-display font-bold tracking-[0.14em] uppercase text-white">
@@ -1312,7 +1312,7 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
             {/* Modal Body: Two Columns */}
             <div className="flex-1 min-h-0 flex overflow-hidden">
               {/* Left Column: Colors / Mana Value / Collected / Copies / Rarity / Type */}
-              <div className="w-[55%] shrink-0 border-r border-white/10 overflow-y-auto custom-scrollbar p-6 space-y-5 bg-neutral-950/60">
+              <div className="w-[55%] shrink-0 border-r border-white/10 overflow-y-auto custom-scrollbar p-6 space-y-5 rt-panel-inset">
                 {/* 1. Mana Cost / Color Identity */}
                 <div>
                   <p className="text-[11px] font-sans font-semibold tracking-[0.14em] uppercase text-neutral-400 opacity-75 mb-2">
@@ -1336,8 +1336,8 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
                       onClick={() => setSelectedColors([])}
                       className={`ml-1 px-2.5 py-1 text-xs font-mono uppercase tracking-wider border transition-colors cursor-pointer ${
                         selectedColors.length === 0
-                          ? 'border-white/40 bg-white/[0.1] text-white font-bold shadow-sm'
-                          : 'border-white/10 bg-white/[0.02] text-neutral-400 hover:text-white'
+                          ? 'rt-tab-selected shadow-sm'
+                          : 'rt-tab-unselected'
                       }`}
                       title="Clear color filter (show all colors)"
                     >
@@ -1385,7 +1385,7 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
                   <p className="text-[11px] font-sans font-semibold tracking-[0.14em] uppercase text-neutral-400 opacity-75 mb-2">
                     COLLECTION STATUS
                   </p>
-                  <div className="flex border border-white/10 bg-white/[0.02] overflow-hidden w-fit">
+                  <div className="flex border border-white/10 rt-panel-inset overflow-hidden w-fit">
                     {(['all', 'owned', 'unowned'] as const).map((o) => {
                       const active = ownedFilter === o;
                       return (
@@ -1394,8 +1394,8 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
                           onClick={() => setOwnedFilter(o)}
                           className={`px-3.5 py-1.5 text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer border-r border-white/10 last:border-r-0 ${
                             active
-                              ? 'bg-white/[0.1] text-white font-bold shadow-sm'
-                              : 'text-neutral-400 hover:text-white'
+                              ? 'rt-tab-selected shadow-sm'
+                              : 'rt-tab-unselected'
                           }`}
                           style={{
                             color: active ? (palette?.accent || '#A855F7') : undefined,
@@ -1422,8 +1422,8 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
                           onClick={() => setCopiesFilter(active ? null : n)}
                           className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider border transition-colors cursor-pointer ${
                             active
-                              ? 'border-white/40 bg-white/[0.1] text-white font-bold shadow-sm'
-                              : 'border-white/10 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-400 hover:text-white'
+                              ? 'rt-tab-selected shadow-sm'
+                              : 'rt-tab-unselected'
                           }`}
                           style={{
                             borderColor: active ? (palette?.accent || '#A855F7') : undefined,
@@ -1508,8 +1508,8 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
                           onClick={() => toggleIn(selectedTypes, t, setSelectedTypes)}
                           className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono uppercase tracking-wider border transition-colors cursor-pointer ${
                             active
-                              ? 'border-white/40 bg-white/[0.1] text-white font-bold shadow-sm'
-                              : 'border-white/10 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-400 hover:text-white'
+                              ? 'rt-tab-selected shadow-sm'
+                              : 'rt-tab-unselected'
                           }`}
                           style={{
                             borderColor: active ? (palette?.accent || '#A855F7') : undefined,
@@ -1526,7 +1526,7 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
               </div>
 
               {/* Right Column: Set Filter */}
-              <div className="flex-1 min-w-0 flex flex-col p-6 bg-neutral-950/60">
+              <div className="flex-1 min-w-0 flex flex-col p-6 rt-panel-inset">
                 <p className="text-[11px] font-sans font-semibold tracking-[0.14em] uppercase text-neutral-400 opacity-75 mb-2">
                   EXPANSION SET <span className="normal-case opacity-50">({selectedSets.length} selected)</span>
                 </p>
@@ -1573,7 +1573,7 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+            <div className="p-4 border-t border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
               <button
                 onClick={clearAllFilters}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider text-neutral-400 hover:text-white transition-colors cursor-pointer"

@@ -1051,7 +1051,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
     const pTierTheme = getTierTheme(pt.tier);
 
     return (
-      <div className="bg-neutral-950/95 border border-white/20 p-2.5 text-xs font-mono shadow-2xl backdrop-blur-md min-w-[200px] select-none rounded-none">
+      <div className="rt-panel-solid border border-white/20 p-2.5 text-xs font-mono shadow-2xl min-w-[200px] select-none rounded-none">
         <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
           <span className="text-[10px] uppercase tracking-wider text-neutral-400 font-bold">
             Season {pt.season ?? currentSeason}
@@ -1446,7 +1446,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
       const isWinLoss = data.name === "Wins" || data.name === "Losses";
 
       return (
-        <div className="bg-neutral-950/95 border border-white/20 p-2 text-xs font-mono shadow-2xl backdrop-blur-md rounded-none select-none">
+        <div className="rt-panel-solid border border-white/20 p-2 text-xs font-mono shadow-2xl rounded-none select-none">
           <div className="flex items-center gap-1.5 font-bold text-white truncate max-w-[200px]">
             {data.colors && data.colors.length > 0 && (
               <div className="flex items-center gap-0.5 shrink-0">
@@ -1536,7 +1536,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
 
         {/* Season Timer */}
         {rank?.season_end_time && (
-          <div className="flex items-center gap-1.5 text-xs font-mono text-neutral-300 px-2.5 py-1 bg-white/[0.03] border border-white/10">
+          <div className="flex items-center gap-1.5 text-xs font-mono text-neutral-300 px-2.5 py-1 rt-panel-elevated border border-white/10">
             <Clock className="w-3.5 h-3.5 text-amber-400" />
             <span>
               Ends in <CountdownTimer targetIso={rank.season_end_time} />
@@ -1553,7 +1553,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
             type="button"
             onClick={() => setIsSeasonOpen((prev) => !prev)}
             disabled={distinctSeasons.length === 0}
-            className="flex items-center gap-2 bg-white/[0.05] hover:bg-white/[0.09] border border-white/15 hover:border-white/30 px-3 py-1.5 text-xs font-mono transition-colors shadow-sm cursor-pointer select-none backdrop-blur-md rounded-none disabled:opacity-60 disabled:cursor-wait"
+            className="flex items-center gap-2 rt-panel hover:border-white/30 px-3 py-1.5 text-xs font-mono transition-colors shadow-sm cursor-pointer select-none rounded-none disabled:opacity-60 disabled:cursor-wait"
           >
             <Award className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span className="text-white font-bold uppercase tracking-wider">
@@ -1571,7 +1571,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
           </button>
 
           {isSeasonOpen && (
-            <div className="absolute top-full left-0 mt-1 w-56 bg-neutral-900/95 backdrop-blur-xl border border-white/20 shadow-2xl z-50 py-1 font-mono text-xs max-h-60 overflow-y-auto custom-scrollbar rounded-none">
+            <div className="absolute top-full left-0 mt-1 w-56 rt-panel-solid border border-white/20 shadow-2xl z-50 py-1 font-mono text-xs max-h-60 overflow-y-auto custom-scrollbar rounded-none">
               {distinctSeasons.map((s) => (
                 <button
                   key={s}
@@ -1625,14 +1625,14 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
         </div>
 
         {/* Far Right: Constructed / Limited Format Mode Selector Pills */}
-        <div className="flex items-center border border-white/10 bg-black/40 p-0.5 rounded-none text-xs font-mono shrink-0">
+        <div className="rt-panel-inset flex items-center border border-white/10 p-0.5 rounded-none text-xs font-mono shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("constructed")}
-            className={`px-2.5 py-1 transition-colors cursor-pointer flex items-center gap-1 rounded-none ${
+            className={`px-2.5 py-1 border transition-colors cursor-pointer flex items-center gap-1 rounded-none ${
               !isLimited
-                ? "bg-white/15 text-white font-bold"
-                : "text-neutral-400 hover:text-neutral-200"
+                ? "rt-tab-selected shadow-sm"
+                : "rt-tab-unselected"
             }`}
           >
             <Shield className="w-3.5 h-3.5 text-current" />
@@ -1641,10 +1641,10 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab("limited")}
-            className={`px-2.5 py-1 transition-colors cursor-pointer flex items-center gap-1 rounded-none ${
+            className={`px-2.5 py-1 border transition-colors cursor-pointer flex items-center gap-1 rounded-none ${
               isLimited
-                ? "bg-white/15 text-white font-bold"
-                : "text-neutral-400 hover:text-neutral-200"
+                ? "rt-tab-selected shadow-sm"
+                : "rt-tab-unselected"
             }`}
           >
             <Trophy className="w-3.5 h-3.5 text-current" />
@@ -1658,7 +1658,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
         {/* ========================================================================= */}
         {/* ZONE A: TOP STATUS PANEL (Current Rank vs End of Season Rank)              */}
         {/* ========================================================================= */}
-        <div className="shrink-0 bg-neutral-950/85 backdrop-blur-md border border-white/10 p-3">
+        <div className="shrink-0 rt-panel border border-white/10 p-3">
           <div className="flex items-center justify-between pb-2 border-b border-white/10">
             <div>
               <h2 className="text-base sm:text-lg font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
@@ -1707,7 +1707,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                     className={`relative h-full flex items-center justify-center border transition-all duration-300 select-none overflow-hidden ${
                       isEarned
                         ? `${displayTheme.pipActive} ${displayTheme.pipText}`
-                        : "bg-neutral-900/80 border-white/10 text-neutral-600"
+                        : "rt-panel-inset border-white/10 text-neutral-600"
                     }`}
                     title={`Tier Point ${idx + 1} of ${displayMaxSteps}${isEarned ? " (Earned)" : ""}`}
                   >
@@ -1760,7 +1760,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
           {/* 4 Telemetry Stat Boxes */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 pt-2 border-t border-white/5">
             {/* Box 1: Record & Win Rate */}
-            <div className="bg-white/[0.02] border border-white/5 p-2 flex flex-col justify-between">
+            <div className="rt-panel-elevated border border-white/5 p-2 flex flex-col justify-between">
               <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400 block mb-0.5">
                 {isPastSeason
                   ? "Season Record"
@@ -1795,7 +1795,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
             </div>
 
             {/* Box 2: Next Division vs Season Peak */}
-            <div className="bg-white/[0.02] border border-white/5 p-2 flex flex-col justify-between">
+            <div className="rt-panel-elevated border border-white/5 p-2 flex flex-col justify-between">
               <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400 block mb-0.5">
                 {isPastSeason
                   ? "Season Peak"
@@ -1834,7 +1834,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
             </div>
 
             {/* Box 3: Total Progress vs Today's Progress */}
-            <div className="bg-white/[0.02] border border-white/5 p-2 flex flex-col justify-between">
+            <div className="rt-panel-elevated border border-white/5 p-2 flex flex-col justify-between">
               <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400 block mb-0.5">
                 {isPastSeason
                   ? "Total Progress"
@@ -1882,7 +1882,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
             </div>
 
             {/* Box 4: Projected Rewards vs Rewards Earned */}
-            <div className="bg-white/[0.02] border border-white/5 p-2 flex flex-col justify-between">
+            <div className="rt-panel-elevated border border-white/5 p-2 flex flex-col justify-between">
               <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400 block mb-0.5">
                 {isPastSeason ? "Rewards Earned" : "Projected Rewards"}
               </span>
@@ -1931,7 +1931,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
         {/* ========================================================================= */}
         {/* ZONE B: GRAPH SECTION ("Season Progression" - Expanded by 50% in height)   */}
         {/* ========================================================================= */}
-        <div className="shrink-0 bg-neutral-950/85 backdrop-blur-md border border-white/10 p-3">
+        <div className="shrink-0 rt-panel border border-white/10 p-3">
           <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-white/10 gap-2 flex-wrap">
             <h2 className="text-sm sm:text-base font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
               Season Progression
@@ -1952,10 +1952,10 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                     title={item.title}
                     className={`px-2.5 py-1 border transition-colors cursor-pointer uppercase tracking-wider rounded-none ${
                       isSelected
-                        ? "bg-white/20 text-white border-white/30 font-bold"
+                        ? "rt-tab-selected shadow-sm"
                         : isDisabled
-                        ? "bg-white/[0.01] text-neutral-600 border-white/5 cursor-not-allowed"
-                        : "bg-white/[0.03] text-neutral-400 border-white/5 hover:text-neutral-200 hover:border-white/20"
+                        ? "rt-panel-inset text-neutral-600 border-white/5 cursor-not-allowed"
+                        : "rt-tab-unselected"
                     }`}
                   >
                     {item.label}
@@ -2091,7 +2091,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
         {/* ========================================================================= */}
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 pb-1">
           {/* Left Panel: RANKED MATCH HISTORY (50% width) */}
-          <div className="lg:flex-1 lg:w-1/2 w-full min-w-0 h-full flex flex-col bg-neutral-950/85 backdrop-blur-md border border-white/10 p-3">
+          <div className="lg:flex-1 lg:w-1/2 w-full min-w-0 h-full flex flex-col rt-panel border border-white/10 p-3">
             <div className="flex items-center justify-between pb-2 mb-1 border-b border-white/10 shrink-0">
               <div className="flex items-center gap-2">
                 <Swords className="w-4 h-4 text-amber-400" />
@@ -2194,7 +2194,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
           {/* Right Panel: RANKED DECK PERFORMANCE & FORMAT STATS (50% width) */}
           <div className="lg:flex-1 lg:w-1/2 w-full min-w-0 h-full grid grid-rows-2 gap-2.5">
             {/* Upper: Ranked Deck Performance (Side-by-side: Pie on LEFT, Table on RIGHT) */}
-            <div className="h-full min-h-0 flex flex-col bg-neutral-950/85 backdrop-blur-md border border-white/10 p-2.5">
+            <div className="h-full min-h-0 flex flex-col rt-panel border border-white/10 p-2.5">
               <div className="flex items-center justify-between pb-1 mb-1 border-b border-white/10 shrink-0">
                 <div className="flex items-center gap-2">
                   <h3 className="text-xs sm:text-sm font-display font-bold tracking-[0.12em] uppercase text-white">
@@ -2407,7 +2407,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
             </div>
 
             {/* Lower: FORMAT STATS (Side-by-side: Pie on LEFT, List on RIGHT) */}
-            <div className="h-full min-h-0 flex flex-col bg-neutral-950/85 backdrop-blur-md border border-white/10 p-2.5">
+            <div className="h-full min-h-0 flex flex-col rt-panel border border-white/10 p-2.5">
               <div className="flex items-center justify-between pb-1 mb-1 border-b border-white/10 shrink-0">
                 <div className="flex items-center gap-2">
                   <h3 className="text-xs sm:text-sm font-display font-bold tracking-[0.12em] uppercase text-white">

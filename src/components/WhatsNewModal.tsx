@@ -16,30 +16,42 @@ interface WhatsNewModalProps {
   onOpenGitHubIssues?: () => void;
 }
 
-const V221_FEATURES = [
+const V230_FEATURES = [
   {
-    title: "Packs & Rewards",
-    icon: <BoosterPackGlyph className="w-4 h-4 text-amber-400" />,
-    desc: "The Packs section is now Packs & Rewards with a wider sidebar. Packs & Rewards Over Time includes in-game rewards at 1/8 pack per card in purple, with set colors matched to the Mastery Pass theme engine.",
-    badge: "Renamed",
-  },
-  {
-    title: "Combined Reward History",
-    icon: <RewardHistoryGlyph className="w-4 h-4 text-amber-400" />,
-    desc: "Pack Openings and Pack & Card Reward History are now tabs. Daily Wins and In-Game Rewards combine per day under full-date dotted separators with horizontal tiles, inline source labels, 5 entries per page, and a pinned centered footer.",
-    badge: "Redesigned",
-  },
-  {
-    title: "In-Game Cosmetic Rewards",
-    icon: <i className="ms ms-ability-constellation text-fuchsia-400 text-base" />,
-    desc: "Non-card rewards like card styles, pets, sleeves, avatars, stickers and titles now log in history. Click one to jump to its focused Cosmetics tab and open the previewer.",
+    title: "Classic & Modern Frame Backgrounds",
+    icon: <i className="ms ms-planeswalker text-amber-300 text-base" />,
+    desc: "New Classic Frame (1993 Alpha/Beta) and Modern Frame (M15) wallpaper modes with seamless high-resolution textures, per-color brightness normalization, and a dedicated Frame Darkness selector (0 / 25 / 50 / 75%).",
     badge: "New",
   },
   {
-    title: "Smoother Reward History",
-    icon: <i className="ms ms-ability-prototype text-sky-400 text-base" />,
-    desc: "In-game card, wildcard, and cosmetic rewards are tracked together with your pack openings, so your history stays complete across daily wins, Mastery rewards, and events.",
+    title: "Unified Translucent Surfaces",
+    icon: <Sparkles className="w-4 h-4 text-sky-400" />,
+    desc: "Every page, panel, modal, dropdown, and tab now shares the same theme-tinted translucent baseline as the sidebar, with brighter selected tabs, lighter/darker tiers, and a clearer Live Match HUD watermark.",
+    badge: "Redesigned",
+  },
+  {
+    title: "Live Leaderboards & Change Highlights",
+    icon: <i className="ms ms-ability-constellation text-emerald-400 text-base" />,
+    desc: "Leaderboards now load instantly from a saved snapshot and review the database in the background. When records change, rows slide into place with green/red movement arrows left of the artwork, value-change pills, and a highlight that stays until you leave the page.",
+    badge: "New",
+  },
+  {
+    title: "Reward History & Cosmetic Capture",
+    icon: <RewardHistoryGlyph className="w-4 h-4 text-amber-400" />,
+    desc: "In-game card, wildcard, and cosmetic rewards are tracked alongside pack openings in Pack & Card Reward History, with click-through focus into the Cosmetics previewer and more reliable reward capture.",
     badge: "Improved",
+  },
+  {
+    title: "Readable Settings",
+    icon: <i className="ms ms-ability-prototype text-amber-300 text-base" />,
+    desc: "Settings now centers its content column and uses larger, easier-to-read typography across every tab, dropdown, and dialog.",
+    badge: "Improved",
+  },
+  {
+    title: "Fixes & Polish",
+    icon: <BoosterPackGlyph className="w-4 h-4 text-amber-400" />,
+    desc: "Fixed the Achievements card-view resize crash, removed unnecessary card-view background layers in Card/Deck Library and Rhystic Achievements, and refined the Cosmetics overview layout.",
+    badge: "Fixed",
   },
 ];
 
@@ -55,7 +67,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 select-none">
-      <div className="relative w-full max-w-2xl bg-neutral-950 border border-white/20 shadow-2xl rounded-none overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-2xl rt-panel-solid border border-white/20 shadow-2xl rounded-none overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header Ribbon */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
           <div className="flex items-center gap-3">
@@ -65,14 +77,14 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">
-                  Version 2.2.1 · Minor Update
+                  Version 2.3.0 · Major Update
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 bg-emerald-400/10 text-emerald-300 border border-emerald-400/30 rounded-none uppercase">
                   Stable
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-display font-bold uppercase tracking-wider text-white">
-                Packs &amp; Rewards &amp; Reward History
+                A New Look &amp; Live Leaderboards
               </h2>
             </div>
           </div>
@@ -88,22 +100,22 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Content Body */}
         <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar">
           <p className="text-sm text-neutral-300 leading-relaxed font-sans">
-            Welcome to <strong className="text-white">Rhystic Tracker v2.2.1</strong>! This update polishes{" "}
-            <strong className="text-white">Packs &amp; Rewards</strong> with reward-inclusive charts, tabbed{" "}
-            <strong className="text-white">Pack &amp; Card Reward History</strong> grouped by day, pinned centered
-            pagination, and cosmetic in-game reward tracking.
+            Welcome to <strong className="text-white">Rhystic Tracker v2.3.0</strong>! This release brings new{" "}
+            <strong className="text-white">Classic &amp; Modern Frame backgrounds</strong>, a unified translucent visual
+            system, instant cached <strong className="text-white">Leaderboards</strong> with live change animations,
+            readable <strong className="text-white">Settings</strong>, and a round of reward and interface fixes.
           </p>
 
-          {/* Reward history highlight */}
+          {/* Frame backgrounds highlight */}
           <div className="p-3.5 bg-amber-500/10 border border-amber-400/40 rounded-none text-xs text-amber-100 leading-relaxed font-sans">
-            <strong className="text-amber-300 uppercase font-mono tracking-wider">Reward History Tip:</strong>{" "}
-            Daily Wins and In-Game Rewards are grouped by day with source labels shown next to each rarity. Click a
-            cosmetic reward to jump straight to it in Cosmetics.
+            <strong className="text-amber-300 uppercase font-mono tracking-wider">New Backgrounds Tip:</strong>{" "}
+            Choose Classic Frame, Modern Frame, or one of the other wallpaper modes in Settings → Appearance &amp;
+            Themes, then dial in the separate Frame Darkness control.
           </div>
 
           {/* Feature Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {V221_FEATURES.map((feat) => (
+            {V230_FEATURES.map((feat) => (
               <div
                 key={feat.title}
                 className="p-3.5 bg-white/[0.02] border border-white/10 hover:border-white/20 transition-all flex flex-col gap-1.5 rounded-none"
@@ -138,7 +150,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Footer Actions */}
         <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex items-center justify-between gap-3 flex-wrap">
           <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">
-            Shown once on v2.2.1 · 17Lands Data (CC BY 4.0)
+            Shown once on v2.3.0 · 17Lands Data (CC BY 4.0)
           </span>
           <div className="flex items-center gap-2.5 flex-wrap">
             <button

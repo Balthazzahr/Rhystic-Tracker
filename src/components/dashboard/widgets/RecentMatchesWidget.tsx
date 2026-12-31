@@ -134,7 +134,7 @@ export const RecentMatchesWidget: React.FC<WidgetProps> = React.memo(({
 
                 {/* Deck Preview Art Icon */}
                 {deckArt && (
-                  <div className="w-6 h-6 shrink-0 overflow-hidden border border-white/15 bg-neutral-900">
+                  <div className="w-6 h-6 shrink-0 overflow-hidden border border-white/15 rt-panel-inset">
                     <CardImage
                       name={deckArt}
                       version="art_crop"

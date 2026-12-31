@@ -486,7 +486,7 @@ const WheelCard: React.FC<{
   rarity: 'uncommon' | 'rare' | 'mythic';
   nextLabel: string;
 }> = ({ title, subtitle, filled, color, pipsAway, rarity, nextLabel }) => (
-  <div className="border border-white/10 bg-neutral-950 p-4 min-h-[112px] flex items-center gap-4 min-w-0">
+  <div className="border border-white/10 rt-panel p-4 min-h-[112px] flex items-center gap-4 min-w-0">
     <WildcardLotusCard rarity={rarity} size="xl" />
     <div className="flex-1 min-w-0">
       <div className="flex items-center justify-between gap-2">
@@ -542,7 +542,7 @@ const PackProgressCards: React.FC<{ economy: any }> = ({ economy }) => {
         rarity="rare"
         nextLabel="Rare/Mythic WC"
       />
-      <div className="border border-purple-500/30 bg-neutral-950 p-4 min-h-[112px] flex flex-col justify-between min-w-0">
+      <div className="border border-purple-500/30 rt-panel p-4 min-h-[112px] flex flex-col justify-between min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-2 text-xs font-sans font-bold uppercase tracking-wider text-purple-300">
             {vaultPct >= 100 ? <Unlock className="w-5 h-5 text-amber-300" /> : <Lock className="w-5 h-5 text-purple-400" />}
@@ -550,7 +550,7 @@ const PackProgressCards: React.FC<{ economy: any }> = ({ economy }) => {
           </span>
           <span className="text-base font-mono font-bold text-purple-200 tabular-nums">{vaultPct.toFixed(1)}%</span>
         </div>
-        <div className="mt-2 h-5 relative overflow-hidden bg-neutral-900 border border-purple-900">
+        <div className="mt-2 h-5 relative overflow-hidden rt-panel-inset border border-purple-900">
           <div
             className="h-full bg-gradient-to-r from-purple-800 via-fuchsia-600 to-amber-400 transition-all"
             style={{ width: `${vaultBarPct}%` }}
@@ -568,7 +568,7 @@ const PackProgressCards: React.FC<{ economy: any }> = ({ economy }) => {
           )}
         </div>
       </div>
-      <div className="border border-amber-500/30 bg-neutral-950 p-4 min-h-[112px] flex flex-col justify-between min-w-0">
+      <div className="border border-amber-500/30 rt-panel p-4 min-h-[112px] flex flex-col justify-between min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-2 text-xs font-sans font-bold uppercase tracking-wider text-amber-300">
             <span className="ms ms-planeswalker text-lg leading-none" />
@@ -583,7 +583,7 @@ const PackProgressCards: React.FC<{ economy: any }> = ({ economy }) => {
               className={`h-5 border ${
                 idx < goldenClamped
                   ? 'bg-gradient-to-b from-amber-300 to-amber-600 border-amber-200'
-                  : 'bg-neutral-900 border-white/10'
+                  : 'rt-panel-inset border-white/10'
               }`}
               title={`Golden pack progress ${idx + 1}/10`}
             />
@@ -1098,14 +1098,14 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
   const accent = palette?.accent || '#A855F7';
 
   const renderViewTabs = () => (
-    <div className="flex items-center gap-1 border border-white/10 bg-white/[0.02] p-0.5 flex-wrap">
+    <div className="rt-panel-inset flex items-center gap-1 border border-white/10 p-0.5 flex-wrap">
       <button
         type="button"
         onClick={() => setShowHistory(false)}
         className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-sans font-bold uppercase tracking-wider border rounded-none transition-colors cursor-pointer ${
           !showHistory
-            ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
-            : 'border-transparent text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+            ? 'border-amber-400/70 bg-amber-500/25 text-amber-100 shadow-sm'
+            : 'rt-tab-unselected border'
         }`}
       >
         <BoosterPackGlyph className="w-4 h-4" />
@@ -1116,8 +1116,8 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
         onClick={() => setShowHistory(true)}
         className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-sans font-bold uppercase tracking-wider border rounded-none transition-colors cursor-pointer ${
           showHistory
-            ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
-            : 'border-transparent text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+            ? 'border-amber-400/70 bg-amber-500/25 text-amber-100 shadow-sm'
+            : 'rt-tab-unselected border'
         }`}
         title="View full Pack Opening & Card Reward History"
       >
@@ -1154,7 +1154,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
 
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 flex flex-col gap-3">
         {/* Unopened packs */}
-        <div className="border border-white/10 bg-neutral-950 p-3.5 shrink-0">
+        <div className="border border-white/10 rt-panel p-3.5 shrink-0">
           <div className="flex items-center justify-between gap-3 mb-2.5">
             <span className="text-xs font-sans font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
               <Package className="w-4 h-4 text-amber-400" /> Unopened Packs
@@ -1186,8 +1186,8 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
         ) : error ? (
           <div className="py-16 text-center text-xs font-mono text-rose-400">{error}</div>
         ) : openings.length === 0 ? (
-          <div className="py-16 text-center space-y-3 border border-white/10 bg-neutral-950">
-            <div className="w-14 h-14 bg-white/[0.02] border border-white/10 flex items-center justify-center text-neutral-500 mx-auto">
+          <div className="py-16 text-center space-y-3 border border-white/10 rt-panel">
+            <div className="w-14 h-14 rt-panel-elevated border border-white/10 flex items-center justify-center text-neutral-500 mx-auto">
               <Package className="w-6 h-6 opacity-50" />
             </div>
             <h3 className="text-lg font-display font-bold tracking-wide uppercase text-white">
@@ -1203,11 +1203,11 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
         ) : !showHistory ? (
           <>
             {/* Unified Pack Openings analytics block (fills remaining viewport height) */}
-            <div className="border border-white/10 bg-neutral-950 flex-1 flex flex-col min-h-0">
+            <div className="border border-white/10 rt-panel flex-1 flex flex-col min-h-0">
               {/* Tab selector + shared range filter */}
               <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/10 flex-wrap">
                 {renderViewTabs()}
-                <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5 border border-white/10">
+                <div className="rt-panel-inset flex items-center gap-0.5 p-0.5 border border-white/10">
                   {([
                     ['7d', '7D'],
                     ['30d', '30D'],
@@ -1224,8 +1224,8 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                         else if (id === '1y') setGroupBy('month');
                         else if (id === '7d' || id === '30d') setGroupBy('day');
                       }}
-                      className={`px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider cursor-pointer rounded-none transition-colors ${
-                        timeRange === id ? 'bg-amber-500/15 text-amber-200' : 'text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+                      className={`px-2.5 py-1 border rounded-none text-[10px] font-mono font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                        timeRange === id ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 font-bold' : 'rt-tab-unselected'
                       }`}
                     >
                       {label}
@@ -1242,7 +1242,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                   const dupPct = (stats.duplicates / total) * 100;
                   const wcPct = (stats.inPackWildcards / total) * 100;
                   return (
-                    <div className="bg-neutral-950 p-4 flex flex-col justify-between gap-3 min-w-0">
+                    <div className="rt-panel-elevated p-4 flex flex-col justify-between gap-3 min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="text-[10px] font-sans font-bold uppercase tracking-wider text-amber-300/90 flex items-center gap-1.5">
@@ -1264,7 +1264,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                         )}
                       </div>
                       <div>
-                        <div className="h-2.5 w-full flex bg-neutral-900 border border-white/10 overflow-hidden">
+                        <div className="h-2.5 w-full flex rt-panel-inset border border-white/10 overflow-hidden">
                           {newPct > 0 && <div className="h-full bg-emerald-400" style={{ width: `${newPct}%` }} title={`New Cards: ${stats.newCards} (${newPct.toFixed(1)}%)`} />}
                           {wcPct > 0 && <div className="h-full bg-purple-400" style={{ width: `${wcPct}%` }} title={`In-Pack Wildcards: ${stats.inPackWildcards} (${wcPct.toFixed(1)}%)`} />}
                           {dupPct > 0 && <div className="h-full bg-slate-500" style={{ width: `${dupPct}%` }} title={`Duplicates: ${stats.duplicates} (${dupPct.toFixed(1)}%)`} />}
@@ -1284,7 +1284,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                   const mythicGaugePct = Math.min(100, (stats.mythicRate / 30) * 100);
                   const expectedMarkerPct = Math.min(100, (expectedMythicPerPack / 30) * 100);
                   return (
-                    <div className="bg-neutral-950 p-4 flex flex-col justify-between gap-3 min-w-0">
+                    <div className="rt-panel-elevated p-4 flex flex-col justify-between gap-3 min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="text-[10px] font-sans font-bold uppercase tracking-wider text-amber-300/90 flex items-center gap-1.5">
@@ -1303,7 +1303,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                         </div>
                       </div>
                       <div>
-                        <div className="relative h-2.5 w-full bg-neutral-900 border border-white/10 overflow-hidden">
+                        <div className="relative h-2.5 w-full rt-panel-inset border border-white/10 overflow-hidden">
                           <div
                             className="h-full bg-gradient-to-r from-amber-400 to-orange-500"
                             style={{ width: `${mythicGaugePct}%` }}
@@ -1325,7 +1325,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                 })()}
 
                 {/* 3. Wildcards Pulled (4 Mini Lotus Icons + Counts) */}
-                <div className="bg-neutral-950 p-4 flex flex-col justify-between gap-2.5 min-w-0">
+                <div className="rt-panel-elevated p-4 flex flex-col justify-between gap-2.5 min-w-0">
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-[10px] font-sans font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
                       <Layers className="w-3.5 h-3.5 text-purple-400" /> Wildcards Earned
@@ -1336,7 +1336,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
                     {(['common', 'uncommon', 'rare', 'mythic'] as WildcardRarity[]).map((r) => (
-                      <div key={r} className="flex flex-col items-center justify-center bg-white/[0.02] border border-white/10 py-1.5 px-1">
+                      <div key={r} className="flex flex-col items-center justify-center rt-panel-inset border border-white/10 py-1.5 px-1">
                         <WildcardLotusCard rarity={r} size="sm" />
                         <span
                           className="mt-1 text-xs font-mono font-bold tabular-nums leading-none"
@@ -1353,7 +1353,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                 {(() => {
                   const coveragePct = stats.cardsOpened > 0 ? Math.min(100, (stats.trackedCards / stats.cardsOpened) * 100) : 0;
                   return (
-                    <div className="bg-neutral-950 p-4 flex flex-col justify-between gap-3 min-w-0">
+                    <div className="rt-panel-elevated p-4 flex flex-col justify-between gap-3 min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="text-[10px] font-sans font-bold uppercase tracking-wider text-fuchsia-300 flex items-center gap-1.5">
@@ -1372,7 +1372,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                         </div>
                       </div>
                       <div>
-                        <div className="h-2.5 w-full bg-neutral-900 border border-white/10 overflow-hidden">
+                        <div className="h-2.5 w-full rt-panel-inset border border-white/10 overflow-hidden">
                           <div className="h-full bg-sky-400/80" style={{ width: `${coveragePct}%` }} />
                         </div>
                         <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums">
@@ -1394,7 +1394,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                       <div className="text-sm font-sans font-bold uppercase tracking-wider text-neutral-100">Packs &amp; Rewards Over Time</div>
                       <div className="text-[10px] font-sans text-neutral-500">Each bar is segmented by set; in-game rewards fill 1/8 pack per card in purple.</div>
                     </div>
-                    <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5 border border-white/10">
+                    <div className="rt-panel-inset flex items-center gap-0.5 p-0.5 border border-white/10">
                       {([
                         ['day', 'Day'],
                         ['week', 'Week'],
@@ -1405,8 +1405,8 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                           key={id}
                           type="button"
                           onClick={() => setGroupBy(id)}
-                          className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider cursor-pointer rounded-none transition-colors ${
-                            groupBy === id ? 'bg-amber-500/15 text-amber-200 font-bold' : 'text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+                          className={`px-2.5 py-1 border rounded-none text-[10px] font-mono uppercase tracking-wider cursor-pointer transition-colors ${
+                            groupBy === id ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 font-bold' : 'rt-tab-unselected'
                           }`}
                         >
                           {label}
@@ -1429,13 +1429,24 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                         const breakdown = setEntries.map(([code, count]) => `${code}: ${count}`).join(' · ');
                         const rewardBreakdown =
                           b.rewardCards > 0
-                            ? ` + ${b.rewardCards} reward ${b.rewardCards === 1 ? 'item' : 'items'} (${formatPackUnits(rewardUnits)} pack-equiv)`
+                            ? ` + ${b.rewardCards} reward ${b.rewardCards === 1 ? 'item' : 'items'}`
                             : '';
                         return (
-                          <div key={b.key} className="flex-1 min-w-[24px] max-w-[84px] h-full flex flex-col items-center justify-end relative group">
+                          <div key={b.key} className="flex-1 min-w-[40px] max-w-[90px] h-full flex flex-col items-center justify-end relative group">
                             {totalUnits > 0 && (
-                              <span className="mb-1 text-[11px] font-mono font-bold text-neutral-300 tabular-nums leading-none">
-                                {formatPackUnits(totalUnits)}
+                              <span className="mb-1 w-full flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 px-0.5 text-[10px] font-mono font-bold text-neutral-300 tabular-nums leading-none">
+                                {b.packs > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 whitespace-nowrap" title={`${b.packs} ${b.packs === 1 ? 'pack' : 'packs'}`}>
+                                    {b.packs}
+                                    <BoosterPackGlyph className="w-2.5 h-2.5 text-neutral-300" />
+                                  </span>
+                                )}
+                                {b.rewardCards > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 whitespace-nowrap text-purple-200" title={`${b.rewardCards} ${b.rewardCards === 1 ? 'reward' : 'rewards'}`}>
+                                    {b.rewardCards}
+                                    <span className="ms ms-ability-constellation text-[10px] leading-none text-purple-300" />
+                                  </span>
+                                )}
                               </span>
                             )}
                             {totalUnits > 0 ? (
@@ -1486,16 +1497,19 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                           <span className="w-2.5 h-2.5 border border-white/20 shrink-0" style={{ backgroundColor: setColorMap[code] || '#64748B' }} />
                           {code !== 'UNKNOWN' && <SetSymbol setCode={code} className="text-xs text-neutral-200" />}
                           <span>{code === 'UNKNOWN' ? 'Unknown' : code}</span>
-                          <span className="text-neutral-500">({b.packs} {b.packs === 1 ? 'pack' : 'packs'})</span>
+                          <span className="inline-flex items-center gap-1 text-neutral-400 tabular-nums" title={`${b.packs} ${b.packs === 1 ? 'pack' : 'packs'}`}>
+                            {b.packs}
+                            <BoosterPackGlyph className="w-3 h-3 text-neutral-300" />
+                          </span>
                         </span>
                       ))}
                       {stats.rewardEvents > 0 && (
                         <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-purple-200">
                           <span className="w-2.5 h-2.5 border border-white/20 shrink-0" style={{ backgroundColor: REWARD_PURPLE }} />
-                          <Award className="w-3 h-3 text-purple-300" />
                           <span>In-Game Rewards</span>
-                          <span className="text-neutral-500">
-                            ({stats.rewardItems} {stats.rewardItems === 1 ? 'item' : 'items'} · {formatPackUnits(stats.rewardItems / 8)} pack)
+                          <span className="inline-flex items-center gap-1 text-purple-200/90 tabular-nums" title={`${stats.rewardItems} ${stats.rewardItems === 1 ? 'reward' : 'rewards'}`}>
+                            {stats.rewardItems}
+                            <span className="ms ms-ability-constellation text-[11px] leading-none text-purple-300" />
                           </span>
                         </span>
                       )}
@@ -1528,7 +1542,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5 border border-white/10">
+                      <div className="rt-panel-inset flex items-center gap-0.5 p-0.5 border border-white/10">
                         {([
                           ['bars', 'By Rarity'],
                           ['line', 'Over Time'],
@@ -1540,8 +1554,8 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                               setRarityChartMode(id);
                               if (id === 'line') setShowWildcardDrilldown(false);
                             }}
-                            className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider cursor-pointer rounded-none transition-colors ${
-                              rarityChartMode === id ? 'bg-amber-500/15 text-amber-200 font-bold' : 'text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+                            className={`px-2.5 py-1 border rounded-none text-[10px] font-mono uppercase tracking-wider cursor-pointer transition-colors ${
+                              rarityChartMode === id ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 font-bold' : 'rt-tab-unselected'
                             }`}
                           >
                             {label}
@@ -1685,7 +1699,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                         ] as const;
                         return (
                           <div>
-                            <div className="w-full h-44 border border-white/10 bg-neutral-900/50 p-2">
+                            <div className="w-full h-44 border border-white/10 rt-panel-inset p-2">
                               <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full overflow-visible" preserveAspectRatio="none">
                                 {[0, 0.25, 0.5, 0.75, 1].map((t) => {
                                   const y = H - padY - t * (H - padY * 2);
@@ -1823,7 +1837,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                                 </div>
                               </div>
                             </div>
-                            <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5 border border-white/10">
+                            <div className="rt-panel-inset flex items-center gap-0.5 p-0.5 border border-white/10">
                               {([
                                 ['color', 'Color Identity'],
                                 ['type', 'Card Type'],
@@ -1835,8 +1849,8 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                                     setPullBreakdownMode(id);
                                     if (id === 'type') setShowMultiColorDrilldown(false);
                                   }}
-                                  className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider cursor-pointer rounded-none transition-colors ${
-                                    pullBreakdownMode === id ? 'bg-amber-500/15 text-amber-200 font-bold' : 'text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+                                  className={`px-2.5 py-1 border rounded-none text-[10px] font-mono uppercase tracking-wider cursor-pointer transition-colors ${
+                                    pullBreakdownMode === id ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 font-bold' : 'rt-tab-unselected'
                                   }`}
                                 >
                                   {label}
@@ -2054,7 +2068,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                                 ? 'border-amber-400/55 bg-amber-500/[0.06] hover:bg-amber-500/[0.13]'
                                 : card.rarity === 3
                                   ? 'border-sky-400/45 bg-sky-500/[0.05] hover:bg-sky-500/[0.12]'
-                                  : 'border-white/20 bg-neutral-900 hover:bg-neutral-800';
+                                  : 'border-white/20 rt-panel-elevated rt-panel-hover';
                           return (
                             <button
                               key={`${card.grp_id}-${idx}`}
@@ -2112,9 +2126,9 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
         ) : (
           <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
             {/* Pack & Card Reward History header with shared tabs + range filter */}
-            <div className="shrink-0 border border-white/10 bg-neutral-950 px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+            <div className="shrink-0 border border-white/10 rt-panel px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
               {renderViewTabs()}
-              <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5 border border-white/10">
+              <div className="rt-panel-inset flex items-center gap-0.5 p-0.5 border border-white/10">
                 {([
                   ['7d', '7D'],
                   ['30d', '30D'],
@@ -2131,8 +2145,8 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                       else if (id === '1y') setGroupBy('month');
                       else if (id === '7d' || id === '30d') setGroupBy('day');
                     }}
-                    className={`px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider cursor-pointer rounded-none transition-colors ${
-                      timeRange === id ? 'bg-amber-500/15 text-amber-200' : 'text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+                    className={`px-2.5 py-1 border rounded-none text-[10px] font-mono font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                      timeRange === id ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 font-bold' : 'rt-tab-unselected'
                     }`}
                   >
                     {label}
@@ -2144,7 +2158,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
             {/* Pack & Card Reward History toolbar */}
             <div className="shrink-0 flex items-center gap-2.5 flex-wrap">
               <GlassSearchInput placeholder="Search sets, rewards, or cards..." value={search} onChange={setSearch} />
-              <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5 border border-white/10">
+              <div className="rt-panel-inset flex items-center gap-0.5 p-0.5 border border-white/10">
                 {([
                   ['all', 'All'],
                   ['packs', 'Packs Only'],
@@ -2157,8 +2171,8 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                     key={id}
                     type="button"
                     onClick={() => setFilter(id)}
-                    className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider cursor-pointer rounded-none ${
-                      filter === id ? 'bg-white/[0.12] text-white font-bold' : 'text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+                    className={`px-2.5 py-1 border rounded-none text-[10px] font-mono uppercase tracking-wider cursor-pointer ${
+                      filter === id ? 'rt-tab-selected' : 'rt-tab-unselected'
                     }`}
                   >
                     {label}
@@ -2171,7 +2185,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                     type="button"
                     onClick={() => setSpeciesSet('all')}
                     className={`px-2 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
-                      speciesSet === 'all' ? 'border-white/30 bg-white/[0.1] text-white' : 'border-white/10 text-neutral-400 hover:text-white'
+                      speciesSet === 'all' ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
                     }`}
                   >
                     All Sets
@@ -2182,7 +2196,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                       type="button"
                       onClick={() => setSpeciesSet(code)}
                       className={`px-2 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
-                        speciesSet === code ? 'border-white/30 bg-white/[0.1] text-white' : 'border-white/10 text-neutral-400 hover:text-white'
+                        speciesSet === code ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
                       }`}
                     >
                       {code}
@@ -2195,7 +2209,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
             {/* History list: individual pack openings + daily rolled-up reward sections */}
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 space-y-2">
               {historyEntries.length === 0 ? (
-                <div className="py-12 text-center text-xs font-sans text-neutral-400 border border-white/10 bg-neutral-950">
+                <div className="py-12 text-center text-xs font-sans text-neutral-400 border border-white/10 rt-panel">
                   No packs or rewards match the current filters.
                 </div>
               ) : (
@@ -2240,7 +2254,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                           type="button"
                           onClick={() => setSelected(o)}
                         style={{ contain: 'layout style paint' }}
-                        className="w-full text-left border bg-neutral-950 hover:bg-neutral-900 p-3 transition-colors cursor-pointer rounded-none border-white/10 hover:border-white/25"
+                        className="w-full text-left border rt-panel rt-panel-hover p-3 transition-colors cursor-pointer rounded-none border-white/10 hover:border-white/25"
                       >
                         <div className="flex items-center justify-between gap-3 flex-wrap">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -2302,7 +2316,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                             {wcEntries.length > 0 && filter !== 'duplicates' && filter !== 'hits' && wcEntries.map(({ rarity: wcRarity, count: wcCount }) => (
                               <div
                                 key={`wc-${wcRarity}`}
-                                className="flex flex-col items-center justify-center border border-purple-400/35 bg-neutral-900 px-2.5 py-1.5 shrink-0 min-w-[58px]"
+                                className="flex flex-col items-center justify-center border border-purple-400/35 rt-panel-elevated px-2.5 py-1.5 shrink-0 min-w-[58px]"
                                 title={`${wcCount}× ${WILDCARD_LABELS[wcRarity]}`}
                               >
                                 <WildcardLotusCard rarity={wcRarity} size="md" />
@@ -2319,7 +2333,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                               return (
                                 <div
                                   key={`${c.grp_id}-${idx}`}
-                                  className="flex items-center gap-1.5 border border-white/10 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[170px]"
+                                  className="flex items-center gap-1.5 border border-white/10 rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[170px]"
                                 >
                                   <div className="w-8 h-11 overflow-hidden shrink-0 border border-white/10">
                                     <CardImage
@@ -2374,7 +2388,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                       {daySeparator}
                       <div
                         style={{ contain: 'layout style paint' }}
-                        className="w-full border border-purple-400/30 bg-neutral-950 p-3 rounded-none"
+                        className="w-full border border-purple-400/30 rt-panel p-3 rounded-none"
                       >
                       <div className="flex items-center justify-between gap-3 flex-wrap">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -2424,7 +2438,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                               {showWc && wcEntries.map(({ rarity: wcRarity, count: wcCount }) => (
                                 <div
                                   key={`wc-${r.id}-${wcRarity}`}
-                                  className="flex flex-col items-center justify-center border border-purple-400/35 bg-neutral-900 px-2.5 py-1.5 shrink-0 min-w-[58px]"
+                                  className="flex flex-col items-center justify-center border border-purple-400/35 rt-panel-elevated px-2.5 py-1.5 shrink-0 min-w-[58px]"
                                   title={`${wcCount}× ${WILDCARD_LABELS[wcRarity]} · ${sourceLabel}`}
                                 >
                                   <WildcardLotusCard rarity={wcRarity} size="md" />
@@ -2481,14 +2495,14 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                                     onClick={() =>
                                       onShowCard({ name: c.name || `Card #${c.grp_id}`, grp_id: c.grp_id })
                                     }
-                                    className="flex items-center gap-1.5 border border-white/10 hover:border-purple-400/50 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[220px] text-left cursor-pointer rounded-none transition-colors"
+                                    className="flex items-center gap-1.5 border border-white/10 hover:border-purple-400/50 rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[220px] text-left cursor-pointer rounded-none transition-colors"
                                   >
                                     {cardContent}
                                   </button>
                                 ) : (
                                   <div
                                     key={`${r.id}-${c.grp_id}-${idx}`}
-                                    className="flex items-center gap-1.5 border border-white/10 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[220px]"
+                                    className="flex items-center gap-1.5 border border-white/10 rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[220px]"
                                   >
                                     {cardContent}
                                   </div>
@@ -2528,7 +2542,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                                         variant: info.item?.variant ?? cos.variant ?? null,
                                       })
                                     }
-                                    className="flex items-center gap-1.5 border border-fuchsia-400/35 hover:border-fuchsia-400/70 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[230px] text-left cursor-pointer rounded-none transition-colors"
+                                    className="flex items-center gap-1.5 border border-fuchsia-400/35 hover:border-fuchsia-400/70 rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[230px] text-left cursor-pointer rounded-none transition-colors"
                                     title={`Open ${info.name} in Cosmetics`}
                                   >
                                     {tileContent}
@@ -2536,7 +2550,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                                 ) : (
                                   <div
                                     key={tileKey}
-                                    className="flex items-center gap-1.5 border border-fuchsia-400/25 bg-neutral-900 pl-1 pr-2 py-1 shrink-0 max-w-[230px]"
+                                    className="flex items-center gap-1.5 border border-fuchsia-400/25 rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[230px]"
                                   >
                                     {tileContent}
                                   </div>
@@ -2553,7 +2567,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
               )}
             </div>
 
-            <div className="shrink-0 flex items-center gap-3 border border-white/10 bg-neutral-950 px-3 py-2">
+            <div className="shrink-0 flex items-center gap-3 border border-white/10 rt-panel px-3 py-2">
               <span className="flex-1 min-w-0 text-[10px] font-mono text-neutral-400 tabular-nums truncate">
                 {historyEntries.length} {historyEntries.length === 1 ? 'entry' : 'entries'}
                 {totalHistoryPages > 1 && (
@@ -2592,7 +2606,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6" onClick={() => setSelected(null)}>
           <div
-            className="bg-neutral-950 border border-white/20 shadow-2xl rounded-none w-full max-w-6xl max-h-[88vh] flex flex-col overflow-hidden"
+            className="rt-panel-solid border border-white/20 shadow-2xl rounded-none w-full max-w-6xl max-h-[88vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-white/10 shrink-0">
@@ -2656,7 +2670,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                 const modalWcEntries = WILDCARD_ORDER.filter((r) => modalWc[r] > 0).map((r) => ({ rarity: r, count: modalWc[r] }));
                 if (modalWcEntries.length === 0) return null;
                 return (
-                  <div className="border border-purple-400/30 bg-white/[0.02] p-3">
+                  <div className="border border-purple-400/30 rt-panel-elevated p-3">
                     <div className="text-[10px] font-sans font-bold uppercase tracking-wider text-purple-200 mb-2">
                       Wildcards Awarded
                     </div>
@@ -2664,7 +2678,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                       {modalWcEntries.map(({ rarity: wcRarity, count: wcCount }) => (
                         <div
                           key={`modal-wc-${wcRarity}`}
-                          className="flex flex-col items-center justify-center border border-white/10 bg-neutral-900 px-3 py-2 min-w-[78px]"
+                          className="flex flex-col items-center justify-center border border-white/10 rt-panel-elevated px-3 py-2 min-w-[78px]"
                         >
                           <WildcardLotusCard rarity={wcRarity} size="lg" />
                           <span
@@ -2700,7 +2714,7 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                         className="flex items-center justify-between gap-2 py-1.5 border-b border-white/[0.06] hover:bg-white/[0.05] text-left cursor-pointer"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-8 h-11 overflow-hidden shrink-0 border border-white/10 bg-neutral-900">
+                          <div className="w-8 h-11 overflow-hidden shrink-0 border border-white/10 rt-panel-inset">
                             {c.grp_id > 0 && (
                               <CardImage name={c.name || `Card #${c.grp_id}`} version="art_crop" alt={c.name || ''} className="w-full h-full object-cover" />
                             )}

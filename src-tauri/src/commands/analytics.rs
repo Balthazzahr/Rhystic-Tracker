@@ -1,5 +1,5 @@
 use crate::db::DatabaseManager;
-use sqlx::Row;
+use sqlx::{Pool, Row, Sqlite};
 
 #[tauri::command]
 pub async fn get_deck_achievements(_deck_name: String) -> Result<serde_json::Value, String> {
@@ -316,8 +316,12 @@ pub async fn get_global_achievements() -> Result<serde_json::Value, String> {
 #[tauri::command]
 pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
     let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
-    let pool = db.pool();
+    compute_leaderboards(db.pool()).await
+}
 
+/// Runs the full leaderboard computation against the database. Expensive;
+/// callers should normally go through the cached snapshot commands below.
+pub async fn compute_leaderboards(pool: &Pool<Sqlite>) -> Result<serde_json::Value, String> {
     // ==========================================
     // ROW 1: COMBAT DAMAGE
     // ==========================================
@@ -623,4 +627,638 @@ pub async fn get_global_leaderboards() -> Result<serde_json::Value, String> {
         "card_draw_engines": map_leaderboard_rows(top_draw_engines, "Cards Drawn"),
         "battlefield_stalwarts": map_leaderboard_rows(top_stalwarts, "Times Cast"),
     }))
+}
+
+// ============================================================================
+// Leaderboard snapshot cache, data-revision check & change diffing
+// ============================================================================
+
+const LEADERBOARD_SCHEMA_VERSION: i64 = 1;
+const LEADERBOARD_REVISION_KEY: &str = "leaderboard_revision";
+const LEADERBOARD_SLOT_LIVE: &str = "live";
+const LEADERBOARD_SLOT_PAGE: &str = "page";
+
+static LEADERBOARD_REFRESH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct LeaderboardSnapshot {
+    schema_version: i64,
+    revision: i64,
+    payload: serde_json::Value,
+    computed_at: String,
+}
+
+fn empty_leaderboard_changes() -> serde_json::Value {
+    serde_json::json!({ "changed": false, "categories": {} })
+}
+
+async fn get_leaderboard_revision(pool: &Pool<Sqlite>) -> Result<i64, String> {
+    let raw: Option<String> = sqlx::query_scalar("SELECT value FROM app_meta WHERE key = ?")
+        .bind(LEADERBOARD_REVISION_KEY)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(raw.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0))
+}
+
+async fn load_leaderboard_snapshot(
+    pool: &Pool<Sqlite>,
+    slot: &str,
+) -> Result<Option<LeaderboardSnapshot>, String> {
+    let row = sqlx::query(
+        "SELECT schema_version, revision, payload_json, computed_at FROM leaderboard_snapshots WHERE slot = ?",
+    )
+    .bind(slot)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(row) = row else { return Ok(None) };
+    let schema_version: i64 = row.get("schema_version");
+    if schema_version != LEADERBOARD_SCHEMA_VERSION {
+        return Ok(None);
+    }
+    let payload_json: String = row.get("payload_json");
+    let payload: serde_json::Value = match serde_json::from_str::<serde_json::Value>(&payload_json) {
+        Ok(v) if v.is_object() => v,
+        _ => return Ok(None), // corrupt cache: treat as absent and recompute
+    };
+    Ok(Some(LeaderboardSnapshot {
+        schema_version,
+        revision: row.get("revision"),
+        payload,
+        computed_at: row.get("computed_at"),
+    }))
+}
+
+async fn save_leaderboard_snapshot(
+    pool: &Pool<Sqlite>,
+    slot: &str,
+    snapshot: &LeaderboardSnapshot,
+) -> Result<(), String> {
+    sqlx::query(
+        "INSERT INTO leaderboard_snapshots (slot, schema_version, revision, payload_json, computed_at) \
+         VALUES (?, ?, ?, ?, ?) \
+         ON CONFLICT(slot) DO UPDATE SET \
+           schema_version = excluded.schema_version, \
+           revision = excluded.revision, \
+           payload_json = excluded.payload_json, \
+           computed_at = excluded.computed_at",
+    )
+    .bind(slot)
+    .bind(snapshot.schema_version)
+    .bind(snapshot.revision)
+    .bind(snapshot.payload.to_string())
+    .bind(&snapshot.computed_at)
+    .execute(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Returns the cached `live` snapshot, recomputing it only when the database
+/// revision moved past the cached revision (or when `force` is set).
+async fn ensure_live_leaderboard_snapshot(
+    pool: &Pool<Sqlite>,
+    force: bool,
+) -> Result<LeaderboardSnapshot, String> {
+    let revision = get_leaderboard_revision(pool).await?;
+    if !force {
+        if let Some(live) = load_leaderboard_snapshot(pool, LEADERBOARD_SLOT_LIVE).await? {
+            if live.revision == revision {
+                return Ok(live);
+            }
+        }
+    }
+    let payload = compute_leaderboards(pool).await?;
+    let snapshot = LeaderboardSnapshot {
+        schema_version: LEADERBOARD_SCHEMA_VERSION,
+        revision,
+        payload,
+        computed_at: chrono::Utc::now().to_rfc3339(),
+    };
+    save_leaderboard_snapshot(pool, LEADERBOARD_SLOT_LIVE, &snapshot).await?;
+    Ok(snapshot)
+}
+
+fn leaderboard_json_i64(value: &serde_json::Value, key: &str) -> Option<i64> {
+    value.get(key).and_then(|v| {
+        v.as_i64()
+            .or_else(|| v.as_f64().filter(|f| f.is_finite()).map(|f| f as i64))
+    })
+}
+
+fn leaderboard_item_key(item: &serde_json::Value) -> String {
+    if let Some(name) = item.get("card_name").and_then(|v| v.as_str()) {
+        let normalized = name.trim().to_lowercase();
+        if !normalized.is_empty() {
+            return format!("name:{normalized}");
+        }
+    }
+    if let Some(grp_id) = leaderboard_json_i64(item, "grp_id") {
+        return format!("grp:{grp_id}");
+    }
+    String::new()
+}
+
+struct LeaderboardDiffItem {
+    rank: i64,
+    value: i64,
+    card_name: String,
+    grp_id: Option<i64>,
+}
+
+fn index_leaderboard_items(items: &[serde_json::Value]) -> std::collections::HashMap<String, LeaderboardDiffItem> {
+    let mut map = std::collections::HashMap::new();
+    for (idx, item) in items.iter().enumerate() {
+        let key = leaderboard_item_key(item);
+        if key.is_empty() {
+            continue;
+        }
+        let rank = leaderboard_json_i64(item, "rank").unwrap_or((idx + 1) as i64);
+        let value = leaderboard_json_i64(item, "value").unwrap_or(0);
+        let card_name = item
+            .get("card_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let grp_id = leaderboard_json_i64(item, "grp_id");
+        map.entry(key).or_insert(LeaderboardDiffItem {
+            rank,
+            value,
+            card_name,
+            grp_id,
+        });
+    }
+    map
+}
+
+/// Compares two leaderboard payloads and returns per-category moves for every
+/// card whose rank or value changed, plus new entrants and dropped cards.
+/// `rank_delta` is positive when a card moved UP (e.g. 4 -> 2 => +2).
+fn diff_leaderboards(
+    old_payload: &serde_json::Value,
+    new_payload: &serde_json::Value,
+) -> serde_json::Value {
+    let mut category_keys: Vec<String> = Vec::new();
+    if let Some(obj) = new_payload.as_object() {
+        category_keys.extend(obj.keys().cloned());
+    }
+    if let Some(obj) = old_payload.as_object() {
+        for key in obj.keys() {
+            if !category_keys.contains(key) {
+                category_keys.push(key.clone());
+            }
+        }
+    }
+    category_keys.sort();
+
+    let mut categories = serde_json::Map::new();
+    for category in category_keys {
+        let old_value = old_payload
+            .get(&category)
+            .cloned()
+            .unwrap_or_else(|| serde_json::Value::Array(Vec::new()));
+        let new_value = new_payload
+            .get(&category)
+            .cloned()
+            .unwrap_or_else(|| serde_json::Value::Array(Vec::new()));
+        if old_value == new_value {
+            continue;
+        }
+        let old_items = old_value.as_array().cloned().unwrap_or_default();
+        let new_items = new_value.as_array().cloned().unwrap_or_default();
+        let old_map = index_leaderboard_items(&old_items);
+        let new_map = index_leaderboard_items(&new_items);
+
+        let mut moves: Vec<serde_json::Value> = Vec::new();
+        for (idx, item) in new_items.iter().enumerate() {
+            let key = leaderboard_item_key(item);
+            if key.is_empty() {
+                continue;
+            }
+            let to_rank = leaderboard_json_i64(item, "rank").unwrap_or((idx + 1) as i64);
+            let to_value = leaderboard_json_i64(item, "value").unwrap_or(0);
+            let card_name = item
+                .get("card_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let grp_id = item.get("grp_id").cloned().unwrap_or(serde_json::Value::Null);
+
+            if let Some(prev) = old_map.get(&key) {
+                let rank_delta = prev.rank - to_rank;
+                let value_delta = to_value - prev.value;
+                if rank_delta != 0 || value_delta != 0 {
+                    moves.push(serde_json::json!({
+                        "key": key,
+                        "card_name": card_name,
+                        "grp_id": grp_id,
+                        "from_rank": prev.rank,
+                        "to_rank": to_rank,
+                        "rank_delta": rank_delta,
+                        "from_value": prev.value,
+                        "to_value": to_value,
+                        "value_delta": value_delta,
+                        "is_new": false,
+                        "dropped": false,
+                    }));
+                }
+            } else {
+                moves.push(serde_json::json!({
+                    "key": key,
+                    "card_name": card_name,
+                    "grp_id": grp_id,
+                    "from_rank": serde_json::Value::Null,
+                    "to_rank": to_rank,
+                    "rank_delta": serde_json::Value::Null,
+                    "from_value": serde_json::Value::Null,
+                    "to_value": to_value,
+                    "value_delta": serde_json::Value::Null,
+                    "is_new": true,
+                    "dropped": false,
+                }));
+            }
+        }
+        for (key, prev) in old_map.iter() {
+            if !new_map.contains_key(key) {
+                moves.push(serde_json::json!({
+                    "key": key,
+                    "card_name": prev.card_name,
+                    "grp_id": prev.grp_id,
+                    "from_rank": prev.rank,
+                    "to_rank": serde_json::Value::Null,
+                    "rank_delta": serde_json::Value::Null,
+                    "from_value": prev.value,
+                    "to_value": serde_json::Value::Null,
+                    "value_delta": serde_json::Value::Null,
+                    "is_new": false,
+                    "dropped": true,
+                }));
+            }
+        }
+        categories.insert(
+            category,
+            serde_json::json!({
+                "changed": true,
+                "moves": moves,
+            }),
+        );
+    }
+
+    serde_json::json!({
+        "changed": old_payload != new_payload,
+        "categories": serde_json::Value::Object(categories),
+    })
+}
+
+/// Instant `live` snapshot read for dashboard widgets (never computes).
+#[tauri::command]
+pub async fn get_leaderboard_live_snapshot() -> Result<serde_json::Value, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    let live = load_leaderboard_snapshot(db.pool(), LEADERBOARD_SLOT_LIVE).await?;
+    Ok(serde_json::json!({
+        "snapshot": live.as_ref().map(|s| s.payload.clone()),
+        "computed_at": live.as_ref().map(|s| s.computed_at.clone()),
+        "revision": live.as_ref().map(|s| s.revision),
+    }))
+}
+
+/// Instant `page` snapshot read for the Leaderboards page. If the page has
+/// never been opened but another surface warmed the `live` snapshot, that
+/// snapshot is returned and seeded as the page baseline so the first refresh
+/// can still diff and animate against what the user actually saw.
+#[tauri::command]
+pub async fn get_leaderboards_page_snapshot() -> Result<serde_json::Value, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    let pool = db.pool();
+    if let Some(page) = load_leaderboard_snapshot(pool, LEADERBOARD_SLOT_PAGE).await? {
+        return Ok(serde_json::json!({
+            "snapshot": page.payload,
+            "computed_at": page.computed_at,
+            "source": "page",
+        }));
+    }
+    if let Some(live) = load_leaderboard_snapshot(pool, LEADERBOARD_SLOT_LIVE).await? {
+        let seeded = LeaderboardSnapshot {
+            schema_version: LEADERBOARD_SCHEMA_VERSION,
+            revision: live.revision,
+            payload: live.payload.clone(),
+            computed_at: live.computed_at.clone(),
+        };
+        save_leaderboard_snapshot(pool, LEADERBOARD_SLOT_PAGE, &seeded).await?;
+        return Ok(serde_json::json!({
+            "snapshot": live.payload,
+            "computed_at": live.computed_at,
+            "source": "live",
+        }));
+    }
+    Ok(serde_json::json!({
+        "snapshot": null,
+        "computed_at": null,
+        "source": null,
+    }))
+}
+
+/// Background-safe live snapshot refresh used by dashboard widgets. It only
+/// updates the `live` slot and never consumes the page's pending animation.
+#[tauri::command]
+pub async fn refresh_leaderboard_live(force: bool) -> Result<serde_json::Value, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    refresh_leaderboard_live_impl(db.pool(), force).await
+}
+
+async fn refresh_leaderboard_live_impl(
+    pool: &Pool<Sqlite>,
+    force: bool,
+) -> Result<serde_json::Value, String> {
+    let _guard = LEADERBOARD_REFRESH_LOCK.lock().await;
+    let live = ensure_live_leaderboard_snapshot(pool, force).await?;
+    Ok(serde_json::json!({
+        "snapshot": live.payload,
+        "computed_at": live.computed_at,
+        "revision": live.revision,
+    }))
+}
+
+/// Refresh used by the Leaderboards page: reuses fresh `live` data when
+/// possible, diffs it against the last page snapshot, commits the new page
+/// snapshot, and returns movement metadata for the one-time animation.
+#[tauri::command]
+pub async fn refresh_leaderboards_page(force: bool) -> Result<serde_json::Value, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    refresh_leaderboards_page_impl(db.pool(), force).await
+}
+
+async fn refresh_leaderboards_page_impl(
+    pool: &Pool<Sqlite>,
+    force: bool,
+) -> Result<serde_json::Value, String> {
+    let _guard = LEADERBOARD_REFRESH_LOCK.lock().await;
+    let live = ensure_live_leaderboard_snapshot(pool, force).await?;
+    let page = load_leaderboard_snapshot(pool, LEADERBOARD_SLOT_PAGE).await?;
+
+    let Some(previous) = page else {
+        // Truly first-ever load: commit silently, no movement arrows.
+        save_leaderboard_snapshot(pool, LEADERBOARD_SLOT_PAGE, &live).await?;
+        return Ok(serde_json::json!({
+            "snapshot": live.payload,
+            "changed": false,
+            "changes": empty_leaderboard_changes(),
+            "computed_at": live.computed_at,
+        }));
+    };
+
+    if previous.payload == live.payload {
+        if previous.revision != live.revision
+            || previous.computed_at != live.computed_at
+            || previous.schema_version != live.schema_version
+        {
+            let synced = LeaderboardSnapshot {
+                schema_version: LEADERBOARD_SCHEMA_VERSION,
+                revision: live.revision,
+                payload: live.payload.clone(),
+                computed_at: live.computed_at.clone(),
+            };
+            save_leaderboard_snapshot(pool, LEADERBOARD_SLOT_PAGE, &synced).await?;
+        }
+        return Ok(serde_json::json!({
+            "snapshot": live.payload,
+            "changed": false,
+            "changes": empty_leaderboard_changes(),
+            "computed_at": live.computed_at,
+        }));
+    }
+
+    let changes = diff_leaderboards(&previous.payload, &live.payload);
+    save_leaderboard_snapshot(pool, LEADERBOARD_SLOT_PAGE, &live).await?;
+    Ok(serde_json::json!({
+        "snapshot": live.payload,
+        "changed": true,
+        "changes": changes,
+        "computed_at": live.computed_at,
+    }))
+}
+
+#[cfg(test)]
+mod leaderboard_cache_tests {
+    use super::*;
+
+    async fn test_pool() -> Pool<Sqlite> {
+        let db = DatabaseManager::init().await.expect("db init");
+        db.pool().clone()
+    }
+
+    async fn add_card(pool: &Pool<Sqlite>, grp_id: i64, name: &str) {
+        sqlx::query(
+            "INSERT OR REPLACE INTO cards_cache (grp_id, name, alt_name, mana_cost, cmc, rarity, set_code, card_type, last_updated) \
+             VALUES (?, ?, NULL, '{1}{R}', 1, 4, 'TST', 'Creature', '2026-01-01')",
+        )
+        .bind(grp_id)
+        .bind(name)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    async fn add_match(pool: &Pool<Sqlite>, match_id: &str, timestamp: &str) {
+        sqlx::query(
+            "INSERT INTO matches (id, timestamp, date_str, format, result, duration_seconds, turns, going_first, hero_seat_id, hero_deck_name) \
+             VALUES (?, ?, ?, 'Standard', 'win', 60, 5, 1, 1, 'Test')",
+        )
+        .bind(match_id)
+        .bind(timestamp)
+        .bind(timestamp)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    async fn add_impact(pool: &Pool<Sqlite>, match_id: &str, grp_id: i64, combat_damage: i64) {
+        sqlx::query(
+            "INSERT INTO match_impactful_cards (match_id, grp_id, seat_id, max_hit, max_hit_combat, damage_combat, cards_drawn, titles) \
+             VALUES (?, ?, 1, ?, ?, ?, 1, '[\"Honor\"]')",
+        )
+        .bind(match_id)
+        .bind(grp_id)
+        .bind(combat_damage)
+        .bind(combat_damage)
+        .bind(combat_damage)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn triggers_bump_revision_only_for_relevant_changes() {
+        let pool = test_pool().await;
+        add_card(&pool, 101, "Goblin Guide").await;
+        add_match(&pool, "m1", "2026-09-01T10:00:00").await;
+        add_impact(&pool, "m1", 101, 7).await;
+        let rev1 = get_leaderboard_revision(&pool).await.unwrap();
+        assert!(rev1 > 0, "inserts should bump leaderboard revision");
+
+        // Non-leaderboard match column update should not bump.
+        sqlx::query("UPDATE matches SET opponent_name = 'Bob' WHERE id = 'm1'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let rev2 = get_leaderboard_revision(&pool).await.unwrap();
+        assert_eq!(rev1, rev2);
+
+        // Relevant update bumps.
+        sqlx::query("UPDATE match_impactful_cards SET max_hit_combat = 9 WHERE grp_id = 101")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let rev3 = get_leaderboard_revision(&pool).await.unwrap();
+        assert!(rev3 > rev2);
+
+        // No-op legacy migration-style update (same values) should not bump.
+        sqlx::query("UPDATE match_impactful_cards SET max_hit = max_hit WHERE grp_id = 101")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let rev4 = get_leaderboard_revision(&pool).await.unwrap();
+        assert_eq!(rev3, rev4);
+    }
+
+    #[tokio::test]
+    async fn snapshot_cache_skips_recompute_and_diffs_changes() {
+        let pool = test_pool().await;
+        add_card(&pool, 101, "Goblin Guide").await;
+        add_match(&pool, "m1", "2026-09-01T10:00:00").await;
+        add_impact(&pool, "m1", 101, 7).await;
+
+        // First page refresh: no page baseline yet -> silent commit.
+        let first = refresh_leaderboards_page_impl(&pool, false).await.unwrap();
+        assert_eq!(first["changed"], false);
+        assert_eq!(first["snapshot"]["combat_single_hit"][0]["value"], 7);
+        let first_ts = first["computed_at"].as_str().unwrap().to_string();
+
+        // Second refresh with no DB changes: instant cache path, same computed_at.
+        let second = refresh_leaderboards_page_impl(&pool, false).await.unwrap();
+        assert_eq!(second["changed"], false);
+        assert_eq!(second["computed_at"].as_str().unwrap(), first_ts);
+
+        // Add a match with cards that reorder the leaderboard.
+        add_match(&pool, "m2", "2026-09-02T10:00:00").await;
+        add_card(&pool, 102, "Lightning Bolt").await;
+        add_card(&pool, 103, "Lava Spike").await;
+        add_impact(&pool, "m2", 102, 20).await;
+        add_impact(&pool, "m2", 103, 12).await;
+
+        let third = refresh_leaderboards_page_impl(&pool, false).await.unwrap();
+        assert_eq!(third["changed"], true);
+        let moves = third["changes"]["categories"]["combat_single_hit"]["moves"]
+            .as_array()
+            .unwrap();
+        let goblin = moves
+            .iter()
+            .find(|m| m["card_name"] == "Goblin Guide")
+            .expect("Goblin Guide should have moved down");
+        assert_eq!(goblin["from_rank"], 1);
+        assert_eq!(goblin["to_rank"], 3);
+        assert_eq!(goblin["rank_delta"], -2);
+        let bolt = moves
+            .iter()
+            .find(|m| m["card_name"] == "Lightning Bolt")
+            .expect("Lightning Bolt should be a new entrant");
+        assert_eq!(bolt["is_new"], true);
+        assert_eq!(bolt["to_rank"], 1);
+
+        // Returning without changes: snapshot committed, no diff, no recompute.
+        let fourth = refresh_leaderboards_page_impl(&pool, false).await.unwrap();
+        assert_eq!(fourth["changed"], false);
+        assert_eq!(
+            fourth["changes"]["categories"].as_object().unwrap().len(),
+            0
+        );
+        assert_eq!(fourth["computed_at"].as_str().unwrap(), third["computed_at"].as_str().unwrap());
+
+        // Revision bumps but payload is identical (match outside cutoff):
+        let old_match = "INSERT INTO matches (id, timestamp, date_str, format, result, duration_seconds, turns, going_first, hero_seat_id, hero_deck_name) \
+                         VALUES ('old', '2020-01-01T00:00:00', '2020-01-01', 'Standard', 'win', 60, 5, 1, 1, 'Test')";
+        sqlx::query(old_match).execute(&pool).await.unwrap();
+        let fifth = refresh_leaderboards_page_impl(&pool, false).await.unwrap();
+        assert_eq!(fifth["changed"], false);
+
+        // Corrupt cache is treated as absent and transparently rebuilt.
+        sqlx::query("UPDATE leaderboard_snapshots SET payload_json = '{broken' WHERE slot = 'live'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(load_leaderboard_snapshot(&pool, LEADERBOARD_SLOT_LIVE)
+            .await
+            .unwrap()
+            .is_none());
+        let sixth = refresh_leaderboards_page_impl(&pool, false).await.unwrap();
+        assert!(sixth["snapshot"]["combat_single_hit"].is_array());
+    }
+
+    #[test]
+    fn diff_reports_rank_value_and_dropped_changes() {
+        let old = serde_json::json!({
+            "cat": [
+                {"rank": 1, "grp_id": 1, "card_name": "Alpha", "value": 100},
+                {"rank": 2, "grp_id": 2, "card_name": "Beta", "value": 80},
+                {"rank": 3, "grp_id": 3, "card_name": "Gamma", "value": 50}
+            ]
+        });
+        let new = serde_json::json!({
+            "cat": [
+                {"rank": 1, "grp_id": 2, "card_name": "Beta", "value": 120},
+                {"rank": 2, "grp_id": 1, "card_name": "Alpha", "value": 100},
+                {"rank": 3, "grp_id": 4, "card_name": "Delta", "value": 60}
+            ]
+        });
+        let diff = diff_leaderboards(&old, &new);
+        assert_eq!(diff["changed"], true);
+        let moves = diff["categories"]["cat"]["moves"].as_array().unwrap();
+        let beta = moves.iter().find(|m| m["card_name"] == "Beta").unwrap();
+        assert_eq!(beta["rank_delta"], 1);
+        assert_eq!(beta["value_delta"], 40);
+        let alpha = moves.iter().find(|m| m["card_name"] == "Alpha").unwrap();
+        assert_eq!(alpha["rank_delta"], -1);
+        let delta = moves.iter().find(|m| m["card_name"] == "Delta").unwrap();
+        assert_eq!(delta["is_new"], true);
+        let gamma = moves.iter().find(|m| m["card_name"] == "Gamma").unwrap();
+        assert_eq!(gamma["dropped"], true);
+    }
+
+    #[test]
+    fn live_widget_refresh_does_not_consume_page_snapshot() {
+        // Ensures the two-slot design preserves a pending page diff when the
+        // dashboard refreshes the live slot first.
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let pool = test_pool().await;
+            add_card(&pool, 101, "Goblin Guide").await;
+            add_match(&pool, "m1", "2026-09-01T10:00:00").await;
+            add_impact(&pool, "m1", 101, 7).await;
+            let first = refresh_leaderboards_page_impl(&pool, false).await.unwrap();
+            assert_eq!(first["changed"], false);
+
+            // New data arrives; dashboard refreshes the live slot only.
+            add_match(&pool, "m2", "2026-09-02T10:00:00").await;
+            add_card(&pool, 102, "Lightning Bolt").await;
+            add_impact(&pool, "m2", 102, 20).await;
+            let live = refresh_leaderboard_live_impl(&pool, false).await.unwrap();
+            assert_eq!(live["snapshot"]["combat_single_hit"][0]["card_name"], "Lightning Bolt");
+
+            // Leaderboards page still sees the old page baseline and animates the diff.
+            let page = refresh_leaderboards_page_impl(&pool, false).await.unwrap();
+            assert_eq!(page["changed"], true);
+            let moves = page["changes"]["categories"]["combat_single_hit"]["moves"]
+                .as_array()
+                .unwrap();
+            assert!(moves.iter().any(|m| m["card_name"] == "Lightning Bolt" && m["is_new"] == true));
+
+            // Next visit is clean.
+            let again = refresh_leaderboards_page_impl(&pool, false).await.unwrap();
+            assert_eq!(again["changed"], false);
+        });
+    }
 }

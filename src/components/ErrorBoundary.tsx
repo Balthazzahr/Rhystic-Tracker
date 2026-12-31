@@ -39,7 +39,7 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="w-full h-full bg-neutral-950 text-white p-4 flex flex-col items-center justify-center text-center select-none border border-red-500/30">
+        <div className="w-full h-full rt-panel text-white p-4 flex flex-col items-center justify-center text-center select-none border border-red-500/30">
           <AlertTriangle className="w-8 h-8 text-amber-400 mb-2" />
           <h2 className="text-xs font-sans font-bold uppercase tracking-wider text-red-400 mb-1">
             {this.props.fallbackTitle || 'Component Error'}
@@ -49,7 +49,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </p>
           <button
             onClick={this.handleReload}
-            className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 border border-white/20 text-xs font-sans font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-2.5 py-1 rt-panel-elevated hover:bg-white/10 border border-white/20 text-xs font-sans font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <RefreshCw className="w-3 h-3 text-amber-400" />
             <span>Retry</span>

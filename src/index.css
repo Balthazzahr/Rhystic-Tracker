@@ -16,6 +16,69 @@
   --rt-yellow: #D4A237;
   --rt-blue: #4A7FA3;
   --rt-track: #1D1D22;
+
+  /* --- Unified translucent surface system -------------------------------
+     --rt-panel is the exact sidebar baseline (theme mantle @ 92%).
+     Every page-level surface should match it; nested layers use inset /
+     elevated variants so they stay in the same visual family.            */
+  --rt-panel: rgba(21, 21, 24, 0.92);
+  --rt-panel-border: #2A2A32;
+  --rt-panel-inset: rgba(0, 0, 0, 0.28);
+  --rt-panel-elevated: rgba(255, 255, 255, 0.055);
+  --rt-panel-solid: rgba(21, 21, 24, 0.97);
+  --rt-tab-unselected: rgba(0, 0, 0, 0.34);
+  --rt-tab-unselected-hover: rgba(0, 0, 0, 0.20);
+  --rt-tab-selected: rgba(255, 255, 255, 0.17);
+  --rt-tab-selected-border: rgba(255, 255, 255, 0.34);
+}
+
+/* Unified surface utilities (kept after Tailwind utilities so variants win) */
+.rt-panel { background-color: var(--rt-panel); }
+.rt-panel-inset { background-color: var(--rt-panel-inset); }
+.rt-panel-elevated { background-color: var(--rt-panel-elevated); }
+.rt-panel-solid { background-color: var(--rt-panel-solid); }
+.rt-panel-hover { transition: background-image 150ms ease, border-color 150ms ease; }
+.rt-panel-hover:hover { background-image: linear-gradient(rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.055)); }
+
+.rt-tab-unselected {
+  background-color: var(--rt-tab-unselected);
+  border-color: transparent;
+  color: #A3A3A3;
+}
+.rt-tab-unselected:hover {
+  background-color: var(--rt-tab-unselected-hover);
+  color: #FFFFFF;
+}
+.rt-tab-selected {
+  background-color: var(--rt-tab-selected);
+  border-color: var(--rt-tab-selected-border);
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+/* Leaderboard live-change animations (racing-style movement + persistent highlight) */
+@keyframes lb-row-shift {
+  from { transform: translateY(var(--lb-shift, 0px)); }
+  to { transform: translateY(0); }
+}
+.lb-row-move {
+  animation: lb-row-shift 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* Green/red highlight stays on the row until the Leaderboards page is left. */
+.lb-row-highlight-up,
+.lb-row-highlight-up:hover {
+  background-color: rgba(16, 185, 129, 0.11);
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.45);
+}
+.lb-row-highlight-down,
+.lb-row-highlight-down:hover {
+  background-color: rgba(244, 63, 94, 0.11);
+  box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.45);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb-row-move {
+    animation: none !important;
+  }
 }
 
 body {

@@ -67,12 +67,24 @@ export const FeaturedLeaderboardWidget: React.FC<WidgetProps> = React.memo(({
   useEffect(() => {
     let isMounted = true;
     (async () => {
+      // Instant cached snapshot first, then review the database in the background.
+      // Only the `live` slot is touched so the Leaderboards page keeps its pending animation.
       try {
-        const res: any = await invoke("get_global_leaderboards");
-        if (!isMounted || !res) return;
-        setLeaderboards(res);
+        const cached: any = await invoke("get_leaderboard_live_snapshot");
+        if (!isMounted) return;
+        if (cached?.snapshot) {
+          setLeaderboards(cached.snapshot);
+          setLoading(false);
+        }
       } catch (err) {
-        console.error("Failed to load leaderboards in widget:", err);
+        console.error("Failed to load cached leaderboards in widget:", err);
+      }
+      try {
+        const res: any = await invoke("refresh_leaderboard_live", { force: false });
+        if (!isMounted || !res?.snapshot) return;
+        setLeaderboards(res.snapshot);
+      } catch (err) {
+        console.error("Failed to refresh leaderboards in widget:", err);
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -98,7 +110,7 @@ export const FeaturedLeaderboardWidget: React.FC<WidgetProps> = React.memo(({
         className="appearance-none bg-white/[0.04] border border-white/10 text-neutral-300 text-[10px] font-sans font-medium px-2 py-0.5 pr-4 rounded-none cursor-pointer hover:bg-white/[0.08] focus:outline-none focus:border-white/20 max-w-[120px] sm:max-w-none truncate"
       >
         {CATEGORIES.map((c) => (
-          <option key={c.key} value={c.key} className="bg-neutral-900 text-neutral-200">
+          <option key={c.key} value={c.key} className="rt-panel-solid text-neutral-200">
             {c.title}
           </option>
         ))}
@@ -140,7 +152,7 @@ export const FeaturedLeaderboardWidget: React.FC<WidgetProps> = React.memo(({
               >
                 #{i + 1}
               </span>
-              <div className="w-5 h-5 shrink-0 overflow-hidden border border-white/10 bg-neutral-900">
+              <div className="w-5 h-5 shrink-0 overflow-hidden border border-white/10 rt-panel-inset">
                 <CardImage
                   name={entry.card_name}
                   version="art_crop"

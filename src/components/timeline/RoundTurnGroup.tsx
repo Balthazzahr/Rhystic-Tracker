@@ -54,7 +54,7 @@ export const TurnBlock = React.memo<TurnBlockProps>(function TurnBlock({
     <div className="space-y-0.5">
       {/* Turn Header with Left Accent Line - lightweight solid background */}
       <div
-        className={`flex items-center justify-between py-1.5 px-3 bg-neutral-900/60 hover:bg-neutral-900/90 cursor-pointer select-none border-l-2 ${
+        className={`flex items-center justify-between py-1.5 px-3 rt-panel-inset hover:rt-panel-inset cursor-pointer select-none border-l-2 ${
           isOwnerHero ? 'border-[#76A382]' : 'border-[#D57C69]'
         }`}
         onClick={handleToggle}
@@ -203,7 +203,7 @@ export const RoundTurnGroup = React.memo<RoundTurnGroupProps>(function RoundTurn
     <div className="border-b border-white/10 pb-1">
       {/* Outer Round Banner (Clean full-width divider) */}
       <div
-        className="flex items-center justify-between px-3 py-1.5 bg-neutral-900/60 hover:bg-neutral-900/90 border-y border-white/10 cursor-pointer select-none"
+        className="flex items-center justify-between px-3 py-1.5 rt-panel-inset hover:rt-panel-inset border-y border-white/10 cursor-pointer select-none"
         onClick={handleToggleRound}
       >
         <div className="flex items-center gap-2">

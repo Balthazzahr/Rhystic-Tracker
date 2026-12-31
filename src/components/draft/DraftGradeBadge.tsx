@@ -33,7 +33,7 @@ export const DraftGradeBadge: React.FC<DraftGradeBadgeProps> = ({
     return (
       <span
         title={title || 'Low sample — ranked by average pick (ATA)'}
-        className={`inline-flex items-center justify-center rounded-full border border-dashed border-amber-400/80 bg-neutral-950/95 text-amber-300 font-mono font-bold leading-none shrink-0 select-none ${dims}`}
+        className={`inline-flex items-center justify-center rounded-full border border-dashed border-amber-400/80 rt-panel-solid text-amber-300 font-mono font-bold leading-none shrink-0 select-none ${dims}`}
       >
         <span className="text-[8px] uppercase tracking-tighter">Low</span>
       </span>
@@ -500,7 +500,7 @@ export const DraftCardHoverPreview: React.FC<DraftCardHoverPreviewProps> = ({
     <div
       ref={boxRef}
       style={{ left: `${left}px`, top: `${top}px`, width: `${clampedW}px` }}
-      className="fixed z-[9999] pointer-events-none bg-neutral-950 border border-white/25 p-1.5 rounded-none"
+      className="fixed z-[9999] pointer-events-none rt-panel-solid border border-white/25 p-1.5 rounded-none"
     >
       <CardImage
         name={card.name}

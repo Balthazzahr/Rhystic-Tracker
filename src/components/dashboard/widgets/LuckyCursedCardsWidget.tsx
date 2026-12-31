@@ -96,7 +96,7 @@ export const LuckyCursedCardsWidget: React.FC<WidgetProps> = React.memo(({
                   className="flex items-center gap-2.5 p-2 bg-emerald-950/20 border border-emerald-500/30 hover:border-emerald-400 hover:bg-emerald-900/30 transition-all cursor-pointer group"
                   title="Click to view card details"
                 >
-                  <div className="w-10 h-10 border border-emerald-500/40 overflow-hidden shrink-0 bg-neutral-900 shadow">
+                  <div className="w-10 h-10 border border-emerald-500/40 overflow-hidden shrink-0 rt-panel-inset shadow">
                     <CardImage
                       name={card.name}
                       version="art_crop"
@@ -136,7 +136,7 @@ export const LuckyCursedCardsWidget: React.FC<WidgetProps> = React.memo(({
                   className="flex items-center gap-2.5 p-2 bg-rose-950/20 border border-rose-500/30 hover:border-rose-400 hover:bg-rose-900/30 transition-all cursor-pointer group"
                   title="Click to view card details"
                 >
-                  <div className="w-10 h-10 border border-rose-500/40 overflow-hidden shrink-0 bg-neutral-900 shadow">
+                  <div className="w-10 h-10 border border-rose-500/40 overflow-hidden shrink-0 rt-panel-inset shadow">
                     <CardImage
                       name={card.name}
                       version="art_crop"

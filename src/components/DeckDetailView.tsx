@@ -71,7 +71,7 @@ function ManaValueHistogram({ bins, palette, onTip }: { bins: number[]; palette:
   return (
     <div className="relative flex-1 flex flex-col min-h-0 w-full h-full justify-end">
       <div className="absolute top-0 inset-x-0 flex justify-center z-10 pointer-events-none">
-        <span className="px-2 py-0.2 border border-white/10 bg-black/60 text-[9px] font-mono uppercase tracking-wider font-bold text-neutral-400">
+        <span className="px-2 py-0.2 border border-white/10 rt-panel-inset text-[9px] font-mono uppercase tracking-wider font-bold text-neutral-400">
           Mana Curve
         </span>
       </div>
@@ -109,7 +109,7 @@ function CardTypeBars({ data, palette, onTip }: { data: { type: string; count: n
   return (
     <div className="relative flex-1 flex flex-col min-h-0 w-full h-full justify-center pt-6">
       <div className="absolute top-0 inset-x-0 flex justify-center z-10 pointer-events-none">
-        <span className="px-2 py-0.2 border border-white/10 bg-black/60 text-[9px] font-mono uppercase tracking-wider font-bold text-neutral-400">
+        <span className="px-2 py-0.2 border border-white/10 rt-panel-inset text-[9px] font-mono uppercase tracking-wider font-bold text-neutral-400">
           Card Types
         </span>
       </div>
@@ -126,7 +126,7 @@ function CardTypeBars({ data, palette, onTip }: { data: { type: string; count: n
             <span className="w-24 shrink-0 text-xs font-mono font-bold uppercase truncate text-neutral-400 group-hover:text-white transition-colors">
               {d.type}
             </span>
-            <div className={`flex-1 ${barThickness} bg-neutral-900/80 border border-white/10 overflow-hidden`}>
+            <div className={`flex-1 ${barThickness} rt-panel-inset border border-white/10 overflow-hidden`}>
               <div
                 className="h-full group-hover:brightness-125 transition-all"
                 style={{
@@ -538,7 +538,7 @@ export function DeckDetailView({
       >
         <div 
           onClick={(e) => e.stopPropagation()}
-          className="w-[95vw] max-w-[1520px] h-[95vh] max-h-[1150px] bg-neutral-950 border border-white/20 p-8 flex flex-col items-center justify-center space-y-4"
+          className="w-[95vw] max-w-[1520px] h-[95vh] max-h-[1150px] rt-panel-solid border border-white/20 p-8 flex flex-col items-center justify-center space-y-4"
         >
           <div className="w-8 h-8 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
           <div className="text-sm font-mono text-neutral-300 uppercase tracking-wider">
@@ -603,7 +603,7 @@ export function DeckDetailView({
       {/* Floating Close Button in Top-Right */}
       <button
         onClick={onBack}
-        className="absolute top-3 right-3 p-1.5 text-neutral-400 hover:text-white border border-white/10 hover:border-white/20 bg-neutral-900/60 hover:bg-neutral-800 transition-colors cursor-pointer z-30"
+        className="absolute top-3 right-3 p-1.5 text-neutral-400 hover:text-white border border-white/10 hover:border-white/20 rt-panel-inset hover:bg-neutral-800 transition-colors cursor-pointer z-30"
         title="Close Inspector (Esc)"
       >
         <X className="w-4 h-4" />
@@ -715,7 +715,7 @@ export function DeckDetailView({
         {/* 2. MAIN WORKSPACE (Unboxed parent, translucent sidebar + translucent decklist table) */}
         <div className="flex-1 flex gap-4 min-h-0 overflow-hidden relative z-10">
           {/* Left sidebar: Translucent box */}
-          <div className="w-[320px] shrink-0 border border-white/10 bg-neutral-950/90 p-4 flex flex-col min-h-0 space-y-4 shadow-xl">
+          <div className="w-[320px] shrink-0 border border-white/10 rt-panel p-4 flex flex-col min-h-0 space-y-4 shadow-xl">
             <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-1">
               {/* Winrate */}
               <div className="border-b border-white/10 pb-3 flex items-center justify-between">
@@ -813,7 +813,7 @@ export function DeckDetailView({
                                 </button>
                               </div>
                             </div>
-                            <span className="shrink-0 text-[10px] font-mono font-bold tabular-nums px-1.5 py-0.5 border border-white/10 bg-black/50 text-neutral-300">
+                            <span className="shrink-0 text-[10px] font-mono font-bold tabular-nums px-1.5 py-0.5 border border-white/10 rt-panel-inset text-neutral-300">
                               {ach.count > 1 ? `×${ach.count}` : '1×'}
                             </span>
                           </div>
@@ -841,7 +841,7 @@ export function DeckDetailView({
                   <button
                     key={m.match_id}
                     onClick={() => onSelectMatch(m.match_id)}
-                    className="w-full flex items-center gap-2 p-1.5 border border-white/5 bg-black/40 hover:bg-white/5 transition-colors text-left cursor-pointer"
+                    className="w-full flex items-center gap-2 p-1.5 border border-white/5 rt-panel-inset hover:bg-white/5 transition-colors text-left cursor-pointer"
                   >
                     {m.result === 'win' ? (
                       <CheckCircle2 className="w-3 h-3 text-emerald-400/90 shrink-0" />
@@ -917,23 +917,23 @@ export function DeckDetailView({
 
               {/* Segmented View Switcher & Action Buttons on the Right */}
               <div className="flex items-center gap-2.5 shrink-0">
-                <div className="inline-flex items-center bg-white/[0.03] p-0.5 gap-0.5 shrink-0 border border-white/10">
+                <div className="inline-flex items-center rt-panel-inset p-0.5 gap-0.5 shrink-0 border border-white/10">
                   <button
                     onClick={() => setListMode('true')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer border rounded-none ${
                       listMode === 'true'
-                        ? 'bg-white/[0.12] text-white shadow-sm font-bold'
-                        : 'opacity-40 hover:opacity-90 hover:bg-white/[0.05] text-neutral-400'
+                        ? 'rt-tab-selected shadow-sm'
+                        : 'rt-tab-unselected'
                     }`}
                   >
                     True Decklist
                   </button>
                   <button
                     onClick={() => setListMode('logged')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer border rounded-none ${
                       listMode === 'logged'
-                        ? 'bg-white/[0.12] text-white shadow-sm font-bold'
-                        : 'opacity-40 hover:opacity-90 hover:bg-white/[0.05] text-neutral-400'
+                        ? 'rt-tab-selected shadow-sm'
+                        : 'rt-tab-unselected'
                     }`}
                   >
                     All Logged Cards
@@ -958,7 +958,7 @@ export function DeckDetailView({
             </div>
 
             {/* Decklist Container: The only box on the right, translucent */}
-            <div className="flex-1 overflow-hidden min-h-0 border border-white/10 bg-neutral-950/90 p-3 shadow-xl">
+            <div className="flex-1 overflow-hidden min-h-0 border border-white/10 rt-panel p-3 shadow-xl">
               {listMode === 'true' && deckListData ? (
                 <TrueDeckListView
                   data={deckListData}
@@ -993,7 +993,7 @@ export function DeckDetailView({
       {/* Floating Tooltip */}
       {tip && (
         <div
-          className="fixed z-50 pointer-events-none px-2.5 py-1 text-xs font-mono font-bold bg-neutral-900/95 border border-white/20 text-white shadow-2xl"
+          className="fixed z-50 pointer-events-none px-2.5 py-1 text-xs font-mono font-bold rt-panel-solid border border-white/20 text-white shadow-2xl"
           style={{ left: tip.x + 12, top: tip.y + 12 }}
         >
           {tip.text}
@@ -1007,7 +1007,7 @@ export function DeckDetailView({
           onClick={closeImport}
         >
           <div
-            className="w-full max-w-2xl border border-white/20 bg-neutral-950 p-6 flex flex-col gap-4 shadow-2xl"
+            className="w-full max-w-2xl border border-white/20 rt-panel-solid p-6 flex flex-col gap-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -1038,7 +1038,7 @@ export function DeckDetailView({
                 placeholder={"Deck\n4 Lightning Bolt\n20 Mountain\n..."}
                 rows={10}
                 disabled={importBusy}
-                className="w-full p-3 bg-neutral-900 border border-white/10 font-mono text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/30 resize-none"
+                className="w-full p-3 rt-panel-inset border border-white/10 font-mono text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/30 resize-none"
               />
             </div>
 
@@ -1089,7 +1089,7 @@ export function DeckDetailView({
           onClick={() => setExportOpen(false)}
         >
           <div
-            className="w-full max-w-2xl border border-white/20 bg-neutral-950 p-6 flex flex-col gap-4 shadow-2xl"
+            className="w-full max-w-2xl border border-white/20 rt-panel-solid p-6 flex flex-col gap-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -1115,8 +1115,8 @@ export function DeckDetailView({
                 onClick={() => setExportMode('true')}
                 className={`px-3 py-1 text-xs font-mono font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
                   exportMode === 'true'
-                    ? 'border-white/40 bg-white/10 text-white'
-                    : 'border-white/10 text-neutral-400 hover:text-white'
+                    ? 'rt-tab-selected shadow-sm'
+                    : 'rt-tab-unselected'
                 }`}
               >
                 True Decklist
@@ -1125,8 +1125,8 @@ export function DeckDetailView({
                 onClick={() => setExportMode('logged')}
                 className={`px-3 py-1 text-xs font-mono font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
                   exportMode === 'logged'
-                    ? 'border-white/40 bg-white/10 text-white'
-                    : 'border-white/10 text-neutral-400 hover:text-white'
+                    ? 'rt-tab-selected shadow-sm'
+                    : 'rt-tab-unselected'
                 }`}
               >
                 All Logged Cards
@@ -1138,7 +1138,7 @@ export function DeckDetailView({
                 value={exportText || 'No decklist cards available to export.'}
                 readOnly
                 rows={10}
-                className="w-full p-3 bg-neutral-900 border border-white/10 font-mono text-xs text-neutral-200 resize-none focus:outline-none"
+                className="w-full p-3 rt-panel-inset border border-white/10 font-mono text-xs text-neutral-200 resize-none focus:outline-none"
               />
             </div>
 
@@ -1179,11 +1179,11 @@ export function DeckDetailView({
           onClick={() => setChooseArtOpen(false)}
         >
           <div
-            className="w-full max-w-2xl border border-white/20 bg-neutral-950 flex flex-col shadow-2xl overflow-hidden h-[600px] max-h-[85vh]"
+            className="w-full max-w-2xl border border-white/20 rt-panel-solid flex flex-col shadow-2xl overflow-hidden h-[600px] max-h-[85vh]"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-4 border-b border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+            <div className="p-4 border-b border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
               <div className="flex items-center gap-2.5">
                 {artPickerMode === 'cover' ? (
                   <ImageIcon className="w-4 h-4 text-neutral-400" />
@@ -1235,7 +1235,7 @@ export function DeckDetailView({
             {/* Content Split: Card List + Live Art Crop Preview */}
             <div className="flex-1 min-h-0 flex divide-x divide-white/10 overflow-hidden">
               {/* Scrollable list of options */}
-              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-white/5 bg-black/20 custom-scrollbar">
+              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-white/5 rt-panel-inset custom-scrollbar">
                 {/* Top Reset/Random Option */}
                 {(() => {
                   const isSpecial = artPickerMode === 'background' ? selectedCardArt === '__RANDOM__' : selectedCardArt === '__DEFAULT__';
@@ -1313,7 +1313,7 @@ export function DeckDetailView({
               </div>
 
               {/* Live Art Crop Preview */}
-              <div className="w-64 shrink-0 p-4 bg-neutral-900/30 flex flex-col items-center justify-center space-y-3">
+              <div className="w-64 shrink-0 p-4 rt-panel-inset flex flex-col items-center justify-center space-y-3">
                 <div className="w-full aspect-[4/3] border border-white/20 bg-black overflow-hidden shadow-lg relative rounded-none flex items-center justify-center">
                   {selectedCardArt === '__RANDOM__' ? (
                     <div className="flex flex-col items-center gap-1.5 text-neutral-400">

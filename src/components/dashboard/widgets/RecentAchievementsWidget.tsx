@@ -92,7 +92,7 @@ export const RecentAchievementsWidget: React.FC<WidgetProps> = React.memo(({
             </div>
 
             {/* Right: Card artwork crop thumbnail */}
-            <div className="w-8 h-8 shrink-0 overflow-hidden border border-white/15 shadow-sm bg-neutral-900 rounded-none">
+            <div className="w-8 h-8 shrink-0 overflow-hidden border border-white/15 shadow-sm rt-panel-inset rounded-none">
               <CardImage
                 name={item.cardName}
                 version="art_crop"

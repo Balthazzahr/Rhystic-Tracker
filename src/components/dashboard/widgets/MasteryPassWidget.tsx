@@ -482,7 +482,7 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
           {/* Level Crest / Badge */}
           <div
             onClick={() => setSelectedModalLevel(currentLevel)}
-            className="relative shrink-0 flex flex-col items-center justify-center w-12 h-12 rounded-none bg-neutral-950/90 border-2 cursor-pointer transition-colors"
+            className="relative shrink-0 flex flex-col items-center justify-center w-12 h-12 rounded-none rt-panel-inset border-2 cursor-pointer transition-colors"
             style={{
               borderColor: setTheme.accent,
               boxShadow: `0 0 14px rgba(${accentRgb}, 0.25)`,
@@ -524,7 +524,7 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
             </div>
 
             {/* Set-Themed XP Progress Bar */}
-            <div className="w-full h-2 bg-neutral-950/90 border border-white/10 rounded-none overflow-hidden relative">
+            <div className="w-full h-2 rt-panel-inset border border-white/10 rounded-none overflow-hidden relative">
               <div
                 className="h-full transition-[width] duration-500"
                 style={{
@@ -555,7 +555,7 @@ export const MasteryPassWidget: React.FC<WidgetProps> = React.memo(({ widget }) 
         </div>
 
         {/* Dual-Rail Mastery Track Preview with Horizontal Scroll */}
-        <div className="flex-1 min-h-0 flex flex-col justify-between bg-black/40 border border-white/10 p-1.5">
+        <div className="flex-1 min-h-0 flex flex-col justify-between rt-panel-inset border border-white/10 p-1.5">
           {/* Rails Header Label */}
           <div className="shrink-0 flex items-center justify-between text-[9px] font-sans uppercase font-bold tracking-wider text-neutral-400 pb-1 border-b border-white/5">
             <span className="text-neutral-400">

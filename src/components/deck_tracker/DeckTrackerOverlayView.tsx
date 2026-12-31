@@ -82,7 +82,7 @@ export const DeckTrackerOverlayView: React.FC = () => {
 
   return (
     <ErrorBoundary fallbackTitle="Overlay Deck Tracker Error">
-      <div className="w-screen h-screen bg-neutral-950 overflow-hidden select-none flex flex-col border border-white/20 shadow-2xl rounded-none relative">
+      <div className="w-screen h-screen rt-panel overflow-hidden select-none flex flex-col border border-white/20 shadow-2xl rounded-none relative">
         <OverlayResizeHandles />
         {isMatchActive ? (
           <LiveDeckTrackerPanel
@@ -97,7 +97,7 @@ export const DeckTrackerOverlayView: React.FC = () => {
           />
         ) : (
           /* Standby / Waiting for Match Screen */
-          <div className="w-full h-full flex flex-col justify-between p-4 relative select-none bg-neutral-950 text-white">
+          <div className="w-full h-full flex flex-col justify-between p-4 relative select-none text-white">
             {/* Top Bar with Clear Close 'X' Button */}
             <div
               onMouseDown={startOverlayDrag}
@@ -135,14 +135,14 @@ export const DeckTrackerOverlayView: React.FC = () => {
                   >
                     {matchResult.result === 'win' ? 'VICTORY' : 'DEFEAT'}
                   </span>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-300 bg-black/60 px-2.5 py-0.5 border border-white/10">
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-300 rt-panel-inset px-2.5 py-0.5 border border-white/10">
                     {matchResult.reasonLabel || 'Match Concluded'}
                   </span>
                 </div>
               ) : (
                 <>
                   {/* Centered Rhystic Tracker Icon */}
-                  <div className="w-16 h-16 flex items-center justify-center p-2.5 bg-neutral-900/80 border border-white/15 shadow-xl">
+                  <div className="w-16 h-16 flex items-center justify-center p-2.5 rt-panel-inset border border-white/15 shadow-xl">
                     <img
                       src={symbolIcon}
                       alt="Rhystic Tracker"

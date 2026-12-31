@@ -84,11 +84,11 @@ export const NewAvatarReminderModal: React.FC<NewAvatarReminderModalProps> = ({
       onClick={!isSyncing ? onClose : undefined}
     >
       <div
-        className="w-full max-w-lg bg-neutral-950 border border-white/20 shadow-2xl flex flex-col overflow-hidden animate-scale-in rounded-none"
+        className="w-full max-w-lg rt-panel-solid border border-white/20 shadow-2xl flex flex-col overflow-hidden animate-scale-in rounded-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+        <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
           <div className="flex items-center gap-2.5" style={{ color: MTG_COLORS.blue.text }}>
             <Gamepad2 className="w-5 h-5" />
             <h3 className="text-sm font-sans font-bold uppercase tracking-wide text-white">
@@ -112,7 +112,7 @@ export const NewAvatarReminderModal: React.FC<NewAvatarReminderModalProps> = ({
             Magic: The Gathering Arena has downloaded updated asset packages containing new player avatars and character artwork. Synchronize them now to display authentic avatars across all match history, player profiles, and telemetry.
           </p>
 
-          <div className="p-3.5 bg-neutral-900/70 border border-white/10 flex items-center justify-between">
+          <div className="p-3.5 rt-panel-inset border border-white/10 flex items-center justify-between">
             <span className="text-xs font-sans text-neutral-400 uppercase tracking-wider">
               Currently Cached Avatars
             </span>
@@ -146,7 +146,7 @@ export const NewAvatarReminderModal: React.FC<NewAvatarReminderModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 border-t border-white/10 bg-neutral-900/40 flex items-center justify-end gap-3 shrink-0">
+        <div className="p-4 border-t border-white/10 rt-panel-inset flex items-center justify-end gap-3 shrink-0">
           <button
             onClick={handleDismiss}
             disabled={isSyncing}

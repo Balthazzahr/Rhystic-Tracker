@@ -40,10 +40,10 @@ export const CardOddsHoverTooltip: React.FC<CardOddsHoverTooltipProps> = ({
   return (
     <div
       style={{ left: `${left}px`, top: `${top}px` }}
-      className="fixed z-50 pointer-events-none w-[270px] bg-neutral-950 border border-white/20 shadow-2xl p-2.5 rounded-none animate-in fade-in zoom-in-95 duration-100 flex flex-col gap-2"
+      className="fixed z-50 pointer-events-none w-[270px] rt-panel-solid border border-white/20 shadow-2xl p-2.5 rounded-none animate-in fade-in zoom-in-95 duration-100 flex flex-col gap-2"
     >
       {/* High-res / Scryfall Card Image Preview */}
-      <div className="w-full flex justify-center bg-black/40 p-1 border border-white/10">
+      <div className="w-full flex justify-center rt-panel-inset p-1 border border-white/10">
         <CardImage
           name={card.name}
           version="normal"
@@ -69,7 +69,7 @@ export const CardOddsHoverTooltip: React.FC<CardOddsHoverTooltipProps> = ({
       </div>
 
       {/* Draw Probabilities Breakdown */}
-      <div className="bg-neutral-900/90 border border-white/10 p-2 flex flex-col gap-1.5">
+      <div className="rt-panel-inset border border-white/10 p-2 flex flex-col gap-1.5">
         <div className="flex items-center justify-between text-[11px] pb-1 border-b border-white/10">
           <span className="text-neutral-400 font-sans uppercase tracking-wider text-[10px]">Copies In Deck</span>
           <span className="font-mono font-bold text-white">
@@ -82,19 +82,19 @@ export const CardOddsHoverTooltip: React.FC<CardOddsHoverTooltipProps> = ({
         </div>
 
         <div className="grid grid-cols-3 gap-1 pt-0.5 text-center">
-          <div className="bg-black/40 border border-white/5 py-1 px-0.5">
+          <div className="rt-panel-inset border border-white/5 py-1 px-0.5">
             <div className="text-[9px] uppercase tracking-wider text-neutral-400 font-sans">Next Draw</div>
             <div className={`font-mono text-xs font-extrabold ${card.remaining_count > 0 ? 'text-amber-300' : 'text-neutral-600'}`}>
               {Math.round(card.odds_next)}%
             </div>
           </div>
-          <div className="bg-black/40 border border-white/5 py-1 px-0.5">
+          <div className="rt-panel-inset border border-white/5 py-1 px-0.5">
             <div className="text-[9px] uppercase tracking-wider text-neutral-400 font-sans">Within 2</div>
             <div className={`font-mono text-xs font-extrabold ${card.remaining_count > 0 ? 'text-amber-300' : 'text-neutral-600'}`}>
               {Math.round(card.odds_in_2)}%
             </div>
           </div>
-          <div className="bg-black/40 border border-white/5 py-1 px-0.5">
+          <div className="rt-panel-inset border border-white/5 py-1 px-0.5">
             <div className="text-[9px] uppercase tracking-wider text-neutral-400 font-sans">Within 3</div>
             <div className={`font-mono text-xs font-extrabold ${card.remaining_count > 0 ? 'text-amber-300' : 'text-neutral-600'}`}>
               {Math.round(card.odds_in_3)}%

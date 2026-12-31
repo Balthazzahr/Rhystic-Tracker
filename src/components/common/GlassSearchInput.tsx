@@ -42,7 +42,7 @@ export const GlassSearchInput: React.FC<GlassSearchInputProps> = ({
         value={strVal}
         onChange={(e) => onChange(e.target.value)}
         autoFocus={autoFocus}
-        className={`w-full pl-9 pr-8 py-1.5 text-xs rounded-none bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.09] text-white placeholder:text-neutral-500 focus:outline-none transition-colors font-sans ${inputClassName}`}
+        className={`w-full pl-9 pr-8 py-1.5 text-xs rounded-none rt-panel-inset hover:bg-[var(--rt-panel-elevated)] focus:bg-[var(--rt-panel-elevated)] text-white placeholder:text-neutral-500 focus:outline-none transition-colors font-sans ${inputClassName}`}
         {...rest}
       />
       {strVal.length > 0 && (

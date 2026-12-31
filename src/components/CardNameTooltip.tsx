@@ -47,7 +47,7 @@ export function CardNameTooltip({ name, children, position = 'top' }: CardNameTo
         createPortal(
           <div
             ref={tipRef}
-            className={`pointer-events-none fixed z-[9999] px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold whitespace-nowrap bg-black/95 border border-white/20 text-white shadow-2xl ${
+            className={`pointer-events-none fixed z-[9999] px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold whitespace-nowrap rt-panel-solid border border-white/20 text-white shadow-2xl ${
               position === 'top' ? '-translate-y-full -mt-2' : 'mt-2'
             }`}
             style={{ left: anchor.x, top: anchor.y }}

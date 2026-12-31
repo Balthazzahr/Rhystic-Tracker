@@ -150,7 +150,7 @@ const CodeBlock: React.FC<{ code: string }> = ({ code }) => {
   const [copied, setCopied] = useState(false);
   return (
     <div className="relative group">
-      <pre className="text-[11px] font-mono text-neutral-200 bg-black/40 border border-white/10 p-3 pr-10 whitespace-pre-wrap break-all rounded-none">
+      <pre className="text-[13px] font-mono text-neutral-200 rt-panel-inset border border-white/10 p-3 pr-10 whitespace-pre-wrap break-all rounded-none">
         {code}
       </pre>
       <button
@@ -183,7 +183,7 @@ const HelperGuide: React.FC<{ platform: string; helper: string | null }> = ({ pl
   if (platform === 'nixos') {
     return (
       <div className="space-y-2">
-        <p className="text-[11px] font-sans text-neutral-400">{note}</p>
+        <p className="text-[13px] font-sans text-neutral-400">{note}</p>
         <CodeBlock
           code={`security.wrappers.rhystic-memread = {
   # Point at the rhystic-memread from however you package Rhystic Tracker.
@@ -198,7 +198,7 @@ const HelperGuide: React.FC<{ platform: string; helper: string | null }> = ({ pl
   }
   if (platform === 'windows' || platform === 'macos') {
     return (
-      <p className="text-[11px] font-sans text-neutral-400">
+      <p className="text-[13px] font-sans text-neutral-400">
         Live Library Sync memory reading is Linux-only for now. Your collection and telemetry keep updating from
         Player.log on this platform.
       </p>
@@ -206,7 +206,7 @@ const HelperGuide: React.FC<{ platform: string; helper: string | null }> = ({ pl
   }
   return (
     <div className="space-y-2">
-      <p className="text-[11px] font-sans text-neutral-400">{note}</p>
+      <p className="text-[13px] font-sans text-neutral-400">{note}</p>
       <CodeBlock
         code={
           helper && helper.startsWith('/usr/')
@@ -214,7 +214,7 @@ const HelperGuide: React.FC<{ platform: string; helper: string | null }> = ({ pl
             : installAndSetcap.replace('%s', shellQuote(path))
         }
       />
-      <p className="text-[11px] font-sans text-neutral-400">
+      <p className="text-[13px] font-sans text-neutral-400">
         Updating the helper from a new release can drop the capability; re-run the command if that happens. You can also
         use <span className="text-neutral-200">Sync once as admin</span> for a one-off polkit password prompt instead of
         a standing capability. Do not disable the kernel’s ptrace protection globally just for this feature.
@@ -362,10 +362,10 @@ export const LiveLibrarySyncPanel: React.FC = () => {
     <div className="space-y-3 pt-4 border-t border-white/10">
       <div className="border-b border-white/10 pb-2 flex items-start justify-between gap-4">
         <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
+          <span className="text-[13px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
             Live Library Sync (Read-Only Memory Reader)
           </span>
-          <p className="text-xs font-sans text-neutral-400 mt-0.5 max-w-3xl">
+          <p className="text-sm font-sans text-neutral-400 mt-0.5 max-w-3xl">
             Arena stopped writing your full collection to Player.log in 2021, so Rhystic otherwise only infers it from
             draws, decklists and packs. When enabled, Rhystic reads your own visible profile data directly from the
             running client every 30 seconds: exact collection ownership, Gold/Gems/Wildcards/Vault/tokens/boosters,
@@ -376,17 +376,17 @@ export const LiveLibrarySyncPanel: React.FC = () => {
         </div>
         <span
           style={{ backgroundColor: badge.color.bg, borderColor: badge.color.border, color: '#FFFFFF' }}
-          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 rounded-none"
+          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 border text-[12px] font-mono font-bold uppercase tracking-wider shrink-0 rounded-none"
         >
           <Cpu className="w-3 h-3" style={{ color: badge.color.text }} /> {badge.label}
         </span>
       </div>
 
       {/* Opt-in toggle */}
-      <div className="flex items-center justify-between py-2 border border-white/10 bg-white/[0.02] p-3">
+      <div className="flex items-center justify-between py-2 border border-white/10 rt-panel-elevated p-3">
         <div className="space-y-0.5 pr-4">
-          <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">Enable Live Library Sync</p>
-          <p className="text-xs font-sans text-neutral-400">
+          <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">Enable Live Library Sync</p>
+          <p className="text-sm font-sans text-neutral-400">
             Opt-in and off by default. While off, nothing reads MTG Arena’s process memory. Collection, economy, rank
             and quest data continue updating from the log as before.
           </p>
@@ -416,20 +416,20 @@ export const LiveLibrarySyncPanel: React.FC = () => {
       </div>
 
       {panicMessage && (
-        <div className="border border-white/10 bg-black/20 p-3 text-xs font-sans" style={{ color: MTG_COLORS.red.text }}>
+        <div className="border border-white/10 rt-panel-inset p-3 text-sm font-sans" style={{ color: MTG_COLORS.red.text }}>
           {panicMessage}
         </div>
       )}
       {restoreMessage && (
-        <div className="border border-white/10 bg-black/20 p-3 text-xs font-sans" style={{ color: MTG_COLORS.green.text }}>
+        <div className="border border-white/10 rt-panel-inset p-3 text-sm font-sans" style={{ color: MTG_COLORS.green.text }}>
           {restoreMessage}
         </div>
       )}
 
       {/* Status / sync controls */}
-      <div className="border border-white/10 bg-white/[0.02] p-3 space-y-2.5">
+      <div className="border border-white/10 rt-panel-elevated p-3 space-y-2.5">
         <div className="flex items-start justify-between gap-4">
-          <div className="text-xs font-sans text-neutral-300 space-y-1">
+          <div className="text-sm font-sans text-neutral-300 space-y-1">
             {!status?.enabled && (
               <p>Live Library Sync is off. Turn it on above, then sync once or let it sync automatically while Arena runs.</p>
             )}
@@ -462,10 +462,10 @@ export const LiveLibrarySyncPanel: React.FC = () => {
               <p>Memory reading is Linux-only for now. Log-derived collection and telemetry continue to work on this OS.</p>
             )}
             {helper && (
-              <p className="text-[10px] font-mono text-neutral-500 break-all">helper: {helper}</p>
+              <p className="text-[12px] font-mono text-neutral-500 break-all">helper: {helper}</p>
             )}
             {access?.state === 'ready' && !mtgaRunning && (
-              <p className="text-[10px] font-sans text-neutral-500">
+              <p className="text-[12px] font-sans text-neutral-500">
                 Direct reading works automatically on Steam/Proton, umu and Lutris user-namespace setups; the helper is
                 only needed if the kernel denies direct access.
               </p>
@@ -478,7 +478,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
               disabled={!canRunSync}
               title={!status?.enabled ? 'Enable Live Library Sync first' : undefined}
               style={{ backgroundColor: MTG_COLORS.green.bg, borderColor: MTG_COLORS.green.border }}
-              className="px-4 py-2 border hover:brightness-125 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-mono font-bold uppercase tracking-wider text-white transition-all flex items-center gap-1.5 cursor-pointer shrink-0 rounded-none"
+              className="px-4 py-2 border hover:brightness-125 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-mono font-bold uppercase tracking-wider text-white transition-all flex items-center gap-1.5 cursor-pointer shrink-0 rounded-none"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing === 'direct' ? 'animate-spin' : ''}`} /> Sync Now
             </button>
@@ -489,7 +489,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
                 disabled={!canElevate}
                 title={!status?.enabled ? 'Enable Live Library Sync first' : undefined}
                 style={{ backgroundColor: MTG_COLORS.gold.bg, borderColor: MTG_COLORS.gold.border }}
-                className="px-4 py-2 border hover:brightness-125 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-mono font-bold uppercase tracking-wider text-white transition-all flex items-center gap-1.5 cursor-pointer shrink-0 rounded-none"
+                className="px-4 py-2 border hover:brightness-125 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-mono font-bold uppercase tracking-wider text-white transition-all flex items-center gap-1.5 cursor-pointer shrink-0 rounded-none"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${syncing === 'elevated' ? 'animate-spin' : ''}`} /> Sync as Admin
               </button>
@@ -498,7 +498,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
               type="button"
               onClick={refresh}
               disabled={checking}
-              className="px-4 py-1.5 border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] active:scale-95 text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-300 transition-all flex items-center justify-center gap-1.5 cursor-pointer rounded-none"
+              className="px-4 py-1.5 border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] active:scale-95 text-[12px] font-mono font-bold uppercase tracking-wider text-neutral-300 transition-all flex items-center justify-center gap-1.5 cursor-pointer rounded-none"
             >
               <RefreshCw className={`w-3 h-3 ${checking ? 'animate-spin' : ''}`} /> Refresh
             </button>
@@ -507,24 +507,24 @@ export const LiveLibrarySyncPanel: React.FC = () => {
 
         {!lastSync && persistedSections.length > 0 && (
           <div className="border-t border-white/10 pt-2 space-y-1.5">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+            <span className="text-[12px] font-mono uppercase tracking-wider text-neutral-400">
               Profile sections (last persisted sync)
             </span>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-1">
               {persistedSections.map((row) => {
                 const style = outcomeStyle(row.outcome as SectionOutcome['outcome']);
                 return (
-                  <div key={row.section} className="flex items-start justify-between gap-3 border border-white/5 bg-black/20 px-2 py-1">
+                  <div key={row.section} className="flex items-start justify-between gap-3 border border-white/5 rt-panel-inset px-2 py-1">
                     <div className="min-w-0">
-                      <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                      <span className="text-[12px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
                         {row.section.replace(/_/g, ' ')}
                       </span>
-                      <p className="text-[10px] font-sans text-neutral-500 break-words">
+                      <p className="text-[12px] font-sans text-neutral-500 break-words">
                         {row.source} · {formatTime(row.updated_at)}
                         {row.detail ? ` · ${row.detail}` : ''}
                       </p>
                     </div>
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider shrink-0" style={{ color: style.color }}>
+                    <span className="text-[12px] font-mono font-bold uppercase tracking-wider shrink-0" style={{ color: style.color }}>
                       {style.label}
                     </span>
                   </div>
@@ -536,11 +536,11 @@ export const LiveLibrarySyncPanel: React.FC = () => {
         {lastSync && (
           <div className="border-t border-white/10 pt-2 space-y-1.5">
             <div className="flex items-center justify-between gap-4">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+              <span className="text-[12px] font-mono uppercase tracking-wider text-neutral-400">
                 Last sync attempt · {formatTime(lastSync.at)} · {lastSync.transport} · {lastSync.elapsed_ms} ms
               </span>
               <span
-                className="text-[10px] font-mono font-bold uppercase tracking-wider"
+                className="text-[12px] font-mono font-bold uppercase tracking-wider"
                 style={{
                   color:
                     lastSync.outcome === 'synced'
@@ -560,7 +560,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
             </div>
             {lastSync.detail && (
               <p
-                className="text-[11px] font-sans leading-relaxed"
+                className="text-[13px] font-sans leading-relaxed"
                 style={{
                   color:
                     lastSync.outcome === 'failed'
@@ -580,13 +580,13 @@ export const LiveLibrarySyncPanel: React.FC = () => {
                 const style = outcomeStyle(sec.outcome);
                 const message = sec.detail || (sec.error ? ERROR_LABELS[sec.error] ?? sec.error : '');
                 return (
-                  <div key={key} className="flex items-start justify-between gap-3 border border-white/5 bg-black/20 px-2 py-1">
+                  <div key={key} className="flex items-start justify-between gap-3 border border-white/5 rt-panel-inset px-2 py-1">
                     <div className="min-w-0">
-                      <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
+                      <span className="text-[12px] font-sans font-semibold uppercase tracking-wider text-neutral-300">
                         {label}
                       </span>
                       {message && (
-                        <p className="text-[10px] font-sans text-neutral-500 break-words">
+                        <p className="text-[12px] font-sans text-neutral-500 break-words">
                           {sec.outcome === 'failed' && sec.error && ERROR_LABELS[sec.error]
                             ? `${ERROR_LABELS[sec.error]} ${sec.detail ? `(${sec.detail})` : ''}`
                             : message}
@@ -594,7 +594,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
                       )}
                     </div>
                     <span
-                      className="text-[10px] font-mono font-bold uppercase tracking-wider shrink-0"
+                      className="text-[12px] font-mono font-bold uppercase tracking-wider shrink-0"
                       style={{ color: style.color }}
                     >
                       {style.label}
@@ -608,25 +608,25 @@ export const LiveLibrarySyncPanel: React.FC = () => {
       </div>
 
       {/* Snapshot history and rollback */}
-      <div className="border border-white/10 bg-white/[0.02] p-3 space-y-2">
+      <div className="border border-white/10 rt-panel-elevated p-3 space-y-2">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <History className="w-3.5 h-3.5" style={{ color: MTG_COLORS.blue.text }} />
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
+            <span className="text-[13px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
               Collection Snapshot History &amp; Rollback
             </span>
           </div>
-          <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">
+          <span className="text-[12px] font-mono text-neutral-500 uppercase tracking-wider">
             {snapshots.length} recent
           </span>
         </div>
-        <p className="text-[11px] font-sans text-neutral-400">
+        <p className="text-[13px] font-sans text-neutral-400">
           Every memory sync saves the collection state it replaced (and the exact snapshot it applied). Restoring a
           snapshot rewrites only collection ownership and preserves <code className="font-mono text-neutral-300">draw_seen</code>,
           matches, match cards and decks. A pre-restore snapshot is saved first so a restore can be undone.
         </p>
         {snapshots.length === 0 ? (
-          <p className="text-[11px] font-sans text-neutral-500 py-1">
+          <p className="text-[13px] font-sans text-neutral-500 py-1">
             No collection snapshots yet. The first successful memory sync will create one.
           </p>
         ) : (
@@ -637,23 +637,23 @@ export const LiveLibrarySyncPanel: React.FC = () => {
               return (
                 <div
                   key={snap.id}
-                  className="flex items-center justify-between gap-3 border border-white/5 bg-black/20 px-2.5 py-1.5"
+                  className="flex items-center justify-between gap-3 border border-white/5 rt-panel-inset px-2.5 py-1.5"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
-                        className="text-[10px] font-mono font-bold uppercase tracking-wider"
+                        className="text-[12px] font-mono font-bold uppercase tracking-wider"
                         style={{ color: isMemory ? MTG_COLORS.green.text : MTG_COLORS.gold.text }}
                       >
                         {SNAPSHOT_KIND_LABELS[snap.kind] ?? snap.kind}
                       </span>
-                      <span className="text-[10px] font-mono text-neutral-500">#{snap.id}</span>
-                      <span className="text-[10px] font-sans text-neutral-400">{formatTime(snap.captured_at)}</span>
-                      <span className="text-[10px] font-mono text-neutral-400 tabular-nums">
+                      <span className="text-[12px] font-mono text-neutral-500">#{snap.id}</span>
+                      <span className="text-[12px] font-sans text-neutral-400">{formatTime(snap.captured_at)}</span>
+                      <span className="text-[12px] font-mono text-neutral-400 tabular-nums">
                         {snap.card_count.toLocaleString()} printings · {snap.total_copies.toLocaleString()} copies
                       </span>
                     </div>
-                    <div className="text-[9px] font-mono text-neutral-600 truncate">
+                    <div className="text-[11px] font-mono text-neutral-600 truncate">
                       source: {snap.source} · checksum: {snap.checksum}
                     </div>
                   </div>
@@ -665,7 +665,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
                           onClick={() => restoreSnapshot(snap.id)}
                           disabled={restoringId !== null}
                           style={{ backgroundColor: MTG_COLORS.red.bg, borderColor: MTG_COLORS.red.border }}
-                          className="px-2.5 py-1 border text-[10px] font-mono font-bold uppercase tracking-wider text-white hover:brightness-125 disabled:opacity-40 cursor-pointer rounded-none flex items-center gap-1"
+                          className="px-2.5 py-1 border text-[12px] font-mono font-bold uppercase tracking-wider text-white hover:brightness-125 disabled:opacity-40 cursor-pointer rounded-none flex items-center gap-1"
                         >
                           <RotateCcw className={`w-3 h-3 ${restoringId === snap.id ? 'animate-spin' : ''}`} />
                           {restoringId === snap.id ? 'Restoring…' : 'Confirm Restore'}
@@ -674,7 +674,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
                           type="button"
                           onClick={() => setConfirmRestoreId(null)}
                           disabled={restoringId !== null}
-                          className="px-2 py-1 border border-white/15 bg-white/[0.03] text-[10px] font-mono uppercase tracking-wider text-neutral-300 hover:bg-white/[0.08] cursor-pointer rounded-none"
+                          className="px-2 py-1 border border-white/15 bg-white/[0.03] text-[12px] font-mono uppercase tracking-wider text-neutral-300 hover:bg-white/[0.08] cursor-pointer rounded-none"
                         >
                           Cancel
                         </button>
@@ -685,7 +685,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
                         onClick={() => setConfirmRestoreId(snap.id)}
                         disabled={restoringId !== null}
                         title="Restore collection ownership from this snapshot"
-                        className="px-2.5 py-1 border border-white/15 bg-white/[0.03] hover:bg-white/[0.08] text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-300 hover:text-white disabled:opacity-40 cursor-pointer rounded-none flex items-center gap-1"
+                        className="px-2.5 py-1 border border-white/15 bg-white/[0.03] hover:bg-white/[0.08] text-[12px] font-mono font-bold uppercase tracking-wider text-neutral-300 hover:text-white disabled:opacity-40 cursor-pointer rounded-none flex items-center gap-1"
                       >
                         <RotateCcw className="w-3 h-3" /> Restore
                       </button>
@@ -700,8 +700,8 @@ export const LiveLibrarySyncPanel: React.FC = () => {
 
       {/* Setup guide (always available, especially useful when permission denied) */}
       {!unsupported && (
-        <details className="border border-white/10 bg-white/[0.02] p-3" open={access?.state === 'needs_permission'}>
-          <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-neutral-300 font-sans flex items-center gap-2">
+        <details className="border border-white/10 rt-panel-elevated p-3" open={access?.state === 'needs_permission'}>
+          <summary className="cursor-pointer text-[13px] font-semibold uppercase tracking-wider text-neutral-300 font-sans flex items-center gap-2">
             <ShieldAlert className="w-3.5 h-3.5" style={{ color: MTG_COLORS.gold.text }} />
             Optional helper setup (only if direct read is denied)
           </summary>
@@ -711,7 +711,7 @@ export const LiveLibrarySyncPanel: React.FC = () => {
         </details>
       )}
 
-      <div className="flex items-start gap-2 text-[10px] font-sans text-neutral-500">
+      <div className="flex items-start gap-2 text-[12px] font-sans text-neutral-500">
         <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: MTG_COLORS.green.text }} />
         <p>
           Safety: Rhystic reads only your own visible profile fields (collection, inventory, rank, quests, daily/weekly

@@ -144,7 +144,7 @@ export const LifeClosenessWidget: React.FC<WidgetProps> = React.memo(({
               </div>
 
               {/* Progress bar */}
-              <div className="h-1.5 w-full bg-black/50 border border-white/5 overflow-hidden">
+              <div className="h-1.5 w-full rt-panel-inset border border-white/5 overflow-hidden">
                 <div
                   className="h-full transition-all duration-500"
                   style={{

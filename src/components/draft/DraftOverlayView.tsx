@@ -447,11 +447,11 @@ export const DraftOverlayView: React.FC = () => {
   const deckTarget = evaluation?.deck_target || null;
 
   return (
-    <div className="h-screen w-screen bg-neutral-950 text-neutral-100 border border-white/20 rounded-none flex flex-col overflow-hidden select-none relative">
+    <div className="h-screen w-screen rt-panel text-neutral-100 border border-white/20 rounded-none flex flex-col overflow-hidden select-none relative">
       {/* Drag Handle Title Bar */}
       <div
         onMouseDown={startOverlayDrag}
-        className="flex items-center justify-between gap-2 px-3 py-2 bg-neutral-900/95 border-b border-white/10 shrink-0 cursor-move"
+        className="flex items-center justify-between gap-2 px-3 py-2 rt-panel-solid border-b border-white/10 shrink-0 cursor-move"
       >
         <div className="flex items-center gap-2 min-w-0">
           <DraftCardsGlyph className="w-5 h-5 text-teal-300 shrink-0" />
@@ -496,7 +496,7 @@ export const DraftOverlayView: React.FC = () => {
 
       {/* Square Colour-Pair Filter Chips (hidden when draft is completed) */}
       {!isCompleted && (
-      <div className="px-3 py-2 border-b border-white/10 bg-neutral-950 shrink-0 space-y-1.5">
+      <div className="px-3 py-2 border-b border-white/10 rt-panel-inset shrink-0 space-y-1.5">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-400 mr-0.5">
             Rate For:
@@ -509,8 +509,8 @@ export const DraftOverlayView: React.FC = () => {
             }}
             className={`px-2 py-0.5 rounded-none border text-xs font-mono cursor-pointer ${
               effectiveColorFilter === 'ALL'
-                ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
-                : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-neutral-200'
+                ? 'rt-tab-selected shadow-sm'
+                : 'rt-tab-unselected'
             }`}
           >
             All Decks
@@ -527,7 +527,7 @@ export const DraftOverlayView: React.FC = () => {
                 }}
                 className={`px-2 py-0.5 rounded-none border text-xs font-mono inline-flex items-center gap-1 cursor-pointer ${
                   active
-                    ? 'border-teal-400/60 bg-teal-500/15 text-teal-200 font-semibold'
+                    ? 'border-teal-400/70 bg-teal-500/25 text-teal-100 font-bold shadow-sm'
                     : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
                 }`}
               >
@@ -625,7 +625,7 @@ export const DraftOverlayView: React.FC = () => {
                 className={`border ${borderCls} rounded-none overflow-hidden min-w-0 flex flex-col cursor-pointer hover:brightness-110 transition-all`}
               >
                 {/* Header strip above art */}
-                <div className="flex items-center justify-between gap-1.5 px-2 py-1 bg-neutral-950/80">
+                <div className="flex items-center justify-between gap-1.5 px-2 py-1 rt-panel-inset">
                   <span
                     className={`font-sans font-bold uppercase tracking-wider text-[10px] truncate ${labelCls}`}
                   >
@@ -635,7 +635,7 @@ export const DraftOverlayView: React.FC = () => {
                 </div>
 
                 {/* Landscape cropped card art */}
-                <div className="w-full h-[74px] border-y border-white/10 bg-neutral-900 overflow-hidden shrink-0">
+                <div className="w-full h-[74px] border-y border-white/10 rt-panel-inset overflow-hidden shrink-0">
                   <CardImage
                     name={hl.card_name}
                     version="art_crop"
@@ -687,7 +687,7 @@ export const DraftOverlayView: React.FC = () => {
           };
 
           return (
-            <div className="px-3 py-2 border-b border-white/10 space-y-2 shrink-0 bg-neutral-950">
+            <div className="px-3 py-2 border-b border-white/10 space-y-2 shrink-0 rt-panel-inset">
               {samePick && bestOv ? (
                 (() => {
                   const cardInfo = packByGrp.get(bestOv.grp_id);
@@ -712,7 +712,7 @@ export const DraftOverlayView: React.FC = () => {
                       }}
                       className="rounded-none p-2 flex items-stretch gap-2.5 cursor-pointer hover:brightness-110 transition-all"
                     >
-                      <div className="w-[112px] h-[82px] shrink-0 border border-white/15 bg-neutral-900 overflow-hidden">
+                      <div className="w-[112px] h-[82px] shrink-0 border border-white/15 rt-panel-inset overflow-hidden">
                         <CardImage
                           name={bestOv.card_name}
                           version="art_crop"
@@ -809,7 +809,7 @@ export const DraftOverlayView: React.FC = () => {
                       </div>
                     </div>
                     <div className="flex items-start gap-2.5">
-                      <div className="w-[70px] h-[52px] shrink-0 border border-amber-400/40 bg-neutral-900 overflow-hidden mt-0.5">
+                      <div className="w-[70px] h-[52px] shrink-0 border border-amber-400/40 rt-panel-inset overflow-hidden mt-0.5">
                         <CardImage
                           name={pivot.card_name}
                           version="art_crop"
@@ -872,7 +872,7 @@ export const DraftOverlayView: React.FC = () => {
                     </div>
                   </div>
                   <div className="flex items-start gap-2.5">
-                    <div className="w-[62px] h-[46px] shrink-0 border border-purple-400/45 bg-neutral-900 overflow-hidden mt-0.5">
+                    <div className="w-[62px] h-[46px] shrink-0 border border-purple-400/45 rt-panel-inset overflow-hidden mt-0.5">
                       <CardImage
                         name={rareDraft.name}
                         version="art_crop"
@@ -990,9 +990,9 @@ export const DraftOverlayView: React.FC = () => {
                             title={`${tc.name}${
                               tc.gih_wr !== null ? ` · ${(tc.gih_wr * 100).toFixed(1)}% WR` : ''
                             }`}
-                            className="border border-white/12 bg-neutral-950/90 rounded-none overflow-hidden min-w-0 cursor-pointer hover:border-white/30"
+                            className="border border-white/12 rt-panel-elevated rounded-none overflow-hidden min-w-0 cursor-pointer hover:border-white/30"
                           >
-                            <div className="relative w-full h-[46px] bg-neutral-900 overflow-hidden">
+                            <div className="relative w-full h-[46px] rt-panel-inset overflow-hidden">
                               <CardImage
                                 name={tc.name}
                                 version="art_crop"
@@ -1192,7 +1192,7 @@ export const DraftOverlayView: React.FC = () => {
       )}
 
       {/* Compact Pool + Mana Curve Footer Strip */}
-      <div className="px-3 py-2 border-t border-white/10 bg-neutral-900/80 shrink-0 space-y-2">
+      <div className="px-3 py-2 border-t border-white/10 rt-panel-inset shrink-0 space-y-2">
         <div className="flex items-center justify-between text-xs font-mono tabular-nums text-neutral-200">
           <span>Pool: {pool.length}</span>
           <div className="flex items-center gap-3">

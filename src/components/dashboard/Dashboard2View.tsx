@@ -655,7 +655,7 @@ export const Dashboard2View: React.FC<Dashboard2ViewProps> = ({
                     className={`w-7 h-7 rounded-md flex items-center justify-center text-xs font-mono font-bold transition-colors cursor-pointer select-none ${
                       isActive
                         ? "bg-sky-500/25 text-sky-200 border border-sky-400/60 shadow-[0_0_8px_rgba(56,189,248,0.2)]"
-                        : "bg-white/[0.04] text-neutral-400 hover:text-white hover:bg-white/[0.08] border border-white/10"
+                        : "rt-tab-unselected border"
                     }`}
                     title={`Page ${pageNum} (${widgetCount} ${widgetCount === 1 ? "widget" : "widgets"})`}
                   >
@@ -801,7 +801,7 @@ export const Dashboard2View: React.FC<Dashboard2ViewProps> = ({
 
                     {/* Edit Mode Overlay Header & Stepper Controls */}
                     {isEditMode && (
-                      <div className="absolute top-0 left-0 right-0 z-30 bg-neutral-900/95 border-b border-white/20 px-2 py-1 flex items-center justify-between gap-2 flex-wrap">
+                      <div className="absolute top-0 left-0 right-0 z-30 rt-panel-solid border-b border-white/20 px-2 py-1 flex items-center justify-between gap-2 flex-wrap">
                         {/* Drag Handle */}
                         <div
                           className="flex items-center gap-1.5 cursor-grab active:cursor-grabbing text-neutral-300 hover:text-white min-w-0"
@@ -816,7 +816,7 @@ export const Dashboard2View: React.FC<Dashboard2ViewProps> = ({
                         {/* Page Selector & Dimensions Steppers & Remove Controls */}
                         <div className="flex items-center gap-1.5 shrink-0">
                           {/* Move to Page Selector */}
-                          <div className="flex items-center bg-black/50 border border-white/15 px-1 py-0.5 rounded-xs gap-1">
+                          <div className="flex items-center rt-panel-inset border border-white/15 px-1 py-0.5 rounded-xs gap-1">
                             <span className="text-[9px] font-sans text-neutral-400 uppercase">Page:</span>
                             <select
                               value={w.page || 1}
@@ -826,7 +826,7 @@ export const Dashboard2View: React.FC<Dashboard2ViewProps> = ({
                             >
                               {Array.from({ length: Math.max(totalPages, (w.page || 1) + 1) }, (_, i) => i + 1).map(
                                 (p) => (
-                                  <option key={p} value={p} className="bg-neutral-900 text-neutral-200">
+                                  <option key={p} value={p} className="rt-panel-solid text-neutral-200">
                                     {p}
                                   </option>
                                 ),
@@ -835,7 +835,7 @@ export const Dashboard2View: React.FC<Dashboard2ViewProps> = ({
                           </div>
 
                           {/* Width Stepper */}
-                          <div className="flex items-center bg-black/50 border border-white/15 px-1 py-0.5 rounded-xs">
+                          <div className="flex items-center rt-panel-inset border border-white/15 px-1 py-0.5 rounded-xs">
                             <button
                               onClick={() => handleAdjustWidth(w.id, -1)}
                               disabled={w.width <= 1}
@@ -858,7 +858,7 @@ export const Dashboard2View: React.FC<Dashboard2ViewProps> = ({
                           </div>
 
                           {/* Height Stepper */}
-                          <div className="flex items-center bg-black/50 border border-white/15 px-1 py-0.5 rounded-xs">
+                          <div className="flex items-center rt-panel-inset border border-white/15 px-1 py-0.5 rounded-xs">
                             <button
                               onClick={() => handleAdjustHeight(w.id, -1)}
                               disabled={w.height <= 1}
@@ -963,7 +963,7 @@ export const Dashboard2View: React.FC<Dashboard2ViewProps> = ({
           onClick={() => setIsModulePickerOpen(false)}
         >
           <div
-            className="bg-neutral-950 border border-white/20 max-w-2xl w-full p-6 shadow-2xl space-y-4"
+            className="rt-panel-solid border border-white/20 max-w-2xl w-full p-6 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">

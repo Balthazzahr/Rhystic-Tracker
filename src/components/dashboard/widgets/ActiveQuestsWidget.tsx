@@ -76,7 +76,7 @@ export const ActiveQuestsWidget: React.FC<WidgetProps> = React.memo(({ widget })
               >
                 {/* Completed Stamp Watermark Badge */}
                 {!isActive && (
-                  <div className="absolute right-4 top-1/2 -translate-y-1/2 rotate-[-8deg] border-2 border-emerald-500/80 bg-neutral-950/95 px-3 py-1 shadow-lg pointer-events-none select-none z-10 flex items-center gap-1.5">
+                  <div className="absolute right-4 top-1/2 -translate-y-1/2 rotate-[-8deg] border-2 border-emerald-500/80 rt-panel-solid px-3 py-1 shadow-lg pointer-events-none select-none z-10 flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 stroke-[2.5]" />
                     <span className="text-xs font-sans font-black uppercase tracking-widest text-emerald-400">
                       COMPLETED
@@ -151,7 +151,7 @@ export const ActiveQuestsWidget: React.FC<WidgetProps> = React.memo(({ widget })
                       )}
                     </span>
                   </div>
-                  <div className="h-1.5 w-full bg-neutral-900 border border-white/5 overflow-hidden">
+                  <div className="h-1.5 w-full rt-panel-inset border border-white/5 overflow-hidden">
                     <div
                       className={`h-full transition-all duration-300 ${
                         !isActive

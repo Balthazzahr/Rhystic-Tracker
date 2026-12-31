@@ -136,7 +136,7 @@ export const WildcardsVaultWidget: React.FC<WidgetProps> = React.memo(({ widget 
                       className={`h-2 border transition-colors ${
                         isFilled
                           ? "bg-amber-400 border-amber-300 shadow-[0_0_6px_rgba(251,191,36,0.35)]"
-                          : "bg-neutral-900 border-white/10"
+                          : "rt-panel-inset border-white/10"
                       }`}
                       title={`Rare/Mythic pip ${idx + 1} of 6`}
                     />
@@ -171,7 +171,7 @@ export const WildcardsVaultWidget: React.FC<WidgetProps> = React.memo(({ widget 
                       className={`h-2 border transition-colors ${
                         isFilled
                           ? "bg-sky-400 border-sky-300 shadow-[0_0_6px_rgba(56,189,248,0.35)]"
-                          : "bg-neutral-900 border-white/10"
+                          : "rt-panel-inset border-white/10"
                       }`}
                       title={`Uncommon pip ${idx + 1} of 6`}
                     />
@@ -209,7 +209,7 @@ export const WildcardsVaultWidget: React.FC<WidgetProps> = React.memo(({ widget 
 
                   {/* Rotating Needle / Tumbler Core */}
                   <div
-                    className="w-3.5 h-3.5 rounded-full bg-neutral-900 border border-purple-300 flex items-center justify-center transition-transform duration-700 ease-out"
+                    className="w-3.5 h-3.5 rounded-full rt-panel-inset border border-purple-300 flex items-center justify-center transition-transform duration-700 ease-out"
                     style={{ transform: `rotate(${dialRotation}deg)` }}
                   >
                     <div className="w-0.5 h-1.5 bg-gradient-to-t from-purple-400 to-amber-300 rounded-t-full -translate-y-0.5" />
@@ -236,7 +236,7 @@ export const WildcardsVaultWidget: React.FC<WidgetProps> = React.memo(({ widget 
             </div>
 
             {/* Taller Stepped Safe Progress Bar with Rivets, Combination Ticks & Centered Percentage */}
-            <div className="relative w-full h-6 bg-neutral-950 border border-purple-900/80 overflow-hidden shadow-inner flex items-center justify-center rounded-[2px]">
+            <div className="relative w-full h-6 rt-panel-inset border border-purple-900/80 overflow-hidden shadow-inner flex items-center justify-center rounded-[2px]">
               {/* Safe Combination Ticks & Rivets along the bar */}
               <div className="absolute inset-0 flex justify-between items-center pointer-events-none z-10 px-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-white/25 shadow-inner" />

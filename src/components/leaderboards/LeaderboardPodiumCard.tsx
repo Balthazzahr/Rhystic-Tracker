@@ -3,7 +3,8 @@ import { Maximize2 } from 'lucide-react';
 import CardImage from '../CardImage';
 import { ManaFontPip } from '../ManaFontPip';
 import { parseMtgaManaCost } from '../../utils/manaUtils';
-import { LeaderboardCategory, LeaderboardItem } from './types';
+import { LeaderboardCategory, LeaderboardCategoryChanges, LeaderboardItem, LeaderboardMove } from './types';
+import { LeaderboardMoveIndicator } from './LeaderboardMoveIndicator';
 
 interface LeaderboardPodiumCardProps {
   category: LeaderboardCategory;
@@ -11,7 +12,12 @@ interface LeaderboardPodiumCardProps {
   cleanQuery: string;
   onExpand: (category: LeaderboardCategory) => void;
   onShowCard?: (card: { name: string; grp_id?: number }, isCommander?: boolean) => void;
+  categoryChanges?: LeaderboardCategoryChanges | null;
+  changeSeq?: number;
 }
+
+const ROW_HEIGHT = 63;
+const normalizeCardKey = (name: string) => name.trim().toLowerCase();
 
 export const LeaderboardPodiumCard: React.FC<LeaderboardPodiumCardProps> = React.memo(({
   category,
@@ -19,10 +25,22 @@ export const LeaderboardPodiumCard: React.FC<LeaderboardPodiumCardProps> = React
   cleanQuery,
   onExpand,
   onShowCard,
+  categoryChanges,
+  changeSeq = 0,
 }) => {
   const allItems = category.data;
   const top3 = allItems.slice(0, 3);
   const rank3Value = top3[2]?.value ?? (top3[0]?.value ?? 0);
+
+  const movesByCard = React.useMemo(() => {
+    const map = new Map<string, LeaderboardMove>();
+    (categoryChanges?.moves || []).forEach((move) => {
+      if (move.dropped) return;
+      map.set(normalizeCardKey(move.card_name), move);
+    });
+    return map;
+  }, [categoryChanges]);
+  const hasActiveMoves = movesByCard.size > 0 && !isSearchActive;
 
   let displayItems = allItems.slice(0, 10);
   let matchedBeyondTop3: LeaderboardItem[] = [];
@@ -56,7 +74,7 @@ export const LeaderboardPodiumCard: React.FC<LeaderboardPodiumCardProps> = React
       </div>
 
       {/* Table Body Frame */}
-      <div className="min-h-[315px] max-h-[350px] flex-1 border border-white/10 bg-black/20 flex flex-col overflow-hidden">
+      <div className="min-h-[315px] max-h-[350px] flex-1 border border-white/10 rt-panel flex flex-col overflow-hidden">
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           {allItems.length === 0 ? (
             <div className="py-24 text-center text-xs font-mono uppercase tracking-wider text-neutral-500">
@@ -67,28 +85,48 @@ export const LeaderboardPodiumCard: React.FC<LeaderboardPodiumCardProps> = React
               const isFirst = item.rank === 1;
               const isSecond = item.rank === 2;
               const isThird = item.rank === 3;
+              const move = hasActiveMoves ? movesByCard.get(normalizeCardKey(item.card_name)) : undefined;
+              const rankDelta = typeof move?.rank_delta === 'number' ? move.rank_delta : 0;
+              const valueDelta = typeof move?.value_delta === 'number' ? move.value_delta : 0;
+              const shiftPx = move?.is_new ? 30 : rankDelta * ROW_HEIGHT;
+              const movedUp = Boolean(
+                move && (move.is_new || rankDelta > 0 || (rankDelta === 0 && valueDelta > 0))
+              );
+              const rowAnimClass = move ? 'lb-row-move' : '';
+              const highlightClass = move
+                ? (movedUp ? 'lb-row-highlight-up' : 'lb-row-highlight-down')
+                : '';
+              const rowStyle = move
+                ? ({ ['--lb-shift' as any]: `${shiftPx}px` } as React.CSSProperties)
+                : undefined;
 
               return (
                 <div
-                  key={`${category.id}-${item.grp_id}-${item.rank}`}
+                  key={`${category.id}-${item.grp_id}-${item.rank}-${move ? changeSeq : 0}`}
                   onClick={() => onShowCard && onShowCard({ name: item.card_name, grp_id: item.grp_id }, false)}
-                  className="flex items-center justify-between px-2.5 h-[63px] transition-colors cursor-pointer group shrink-0 hover:bg-white/[0.04]"
+                  className={`flex items-center justify-between px-2.5 h-[63px] transition-colors cursor-pointer group shrink-0 hover:bg-white/[0.04] ${rowAnimClass} ${highlightClass}`}
+                  style={rowStyle}
                   title="Click to view card details"
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1 mr-2">
-                    <div className="w-6 shrink-0 flex items-center justify-center">
-                      <span
-                        className={`text-xs font-mono font-bold ${
-                          isFirst
-                            ? 'text-amber-400'
-                            : isSecond
-                            ? 'text-slate-300'
-                            : isThird
-                            ? 'text-amber-600'
-                            : 'text-neutral-500'
-                        }`}
-                      >
-                        #{item.rank}
+                    <div className="w-11 shrink-0 flex items-center">
+                      <span className="w-5 shrink-0 flex items-center justify-center">
+                        <span
+                          className={`text-xs font-mono font-bold ${
+                            isFirst
+                              ? 'text-amber-400'
+                              : isSecond
+                              ? 'text-slate-300'
+                              : isThird
+                              ? 'text-amber-600'
+                              : 'text-neutral-500'
+                          }`}
+                        >
+                          #{item.rank}
+                        </span>
+                      </span>
+                      <span className="w-6 shrink-0 flex items-center justify-center">
+                        <LeaderboardMoveIndicator move={move} />
                       </span>
                     </div>
                     <div className="w-10 h-10 border border-white/10 overflow-hidden shrink-0 bg-neutral-900">
@@ -113,6 +151,15 @@ export const LeaderboardPodiumCard: React.FC<LeaderboardPodiumCardProps> = React
                     </div>
                   </div>
                   <div className="shrink-0 flex items-center gap-2 text-right">
+                    {move && !move.is_new && valueDelta !== 0 && (
+                      <span
+                        className={`text-[9px] font-mono font-bold tabular-nums ${
+                          valueDelta > 0 ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {valueDelta > 0 ? '+' : ''}{valueDelta}
+                      </span>
+                    )}
                     <span
                       className={`text-xs font-mono font-bold tabular-nums ${
                         isFirst
@@ -284,10 +331,12 @@ export const LeaderboardPodiumCard: React.FC<LeaderboardPodiumCardProps> = React
     </div>
   );
 }, (prev, next) => {
-  // 1. If category reference or callback reference changed, re-render
+  // 1. If category reference, callbacks, or movement metadata changed, re-render
   if (prev.category !== next.category) return false;
   if (prev.onExpand !== next.onExpand) return false;
   if (prev.onShowCard !== next.onShowCard) return false;
+  if (prev.categoryChanges !== next.categoryChanges) return false;
+  if (prev.changeSeq !== next.changeSeq) return false;
 
   // 2. If search active status or query changed:
   if (prev.isSearchActive !== next.isSearchActive || prev.cleanQuery !== next.cleanQuery) {

@@ -123,7 +123,7 @@ export const VictoryBreakdownModal: React.FC<VictoryBreakdownModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 select-none">
-      <div className="bg-neutral-950 border border-white/20 shadow-2xl rounded-none w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div className="rt-panel-solid border border-white/20 shadow-2xl rounded-none w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-3">
@@ -235,7 +235,7 @@ export const VictoryBreakdownModal: React.FC<VictoryBreakdownModalProps> = ({
               </span>
             </div>
 
-            <div className="border border-white/10 overflow-hidden bg-black/40">
+            <div className="border border-white/10 overflow-hidden rt-panel-inset">
               <div className="max-h-[300px] overflow-y-auto custom-scrollbar divide-y divide-white/5">
                 {matchingMatches.slice(0, 50).map((m) => {
                   const endLife = viewMode === "win" ? m.opponent_life_end : m.player_life_end;
@@ -314,7 +314,7 @@ export const VictoryBreakdownModal: React.FC<VictoryBreakdownModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="flex items-center justify-between p-3 border-t border-white/10 text-xs font-mono text-neutral-400 bg-neutral-900/50">
+        <div className="flex items-center justify-between p-3 border-t border-white/10 text-xs font-mono text-neutral-400 rt-panel-inset">
           <span>Click any match to inspect its full combat timeline & statistics</span>
           <button
             onClick={onClose}

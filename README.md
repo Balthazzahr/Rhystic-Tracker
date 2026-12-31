@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.2.1-38BDF8?style=flat-square&logo=git" alt="Version 2.2.1" /></a>
+  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.3.0-38BDF8?style=flat-square&logo=git" alt="Version 2.3.0" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Steam%20Deck-1793D1?style=flat-square&logo=linux" alt="Cross-Platform" />
   <img src="https://img.shields.io/badge/built%20with-Tauri%20v2%20%7C%20Rust%20%7C%20React-24C8D8?style=flat-square&logo=tauri" alt="Tauri" />
   <img src="https://img.shields.io/badge/database-SQLite-003B57?style=flat-square&logo=sqlite" alt="SQLite" />
@@ -32,129 +32,105 @@ Built with **Tauri v2**, **Rust**, **React 18**, and **TypeScript**, it delivers
 
 ---
 
-## ✨ New in v2.2.1: Packs & Rewards Polish, Reward History & Cosmetic Rewards
+## ✨ New in v2.3.0 — A New Look & Live Leaderboards
 
-- **Packs & Rewards:** Renamed section + wider sidebar; **Packs & Rewards Over Time** now includes in-game rewards at 1/8 pack per item in purple, with set colors matched to the Mastery Pass theme engine and purple reserved for rewards.
-- **Tabbed Reward History:** Persistent **Pack Openings** and **Pack & Card Reward History** tabs with a custom reward-history glyph; Daily Wins and In-Game Rewards combine per day under full-date dotted separators, horizontal tiles with inline source labels, 5 entries per page, and a pinned footer with centered Prev/Next pagination.
-- **In-Game Cosmetic Rewards:** Card styles, pets, sleeves, avatars, stickers/emotes, and titles from in-game rewards are captured and shown in history; clicking one jumps to its focused Cosmetics tab for preview.
-- **Reward Capture Fixes:** Collision-proof reward keys and stale-update filtering keep in-game card, wildcard, and cosmetic rewards from being dropped when inventory updates repeat.
+**Rhystic Tracker 2.3** is a major visual, performance and polish milestone: a unified translucent interface, all-new Classic & Modern frame backgrounds, instant cached Leaderboards with live movement animations, readable Settings, and a round of reliability fixes.
 
-## ✨ New in v2.2.0: Cosmetics Showcase, Synchronize Cosmetics & Packs Overhaul
+### 🖼️ Classic & Modern Frame Backgrounds
+- **Classic Frame (1993 Alpha/Beta)** and **Modern Frame (M15/2015)** wallpaper modes, using 12 bundled seamless 2048×2048 WebP textures (White, Blue, Black, Red, Green + fallback) with per-color brightness normalization so every theme stays legible.
+- **Dedicated Frame Darkness selector** (`Full Bright`, `25%`, `50%`, `75%`, default `50%`), independent from Glass Opacity, plus the existing Random, Preset and No Image modes.
+- **Unified Translucent Surface System** built around `--rt-panel`, the exact sidebar baseline (theme mantle at 92% alpha). Every page panel, modal, dropdown, tooltip, table shell and tab now shares consistent **inset**, **elevated** and **near-opaque** tiers.
+- **Clear Tab Hierarchy Everywhere:** selected tabs get a bright wash and border; unselected tabs are darker and more transparent than the page baseline — normalized across Card Library, Deck Library, Packs & Rewards, Cosmetics, Achievements, Leaderboards, Draft, Settings and view toggles.
+- **Live Match HUD watermark** brightened; **Settings** now centers its content column and scales typography up across every tab, dropdown and dialog.
+- **Focused Polish:** Card Library / Deck Library card views and Rhystic Achievements card view no longer draw an unnecessary outer background layer (individual achievement cards keep their own panel background); Cosmetics overview hover backgrounds are removed, the avatar name floats above the hero artwork, and the Titles plaque sits lower in its panel.
 
-- **MTGA-Style Cosmetics Overview & Previewer:** Full-viewport equipped showcase (Companions, 5:7 Card Sleeves, Hero Avatar + ornate Title plaque, Stickers, and speech-bubble Emotes), separate Stickers & Emotes tabs, and a blurred-backdrop click-to-preview modal for Sleeves, Avatars, Pets, Stickers, and Card Styles (art crop).
-- **Unified Synchronize Cosmetics:** Extract Avatars, Card Sleeves, Companions, and Stickers directly from your local MTGA client in **Settings → Storage → Arena Cosmetics Asset Cache** (with live progress counts and 5-category cache stats) or during the First-Time Setup Wizard.
-- **In-Game Rewards, Wildcards & Interactive Pack Analytics:** Captures Mastery/event card rewards and wildcards alongside boosters, adds a dedicated **Pack & Card Reward History** sub-view, 4 visual telemetry cards, clickable **Wildcards** and gold-foil **Multicolor** drill-downs, **Card Type** pulls toggle, and 17Lands GIH WR weighted **Top Pulls**.
-- **Custom Section Glyphs:** Custom monochrome SVG booster pack (**Packs**) and fanned draft cards (**Draft**) icons, plus `ms-ability-constellation` for **Cosmetics**.
+### ⚡ Instant Leaderboards with Live Change Animations
+- **Persistent SQLite Snapshot Cache:** Leaderboards paint the last saved snapshot instantly on open. Cheap data-revision triggers on matches, impactful cards, turn events and card metadata let revisits skip the heavy 8-query recompute entirely when nothing changed.
+- **Background Review & Racing-Style Movement:** When records change, rows slide into their new positions and stay highlighted in green (risers) or red (fallers) with **▲ / ▼** rank badges in a dedicated slot to the left of the card artwork, **NEW ▲** badges for new entrants, and **+/-** value-change pills. The arrows and row highlight persist until you leave the Leaderboards page and return, when the updated snapshot takes over cleanly.
+- **Snapshot status chip + manual Refresh button** in the toolbar; the expanded **Top 25** modal animates live too; dashboard leaderboard widgets share a separate `live` cache slot so they never consume the page's pending animation.
 
-## ✨ New in v2.1.0: Packs, Cosmetics, Collection Completion & Arena Achievements
-
-**Rhystic Tracker 2.1** adds a dedicated **Packs** workspace with live Linux memory-driven booster capture, a full **Cosmetics** gallery, redesigned **Collection Completion**, native **Arena Achievements**, and a **Mastery XP Calculator** with deeper read-only Live Library Sync profile telemetry.
-
-- 📦 **Packs & Live Capture:** Memory-driven booster detection (`Booster Open` + snapshot diffs + wheel/vault/gems), accurate 8-card pack accounting (including reconciled duplicate rarity slots), **First** pull badges for any rarity, clickable Top Pulls, per-set stacked pack chart + rarity breakdown, 15-KPI strip, and paginated **Pack Opening History** with All / Rares-Mythics / Duplicates filters.
-- 🎨 **Cosmetics Gallery:** Dedicated sidebar page below Packs with real Arena CardArt style previews (Parallax & Alternate Art filters), refreshed avatar extraction supporting current client bundles, 4-column pet/sleeve cards with release dates, flourished title frames, die-cut sticker tiles, localized emote phrases, and owned/unowned/all catalogs.
-- 🏅 **Collection Completion:** Arena-style set gallery with large completion rings, gold/emerald/sky progress states, 1+ copy vs full playset metrics, dark sharp dropdowns, and filterable set detail modal.
-- 🏆 **Arena Achievements:** Localized Arena achievement graphs with collapsible category/subgroup accordions, persisted expanded state, set/mana color completion fills and enhanced completed cards.
-- 🧮 **Mastery XP Calculator & Profile Sync:** Calculate XP to target levels with periodic reset timestamps, Mastery progression memory reads, richer rank snapshots and per-section sync diagnostics; Arena Decks removed and quest/season fixes included.
-
----
-
-## 🃏 Also Included — v2.0.0: The Live Draft Helper (Public Beta)
-
-**Rhystic Tracker 2.0 brings a complete, local-first Draft Companion to Magic: The Gathering Arena**, built for Linux, macOS, and Windows with zero cloud accounts, zero paywalls, and automatic multi-set 17Lands CC BY 4.0 ratings.
-
-> ### 🧪 Help Battle-Test Draft Live (Confession From the Dev)
-> Live Arena draft recommendations have had **limited real-table testing** so far. I'm not much of a Limited grinder myself, and I am proudly holding out for the next set release because I have **zero intention of spending my hard-earned gold drafting Star Trek** (boldly going where no boring draft format has gone before is a job for braver souls than me).
->
-> If you're firing up Quick, Premier, Traditional, or Pick Two drafts and spot a quirky pick call, a missed pack event, or anything you'd love improved, **please help build this live with me!** Open an issue on [GitHub Issues](https://github.com/Balthazzahr/Rhystic-Tracker/issues) or submit a [Pull Request](https://github.com/Balthazzahr/Rhystic-Tracker/pulls) — contributions and feedback are wide open.
-
-### Headline Draft Helper Capabilities
-
-- 📊 **Zero-Click Multi-Set 17Lands Ratings (CC BY 4.0):** Automatically fetches and caches compact preprocessed datasets for recent MTGA sets (`TRK`, `FRA`, `HOB`, `MSH`, `SOS`, `TMT`, `ECL`, `TLA`, plus new sets synced weekly via GitHub Actions). Works 100% offline once cached and never hits 17Lands' live endpoints from user machines.
-- 🎯 **Smart Pick Spotlights & Card Art Crops:** Every pack highlights **Best Overall** (Yellow), **Best For Your Deck** (Blue — blending colour commitment, live curve gaps, creature/spell ratios, and archetype synergy), early-draft **Worth Switching For** (Orange — Pack 1 to early Pack 2 pivot alerts with pool support context), and cheeky **Rare-Draft Greed** (Purple — unowned Rares and Mythics). Overlapping calls stand out with bold diagonal multi-colour stripes and alternating dashed borders.
-- 📈 **Complete Pack Telemetry & Visual Grading:** Authentic Card Type icons, Set Rarity emblems, Mana Pips, full-spectrum circular Beleren **Letter Grades** (`A+` purple to `F` red), **GIH WR**, color-scaled **ALSA**, **IWD**, and **4-Diamond Collection Ownership** pips. Handles `<500`-game low-sample cards gracefully (colour-pair → All Decks GIH WR → ATA) and falls back automatically from Quick Draft to Premier Draft when needed.
-- 🧭 **Live Deck Composition & 16+ Archetype Detection:** Embossed mana-symbol curve bars with winning-deck target lines, one-click emerging colour-pair filter chips (with manual pinning), and synergy recognition across Aggro, Midrange, Control, Tempo, Ramp, Combo, **Tribal**, Landfall, Artifacts, Enchantments, Auras/Voltron, Equipment, Aristocrats, Reanimator/Graveyard, Spellslinger, Blink, Tokens, and Lifegain.
-- 🪟 **Always-On-Top Live Draft Overlay:** Dedicated floating overlay window (`Auto-Open Live Draft Overlay` enabled by default in Settings) with art-crop spotlights so you can recognize the top pick instantly on the Arena table, plus an end-of-draft Top-2 Builds summary.
-- 🛠️ **Multi-Build 40-Card Deck Builder:** Automatically generates up to **3 ranked 40-card builds** (2-colour and splash variants) with official MTG **Guild / Shard / Wedge + Theme** names, estimated win rates, pip-balanced basic land allocation (respecting pure hybrid costs), Maindeck/Sideboard drag-and-click editing, Mana Value / Card Type / Colour / Rating grouping, and one-click **Copy for MTGA**.
-- 🎞️ **Pick-by-Pick Draft Replay & Trophy Linkage:** Archives every pack from P1P1 to P3P15 so you can review your picks against the 17Lands #1 card, and automatically links real drafts to your Arena Draft matches to display **W-L records** and gold **Trophy (`★`)** badges.
-- 🔀 **Multi-Format Support:** Tracks **Quick Draft**, **Premier Draft**, **Traditional Draft**, and **Pick Two** straight from `Player.log` across Linux, macOS, and Windows.
-
----
-
-## 🔮 Also Included Since v1.10: Live Library Sync & Dynamic Set Theming
-
-**The biggest leap in collection and profile accuracy yet.** Rhystic Tracker can now read your own visible MTG Arena profile data directly from the running client — **read-only, opt-in, and without injection, hooks, memory writes, game-file edits, or network calls.**
-
-Why it matters: Arena stopped writing full collections to `Player.log` in 2021, so log-based tracking could only ever infer a lower bound from draws, decklists, and packs. With **Live Library Sync**, Rhystic Tracker refreshes exact values straight from the client while you play:
-
-- 🃏 **Exact Collection Ownership** — every owned printing and copy count (1–4), validated against the card database.
-- 💰 **Live Economy & Inventory** — Gold, Gems, Wildcards, Vault %, wildcard track position, Draft/Jump-In tokens, Golden Pack progress, Mastery Orbs, and unopened Booster Packs.
-- 🏆 **Ranked Ladder** — current season, Constructed/Limited tier, level, step, and win/loss records.
-- 📜 **Daily Quests & Reward Tracks** — active daily quests matched to the client, plus daily/weekly win progress.
-- 🕘 **Snapshot History & Rollback** — every sync saves the collection state it replaced and the validated snapshot it applied (with checksum checks), so you can restore a previous collection state at any time while matches, decks, and draw history remain untouched.
-- 🔒 **Safety First** — off by default, own profile data only, no opponent or hidden match state, no writes or injection. Direct read works on Steam/Proton, umu, and Lutris pressure-vessel setups; a tiny `rhystic-memread` fallback helper (or one-off admin sync) exists only for kernels that deny direct access.
-- 👋 **First-Run Welcome Wizard** — the first time you launch v1.10.0, a guided 3-step **Live Library Sync** welcome window explains the feature and its privacy guarantees, then lets you enable it with a single click (or skip for now and enable later in Settings). Brand-new users complete the normal Setup Wizard first, then see the Live Library Sync welcome.
-- 📍 **Sidebar Live Sync Status** — a compact status box above the theme selector shows **Live Sync On** (green, pulsing), **Live Sync Off** (gray), or the error reason in red (for example **Arena Not Running**). Hover for details and a one-click **Turn On / Turn Off Live Sync** toggle without opening Settings. Last-sync failures in Settings now state the reason clearly (e.g. *MTG Arena is not running — open the client to sync*).
-
-> **Coming next on the roadmap:** Live Draft Helper tuning from community feedback, Windows & macOS memory-reading support for Live Library Sync, Pack Openings tracker, Arena Deck Sync, Collection Completion planner, and Cosmetics tracking.
-
-Also included from **v1.10.1**: authoritative Mastery Pass track lengths with live Linux reward-schedule capture + offline fallback, automatic Scryfall set theming and cached set emblems for all future sets, Ranked Ladder current-season sync, and hardened direct memory reads.
-
----
-
-## ✨ Features at a Glance
-
-- 🃏 **Live Draft Helper, Overlay, 40-Card Deck Builder & Pick Replay (New in v2.0.0)**: Real-time Quick, Premier, Traditional, and Pick Two draft assistance powered by auto-synced 17Lands CC BY 4.0 datasets, card-art pick spotlights (Best Overall, Best For Your Deck, early Pivot alerts, cheeky Rare-Draft Greed), live curve & 16+ archetype/Tribal detection, always-on-top Draft Overlay, Multi-Build 40-card Deck Builder with MTGA export, and P1P1–P3P15 Pick-by-Pick Replay linked to match W-L and trophies.
-- 🏆 **Mastery Pass Rewards & Dynamic Set Theming**: Authoritative full-length Mastery tracks with live Linux reward-schedule capture (+ offline fallback), automatic Scryfall set-art theming, and local disk SVG set emblems for current and future sets.
-- 🎨 **Authentic MTG Visual Aesthetic**: Complete sharp geometry (`rounded-none`), official **Beleren Bold** & **Plantin MTG** typography, and authentic MTG mana and ability font iconography.
-- 🔍 **Advanced Match Filtering & Dedicated Commander Columns**: Filter matches by multiple commanders (OR) and multiple cards in deck (AND) with fuzzy type-ahead autocomplete, plus dedicated table columns for hero and opponent commanders with square art crops.
-- ⚙️ **Categorized Tabbed Settings**: Organized into 5 dedicated tabs (*General & Behavior*, *Appearance & Themes*, *MTGA Connection*, *Storage & Database*, *About & Legal*) with safety confirmations and card density controls.
-- 🔍 **Expanded Floating Inspector Workspaces**: Massive `95vw × 97vh` modal workspaces for Decks, Matches, and Cards with borderless floating analytics, authentic mana pie charts, and turn-by-turn combat replay.
-- 🔄 **Automatic True Decklist Capture & UUID Sync**: Automatic ingestion of 100% full genuine decklists (including Commanders) upon starting a match or navigating decks, paired with MTGA persistent UUID tracking that automatically propagates deck modifications and renames while preserving historical match analytics.
-- 🏆 **Global Card Achievements & Trophy Case**: 21 custom SVG achievement emblems spanning 7 categories with Bronze, Silver, and Gold tiers, objective value thresholds ($X+$), MVP showcase, center-out symmetrical square clustering, and interactive drill-down roster modal with MTG lore quotes.
-- 🏛️ **All-Time Leaderboards & Hall of Fame**: 3×3 domain grid across Combat Damage, Non-Combat Damage, and Honors & Mastery with 9 categories (including Card Draw Engines and Battlefield Stalwarts), podium styling with crowns, full-height 25-card drill-down modal, live search, and diff-to-podium tracking.
-- 🍏 **Cross-Platform Linux, macOS & Windows Support**: Universal release packaging with native log and raw card database discovery across Linux (Proton, Lutris, Bottles, Heroic), macOS, and Windows.
-- 🃏 **Mulligan Tracking & Timeline Replay**: Full London mulligan detection, opening hand buffer state machine, and dedicated Opening Phase section in the Match Play Timeline with amber `mulligan` and orange `bottom` badges.
-- 🧙‍♂️ **First-Time Setup Wizard & Dynamic Discovery**: Guided 3-step setup with real-time log detection across all prefixes, plus instant startup card indexing (26,000+ cards in ~150ms).
-- 🏅 **Comprehensive MTGA Formats Coverage**: Native categorization and distinct colored badges for all 13 formats (Standard, Standard Brawl, Brawl, Alchemy, Historic, Timeless, Explorer, Draft, Sealed, Bot Match with precon resolution, Direct Challenge, Midweek Magic, and Gladiator).
-- 📊 **Dashboard & Time-Series Win Rate Analytics**: Today's and all-time records, active streak counter, daily match grouping, overhauled 3x2 format breakdown, and time-series graph with 5 time windows (`Today`, `7 Days`, `30 Days`, `12 Months`, `All Time`), dual-colored 50% threshold trend line (green/red), and volume histograms.
-- ⚔️ **Live Match HUD & Floating Deck Tracker Pop-Up**: Real-time game state tracker showing hero/opponent commanders, life swings, card plays, token creations, death/exile logs, and detailed combat/spell damage attributions. Includes an always-on-top, movable pop-out window with live hypergeometric draw odds (Lands, Creatures, Spells), foldable zones (Hand, Battlefield, Dead), Brawl Command Zone, and smart coordinate persistence.
-- 📈 **Lifetime Card Combat Analytics**: Persistent per-card metrics — win rate when cast, total damage dealt (face vs permanent splits), combat vs spell classification, MVP decks, and turn cast frequency histograms.
-- 🎴 **Deck Library & 3-Column Inspector**: Automatic and manual True-decklist management, starter deck exclusions, responsive 3-column decklist expansion for widescreen displays, enlarged mana distribution pie chart, and centered `MANA VALUE` histogram pill overlay.
-- 🖼️ **Card Library & Real-Time Collection Sync**: Visual collection explorer synced with submitted decks and optional **Live Library Sync** for exact client ownership, calibrated 4×3 full-card grid, 4-diamond ownership indicators with live-client tooltip, and persistent alternate set printing selection with dynamic Universes Beyond titles.
-- 🔮 **Live Library Sync & Snapshot Rollback (Linux)**: Opt-in read-only memory reader for exact collection, economy, ranked ladder, daily quests, and daily/weekly wins, with checksum-validated snapshot history and one-click rollback. Also ships the `rhystic-memread` helper for setups requiring `CAP_SYS_PTRACE`, a first-run welcome wizard, and a sidebar status box with one-click on/off toggle. Windows & macOS support is on the roadmap.
-- 🎨 **Five Color-Identity Mana Themes**: Dynamic White, Blue, Black, Red, and Green themes that meticulously tint the entire application.
+### 🎁 Reward History, Cosmetics & Reliability
+- **Reward Capture & History:** In-game card, wildcard and cosmetic rewards are captured with collision-proof keys and shown alongside pack openings in **Pack & Card Reward History**, with day-grouped sections, horizontal reward tiles, 5 entries/page and click-through focus into Cosmetics.
+- **Fixed Achievements Resize Crash:** Replaced an inline callback ref in the Rhystic Achievements card view with a stable `ResizeObserver` callback ref, eliminating the React error #185 (maximum update depth) loop when resizing the window.
+- **Verification:** 444 Rust tests passing (189 lib + 8 helper + 247 app), production builds passing on Linux, macOS and Windows.
 
 ---
 
 ## 📸 Screenshots Showcase
 
-|                  Dashboard (Bento Grid)                   |                  Match History                   |
-| :-------------------------------------------------------: | :----------------------------------------------: |
-|        ![Dashboard](docs/screenshots/Dashboard.png)        |   ![Match History](docs/screenshots/MatchHistory.png)    |
+Every screenshot below is an exact **1920×1080** capture from the production **v2.3.0** build. (Draft and Live Match HUD show the current no-draft/idle states and carry clarity watermarks; opponent names are blurred for privacy.)
 
-|             Match Inspector (Timeline Replay)             |                  Live Match HUD                  |
-| :-------------------------------------------------------: | :----------------------------------------------: |
-| ![Match Details](docs/screenshots/MatchHistory_Details.png) |   ![Live Match HUD](docs/screenshots/LiveMatchHud.png)   |
+| Dashboard | Match History |
+| :---: | :---: |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Match History](docs/screenshots/match_history.png) |
 
-|                 Deck Library (Card View)                  |            Deck Library (Table View)             |
-| :-------------------------------------------------------: | :----------------------------------------------: |
-|   ![Deck Library](docs/screenshots/DeckLibrary_CardView.png)    | ![Deck Library Table](docs/screenshots/DeckLibrary_TableView.png) |
+| Ranked Ladder | Card Library — Card View |
+| :---: | :---: |
+| ![Ranked Ladder](docs/screenshots/ranked_ladder.png) | ![Card Library Card View](docs/screenshots/card_library_cards.png) |
 
-|                 Card Library (Card View)                  |            Card Library (Table View)             |
-| :-------------------------------------------------------: | :----------------------------------------------: |
-|   ![Card Library](docs/screenshots/CardLibrary_CardView.png)    | ![Card Library Table](docs/screenshots/CardLibrary_TableView.png) |
+| Card Library — Table View | Deck Library — Card View |
+| :---: | :---: |
+| ![Card Library Table View](docs/screenshots/card_library_table.png) | ![Deck Library Card View](docs/screenshots/deck_library_cards.png) |
 
-|                  3-Panel Card Inspector                   |            Global Achievements & Trophies        |
-| :-------------------------------------------------------: | :----------------------------------------------: |
-| ![Card Inspector](docs/screenshots/CardLibrary_CardInspector.png) |     ![Achievements](docs/screenshots/Achievements.png)     |
+| Deck Library — Table View | Packs & Rewards — Pack Openings |
+| :---: | :---: |
+| ![Deck Library Table View](docs/screenshots/deck_library_table.png) | ![Packs & Rewards](docs/screenshots/packs_openings.png) |
 
-|                 Achievement Details Roster                |            All-Time Leaderboards & Podium        |
-| :-------------------------------------------------------: | :----------------------------------------------: |
-| ![Achievement Details](docs/screenshots/Achievements_Details.png) |     ![Leaderboards](docs/screenshots/Leaderboards.png)     |
+| Packs & Rewards — Pack & Card Reward History | Cosmetics — Overview |
+| :---: | :---: |
+| ![Pack & Card Reward History](docs/screenshots/packs_reward_history.png) | ![Cosmetics Overview](docs/screenshots/cosmetics_overview.png) |
 
-|                 Leaderboard 25-Card Drilldown             |
-| :-------------------------------------------------------: |
-| ![Leaderboard Details](docs/screenshots/Leaderboards_Details.png) |
+| Cosmetics — Avatars | Cosmetics — Titles |
+| :---: | :---: |
+| ![Cosmetics Avatars](docs/screenshots/cosmetics_avatars.png) | ![Cosmetics Titles](docs/screenshots/cosmetics_titles.png) |
+
+| Achievements — Card View | Achievements — Table View |
+| :---: | :---: |
+| ![Achievements Card View](docs/screenshots/achievements_cards.png) | ![Achievements Table View](docs/screenshots/achievements_table.png) |
+
+| Achievements — Arena Tab | Leaderboards |
+| :---: | :---: |
+| ![Achievements Arena](docs/screenshots/achievements_arena.png) | ![Leaderboards](docs/screenshots/leaderboards.png) |
+
+| Leaderboards — Highest Single-Hit Strike Top 25 | Draft Workspace |
+| :---: | :---: |
+| ![Leaderboard Top 25 Modal](docs/screenshots/leaderboards_single_hit_modal.png) | ![Draft Workspace](docs/screenshots/draft.png) |
+
+| Live Match HUD (Idle Screen) | Settings — General & Behavior |
+| :---: | :---: |
+| ![Live Match HUD Idle](docs/screenshots/live_hud_idle.png) | ![Settings General & Behavior](docs/screenshots/settings_general.png) |
+
+---
+
+## ✨ Features at a Glance
+
+- 🖼️ **Classic & Modern Frame Backgrounds + Frame Darkness**: Seamless 2048px WUBRG frame textures, per-color brightness normalization, Random/Preset/No Image modes, and an independent 0/25/50/75% darkness overlay.
+- 🧊 **Unified Translucent Interface**: Shared sidebar-baseline surfaces (`--rt-panel`), standardized modal/dropdown/tooltip styling, normalized selected/unselected tabs, and centered readable Settings.
+- ⚡ **Cached Live Leaderboards**: Instant snapshot loads, revision-aware background refresh, animated rank moves with green/red arrows left of artwork, NEW/value-change badges, persistent row highlights until leaving the page, and manual refresh.
+- 🎨 **Authentic MTG Visual Aesthetic**: Sharp geometry (`rounded-none`), official **Beleren Bold** & **Plantin MTG** typography, authentic `mana-font` and `keyrune` icons, and five mana color-identity themes.
+- 🃏 **Live Draft Helper (Public Beta)**: 17Lands CC BY 4.0 ratings, pick spotlights, Live Draft Overlay, Multi-Build 40-Card Deck Builder, Pick-by-Pick Replay, and automatic Draft match W-L / trophy linkage.
+- 📦 **Packs & Rewards**: Unopened pack shelf, wildcard wheels/vault/golden progress, reward-inclusive stacked charts, card rarity/color/type breakdowns, Top Pulls, and tabbed **Pack & Card Reward History** with in-game cosmetic reward focus.
+- 🎨 **Cosmetics**: MTGA-style equipped Overview (Companion, Card Sleeve, Avatar, Title, Stickers, Emotes), separate tabs, local asset Synchronize Cosmetics, and blurred-backdrop Previewer.
+- 🏅 **Collection Completion & Arena Achievements**: Set completion gallery with progress rings and detail modal; localized Arena achievement categories with collapsible groups and completion fills.
+- 🏆 **Global Card Achievements & Trophy Case**: 26 custom badges across 8 categories with 6-tier progression, MVP card previews, drill-down rosters, and animated card/table views.
+- 📊 **Dashboard & Match Analytics**: Customizable multi-page Bento dashboard, time-series win-rate trends, format breakdown, fun facts, active quests, economy/inventory, wildcards/vault, and Mastery Pass widgets.
+- 🔍 **Match History & Full Match Inspector**: Advanced commander/card autocomplete filters, dedicated commander columns, Cards Logged and Match Play Timeline views with London mulligan replay.
+- 🎴 **Deck Library & Card Library**: True Decklist capture and MTGA UUID sync, 3-column Deck Inspector, full-card grid + table views, Card Inspector with lifetime stats, and optional **Live Library Sync** for exact collection/economy/rank/quest data with snapshot rollback.
+- ⚔️ **Live Match HUD & Deck Tracker Overlay**: Real-time life/combat feed, timeline, floating deck tracker with hypergeometric draw odds, sorting and card previews.
+- 🍏 **Cross-Platform**: Native Linux, macOS and Windows builds; Linux packages include `rhystic-memread` for Live Library Sync.
+
+---
+
+## 📜 Release History
+
+- **[v2.3.0](docs/releases/v2.3.0.md)** — A New Look & Live Leaderboards: frame backgrounds, unified surfaces, cached leaderboards with live change animations, settings readability, reward/history fixes.
+- **[v2.2.1](docs/releases/v2.2.1.md)** — Packs & Rewards polish, tabbed Pack & Card Reward History, cosmetic in-game reward capture.
+- **v2.2.0** — MTGA-style Cosmetics Showcase & Previewer, Synchronize Cosmetics, Packs & in-game rewards overhaul.
+- **v2.1.0** — Packs & Rewards with memory capture, Cosmetics gallery, Collection Completion, Arena Achievements, Mastery XP Calculator.
+- **v2.0.0** — The Live Draft Helper (Public Beta), Live Draft Overlay, 40-Card Deck Builder & Pick-by-Pick Replay.
+- **v1.10.x** — Live Library Sync (read-only Linux memory reader), Mastery Pass schedules, dynamic set theming, Ranked Ladder.
+
+See the full [Changelog](docs/CHANGELOG.md) for detailed notes on every release.
 
 ---
 

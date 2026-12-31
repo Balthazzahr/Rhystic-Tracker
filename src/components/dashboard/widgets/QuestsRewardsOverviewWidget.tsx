@@ -101,7 +101,7 @@ export const QuestsRewardsOverviewWidget: React.FC<WidgetProps> = React.memo(({ 
                   >
                     {/* Completed Stamp Badge */}
                     {!isActive && (
-                      <div className="absolute right-3 top-1/2 -translate-y-1/2 rotate-[-8deg] border border-emerald-500/80 bg-neutral-950/95 px-2 py-0.5 shadow-lg pointer-events-none select-none z-10 flex items-center gap-1">
+                      <div className="absolute right-3 top-1/2 -translate-y-1/2 rotate-[-8deg] border border-emerald-500/80 rt-panel-solid px-2 py-0.5 shadow-lg pointer-events-none select-none z-10 flex items-center gap-1">
                         <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400 stroke-[2.5]" />
                         <span className="text-[9px] font-sans font-black uppercase tracking-widest text-emerald-400">
                           COMPLETED
@@ -161,7 +161,7 @@ export const QuestsRewardsOverviewWidget: React.FC<WidgetProps> = React.memo(({ 
                           )}
                         </span>
                       </div>
-                      <div className="h-1 w-full bg-neutral-900 border border-white/5 overflow-hidden">
+                      <div className="h-1 w-full rt-panel-inset border border-white/5 overflow-hidden">
                         <div
                           className={`h-full transition-all duration-300 ${
                             !isActive

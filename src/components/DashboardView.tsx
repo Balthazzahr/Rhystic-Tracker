@@ -219,55 +219,64 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // ---- Fetch Global Leaderboards for Featured Leaderboard ----
   useEffect(() => {
     let isMounted = true;
+    let pickedKey: string | null = null;
+    const categories = [
+      {
+        key: "combat_single_hit",
+        title: "Highest Single-Hit Strike",
+        description: "Most combat damage dealt in a single swing",
+        unit: "dmg",
+      },
+      {
+        key: "combat_match_damage",
+        title: "Match Combat Record",
+        description: "Most combat damage dealt in a single game",
+        unit: "dmg",
+      },
+      {
+        key: "combat_lifetime_damage",
+        title: "Lifetime Combat Dominance",
+        description: "Cumulative combat damage across all matches",
+        unit: "dmg",
+      },
+      {
+        key: "spell_single_hit",
+        title: "Highest Single Cast / Hit",
+        description: "Most non-combat / spell damage in a single cast",
+        unit: "dmg",
+      },
+      {
+        key: "spell_match_damage",
+        title: "Match Spell Record",
+        description: "Most non-combat / spell damage in a single game",
+        unit: "dmg",
+      },
+    ];
+    const applyLeaderboards = (res: any) => {
+      if (!isMounted || !res) return;
+      const validCats = categories.filter((c) => (res[c.key] || []).length > 0);
+      if (validCats.length === 0) return;
+      const picked =
+        validCats.find((c) => c.key === pickedKey) ||
+        validCats[Math.floor(Math.random() * validCats.length)];
+      pickedKey = picked.key;
+      setFeaturedLeaderboard({
+        title: picked.title,
+        description: picked.description,
+        unit: picked.unit,
+        items: (res[picked.key] || []).slice(0, 5),
+      });
+    };
     (async () => {
       try {
-        const res: any = await invoke("get_global_leaderboards");
-        if (!isMounted || !res) return;
-        const categories = [
-          {
-            key: "combat_single_hit",
-            title: "Highest Single-Hit Strike",
-            description: "Most combat damage dealt in a single swing",
-            unit: "dmg",
-          },
-          {
-            key: "combat_match_damage",
-            title: "Match Combat Record",
-            description: "Most combat damage dealt in a single game",
-            unit: "dmg",
-          },
-          {
-            key: "combat_lifetime_damage",
-            title: "Lifetime Combat Dominance",
-            description: "Cumulative combat damage across all matches",
-            unit: "dmg",
-          },
-          {
-            key: "spell_single_hit",
-            title: "Highest Single Cast / Hit",
-            description: "Most non-combat / spell damage in a single cast",
-            unit: "dmg",
-          },
-          {
-            key: "spell_match_damage",
-            title: "Match Spell Record",
-            description: "Most non-combat / spell damage in a single game",
-            unit: "dmg",
-          },
-        ];
-        const validCats = categories.filter(
-          (c) => (res[c.key] || []).length > 0,
-        );
-        if (validCats.length > 0) {
-          const picked =
-            validCats[Math.floor(Math.random() * validCats.length)];
-          setFeaturedLeaderboard({
-            title: picked.title,
-            description: picked.description,
-            unit: picked.unit,
-            items: (res[picked.key] || []).slice(0, 5),
-          });
-        }
+        const cached: any = await invoke("get_leaderboard_live_snapshot");
+        if (isMounted && cached?.snapshot) applyLeaderboards(cached.snapshot);
+      } catch (err) {
+        console.error("Failed to load cached leaderboards in dashboard:", err);
+      }
+      try {
+        const refreshed: any = await invoke("refresh_leaderboard_live", { force: false });
+        if (refreshed?.snapshot) applyLeaderboards(refreshed.snapshot);
       } catch (err) {
         console.error("Failed to load leaderboards in dashboard:", err);
       }
@@ -979,23 +988,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {setDashboardMode && (
-          <div className="flex items-center bg-white/[0.03] p-0.5 gap-0.5">
+          <div className="flex items-center rt-panel-inset border border-white/10 p-0.5 gap-0.5">
             <button
               onClick={() => setDashboardMode("2.0")}
-              className={`px-3 py-1 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer ${
+              className={`px-3 py-1 border rounded-none text-xs font-mono uppercase tracking-wider transition-all cursor-pointer ${
                 dashboardMode === "2.0"
-                  ? "bg-white/[0.10] text-white font-bold"
-                  : "text-neutral-400 hover:text-white"
+                  ? "rt-tab-selected shadow-sm"
+                  : "rt-tab-unselected"
               }`}
             >
               Dashboard
             </button>
             <button
               onClick={() => setDashboardMode("legacy")}
-              className={`px-3 py-1 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer ${
+              className={`px-3 py-1 border rounded-none text-xs font-mono uppercase tracking-wider transition-all cursor-pointer ${
                 dashboardMode === "legacy"
-                  ? "bg-white/[0.10] text-white font-bold"
-                  : "text-neutral-400 hover:text-white"
+                  ? "rt-tab-selected shadow-sm"
+                  : "rt-tab-unselected"
               }`}
             >
               Legacy
@@ -1084,7 +1093,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <option
                           key={opt.value}
                           value={opt.value}
-                          className="bg-neutral-900 text-white"
+                          className="rt-panel-solid text-white"
                         >
                           {opt.label}
                         </option>
@@ -1180,7 +1189,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       if (active && payload && payload.length) {
                         const d = payload[0].payload;
                         return (
-                          <div className="px-3 py-2 bg-neutral-900 border border-white/20 text-xs font-sans text-white shadow-2xl">
+                          <div className="px-3 py-2 rt-panel-solid border border-white/20 text-xs font-sans text-white shadow-2xl">
                             <div className="font-semibold text-neutral-200">
                               {d.label}
                             </div>
@@ -1297,7 +1306,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           }}
                         />
                         {deckArt && (
-                          <div className="w-7 h-7 shrink-0 overflow-hidden border border-white/10 shadow-sm bg-neutral-900">
+                          <div className="w-7 h-7 shrink-0 overflow-hidden border border-white/10 shadow-sm rt-panel-inset">
                             <CardImage
                               name={deckArt}
                               version="art_crop"
@@ -1335,7 +1344,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               name={k.name}
                             >
                               <div
-                                className="w-6 h-6 shrink-0 overflow-hidden border border-white/10 shadow-sm bg-neutral-900 cursor-zoom-in hover:scale-125 transition-transform"
+                                className="w-6 h-6 shrink-0 overflow-hidden border border-white/10 shadow-sm rt-panel-inset cursor-zoom-in hover:scale-125 transition-transform"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   onShowCard(
@@ -1429,7 +1438,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div className="flex gap-4 items-start">
                   {spotlightMarquee && (
                     <div
-                      className="w-[110px] h-[154px] shrink-0 overflow-hidden border border-white/15 cursor-zoom-in hover:scale-105 transition-transform shadow-lg bg-neutral-900"
+                      className="w-[110px] h-[154px] shrink-0 overflow-hidden border border-white/15 cursor-zoom-in hover:scale-105 transition-transform shadow-lg rt-panel-inset"
                       onClick={(e) => {
                         e.stopPropagation();
                         onShowCard(
@@ -1490,7 +1499,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             >
                               <CardNameTooltip name={k.name}>
                                 <div
-                                  className="w-[50px] h-[70px] overflow-hidden border border-white/15 cursor-zoom-in hover:scale-105 transition-transform shadow-md bg-neutral-900"
+                                  className="w-[50px] h-[70px] overflow-hidden border border-white/15 cursor-zoom-in hover:scale-105 transition-transform shadow-md rt-panel-inset"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     onShowCard(
@@ -1727,7 +1736,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <span className="text-xs font-sans font-medium text-neutral-200 group-hover:text-white truncate max-w-[130px]">
                         {item.cardName}
                       </span>
-                      <div className="w-8 h-8 shrink-0 overflow-hidden border border-white/10 shadow-sm bg-neutral-900">
+                      <div className="w-8 h-8 shrink-0 overflow-hidden border border-white/10 shadow-sm rt-panel-inset">
                         <CardImage
                           name={item.cardName}
                           version="art_crop"
@@ -1776,7 +1785,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         >
                           #{i + 1}
                         </span>
-                        <div className="w-6 h-6 shrink-0 overflow-hidden border border-white/10 bg-neutral-900">
+                        <div className="w-6 h-6 shrink-0 overflow-hidden border border-white/10 rt-panel-inset">
                           <CardImage
                             name={entry.card_name}
                             version="art_crop"

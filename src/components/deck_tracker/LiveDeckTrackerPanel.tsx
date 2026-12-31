@@ -215,7 +215,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
     return (
       <aside
         aria-label="Deck Tracker Mini Rail"
-        className="w-11 bg-neutral-950/95 border-r border-b border-white/10 flex flex-col items-center py-2.5 select-none transition-all duration-150 rounded-none shadow-xl shrink-0 self-start"
+        className="w-11 rt-panel-solid border-r border-b border-white/10 flex flex-col items-center py-2.5 select-none transition-all duration-150 rounded-none shadow-xl shrink-0 self-start"
       >
         {/* Top: Controls */}
         <div className="flex flex-col items-center gap-2">
@@ -247,7 +247,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
         <div className="flex flex-col items-center gap-2.5">
           {/* Turn Count */}
           <div
-            className="flex flex-col items-center justify-center bg-black/60 border border-white/10 px-1 py-1 w-8 font-mono text-[11px] font-bold text-neutral-200"
+            className="flex flex-col items-center justify-center rt-panel-inset border border-white/10 px-1 py-1 w-8 font-mono text-[11px] font-bold text-neutral-200"
             title={`Current Turn: ${turn}`}
           >
             <span className="text-[8.5px] uppercase tracking-wider text-neutral-400 font-sans">T</span>
@@ -265,7 +265,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
 
           {/* Library Cards Left */}
           <div
-            className="flex flex-col items-center justify-center bg-black/40 border border-white/10 px-1 py-1 w-8 font-mono text-[10px]"
+            className="flex flex-col items-center justify-center rt-panel-inset border border-white/10 px-1 py-1 w-8 font-mono text-[10px]"
             title={`Cards remaining in library: ${libraryCards} of ${initialCards}`}
           >
             <span className="font-extrabold text-white">{libraryCards}</span>
@@ -345,7 +345,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
             )}
             {inGrave > 0 && sectionType !== 'dead' && (
               <span
-                className="px-1 py-0.2 text-[9px] font-mono font-bold uppercase bg-neutral-900 text-neutral-400 border border-white/10"
+                className="px-1 py-0.2 text-[9px] font-mono font-bold uppercase rt-panel-elevated text-neutral-400 border border-white/10"
                 title={`${inGrave} in graveyard`}
               >
                 {inGrave > 1 ? `${inGrave}G` : 'G'}
@@ -400,13 +400,13 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
     <div
       className={`flex flex-col border select-none transition-all duration-150 rounded-none shrink-0 ${
         isOverlay
-          ? 'w-full h-full bg-neutral-950 border-white/20 shadow-2xl'
-          : 'w-[280px] h-full bg-neutral-950 border-r border-white/20 shadow-2xl z-20'
+          ? 'w-full h-full bg-transparent border-white/20 shadow-2xl'
+          : 'w-[280px] h-full rt-panel border-r border-white/20 shadow-2xl z-20'
       }`}
     >
       {/* Header bar */}
       <div
-        className="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-neutral-900/80"
+        className="flex items-center justify-between px-3 py-2 border-b border-white/10 rt-panel-inset"
         onMouseDown={isOverlay ? onDragMouseDown : undefined}
       >
         <div className="flex items-center gap-1.5 truncate">
@@ -451,7 +451,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
       </div>
 
       {/* Repurposed Draw Probabilities & Library Banner */}
-      <div className="bg-black/70 border-b border-white/10 p-2.5 flex flex-col gap-2">
+      <div className="rt-panel-inset border-b border-white/10 p-2.5 flex flex-col gap-2">
         {/* Total Cards In Library Header */}
         <div className="flex items-center justify-between text-[11px]">
           <span className="text-neutral-400 font-sans uppercase font-bold tracking-wider text-[10px]">
@@ -472,7 +472,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
 
           <div className="grid grid-cols-3 gap-1.5 text-center">
             {/* Chance of drawing a land next */}
-            <div className="bg-neutral-900/90 border border-emerald-500/30 py-1 px-1 flex flex-col items-center">
+            <div className="rt-panel-inset border border-emerald-500/30 py-1 px-1 flex flex-col items-center">
               <div className="flex items-center gap-1 text-[9px] uppercase tracking-wider text-emerald-400 font-sans font-bold">
                 <i className="ms ms-land text-[11px]" />
                 <span>Land</span>
@@ -482,7 +482,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
             </div>
 
             {/* Chance of drawing a creature next */}
-            <div className="bg-neutral-900/90 border border-amber-500/30 py-1 px-1 flex flex-col items-center">
+            <div className="rt-panel-inset border border-amber-500/30 py-1 px-1 flex flex-col items-center">
               <div className="flex items-center gap-1 text-[9px] uppercase tracking-wider text-amber-400 font-sans font-bold">
                 <i className="ms ms-creature text-[11px]" />
                 <span>Creatures</span>
@@ -492,7 +492,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
             </div>
 
             {/* Chance of drawing a non-creature spell next */}
-            <div className="bg-neutral-900/90 border border-indigo-500/30 py-1 px-1 flex flex-col items-center">
+            <div className="rt-panel-inset border border-indigo-500/30 py-1 px-1 flex flex-col items-center">
               <div className="flex items-center gap-1 text-[9px] uppercase tracking-wider text-indigo-400 font-sans font-bold">
                 <i className="ms ms-instant text-[11px]" />
                 <span>Spells</span>
@@ -505,7 +505,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
       </div>
 
       {/* Search and Sort Toolbar */}
-      <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 border-b border-white/10 bg-neutral-900/40 text-[11px]">
+      <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 border-b border-white/10 rt-panel-inset text-[11px]">
         <div className="relative flex-1">
           <Search className="w-3 h-3 text-neutral-500 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -513,15 +513,15 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search deck..."
-            className="w-full bg-black/40 border border-white/10 pl-6 pr-2 py-0.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-amber-400 rounded-none"
+            className="w-full rt-panel-inset border border-white/10 pl-6 pr-2 py-0.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-amber-400 rounded-none"
           />
         </div>
 
-        <div className="flex items-center gap-0.5 bg-black/40 border border-white/10 p-0.5 shrink-0">
+        <div className="flex items-center gap-0.5 rt-panel-inset border border-white/10 p-0.5 shrink-0">
           <button
             onClick={() => handleSetSortMode('odds')}
-            className={`px-1.5 py-0.5 text-[10px] font-sans uppercase font-bold transition-colors ${
-              sortMode === 'odds' ? 'bg-amber-500/20 text-amber-300' : 'text-neutral-400 hover:text-white'
+            className={`px-1.5 py-0.5 border rounded-none text-[10px] font-sans uppercase font-bold transition-colors ${
+              sortMode === 'odds' ? 'border-amber-400/50 bg-amber-500/20 text-amber-100' : 'rt-tab-unselected'
             }`}
             title="Sort by draw probability"
           >
@@ -529,8 +529,8 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
           </button>
           <button
             onClick={() => handleSetSortMode('mana')}
-            className={`px-1.5 py-0.5 text-[10px] font-sans uppercase font-bold transition-colors ${
-              sortMode === 'mana' ? 'bg-amber-500/20 text-amber-300' : 'text-neutral-400 hover:text-white'
+            className={`px-1.5 py-0.5 border rounded-none text-[10px] font-sans uppercase font-bold transition-colors ${
+              sortMode === 'mana' ? 'border-amber-400/50 bg-amber-500/20 text-amber-100' : 'rt-tab-unselected'
             }`}
             title="Sort by mana cost"
           >
@@ -538,8 +538,8 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
           </button>
           <button
             onClick={() => handleSetSortMode('name')}
-            className={`px-1.5 py-0.5 text-[10px] font-sans uppercase font-bold transition-colors ${
-              sortMode === 'name' ? 'bg-amber-500/20 text-amber-300' : 'text-neutral-400 hover:text-white'
+            className={`px-1.5 py-0.5 border rounded-none text-[10px] font-sans uppercase font-bold transition-colors ${
+              sortMode === 'name' ? 'border-amber-400/50 bg-amber-500/20 text-amber-100' : 'rt-tab-unselected'
             }`}
             title="Sort by card name"
           >
@@ -625,7 +625,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
 
         {/* Section 3: Cards Still in Deck */}
         <div>
-          <div className="bg-neutral-900 border-y border-white/10 px-2.5 py-1 flex items-center justify-between sticky top-0 z-10">
+          <div className="rt-panel-inset border-y border-white/10 px-2.5 py-1 flex items-center justify-between sticky top-0 z-10">
             <span className="text-[10px] font-sans font-bold uppercase tracking-wider text-neutral-300 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
               Cards Still in Deck ({trackerData?.total_library_cards ?? deckCards.reduce((acc, c) => acc + c.remaining_count, 0)})
@@ -646,7 +646,7 @@ export const LiveDeckTrackerPanel: React.FC<LiveDeckTrackerPanelProps> = ({
             <button
               type="button"
               onClick={handleToggleDeadFold}
-              className="w-full bg-neutral-950 hover:bg-neutral-900 border-y border-white/5 px-2.5 py-1 flex items-center justify-between sticky top-0 z-10 cursor-pointer transition-colors"
+              className="w-full rt-panel-inset hover:bg-white/[0.06] border-y border-white/5 px-2.5 py-1 flex items-center justify-between sticky top-0 z-10 cursor-pointer transition-colors"
             >
               <span className="text-[10px] font-sans font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-neutral-600" />
@@ -694,7 +694,7 @@ const CardPreviewTray: React.FC<CardPreviewTrayProps> = ({
 }) => {
   return (
     <div
-      className={`shrink-0 bg-neutral-950 p-2.5 flex flex-col gap-2 shadow-2xl z-30 ${
+      className={`shrink-0 rt-panel p-2.5 flex flex-col gap-2 shadow-2xl z-30 ${
         placement === 'top'
           ? 'border-b-2 border-amber-500/50 animate-in slide-in-from-top-2 duration-150'
           : 'border-t-2 border-amber-500/50 animate-in slide-in-from-bottom-2 duration-150'
@@ -724,7 +724,7 @@ const CardPreviewTray: React.FC<CardPreviewTrayProps> = ({
 
       <div className="flex gap-2.5 items-start">
         {/* Thumbnail Card Art */}
-        <div className="w-[84px] h-[116px] shrink-0 border border-white/20 bg-black/60 overflow-hidden shadow">
+        <div className="w-[84px] h-[116px] shrink-0 border border-white/20 rt-panel-inset overflow-hidden shadow">
           <CardImage name={card.name} version="normal" className="w-full h-full object-cover" />
         </div>
 
@@ -758,7 +758,7 @@ const CardPreviewTray: React.FC<CardPreviewTrayProps> = ({
 
           {/* Multi-Draw Odds Grid */}
           <div className="grid grid-cols-3 gap-1 text-center pt-1 border-t border-white/10">
-            <div className="bg-black/50 border border-white/5 py-0.5 px-0.5">
+            <div className="rt-panel-inset border border-white/5 py-0.5 px-0.5">
               <div className="text-[8.5px] uppercase tracking-wider text-neutral-400 font-sans">Next</div>
               <div
                 className={`font-mono text-xs font-extrabold ${
@@ -768,7 +768,7 @@ const CardPreviewTray: React.FC<CardPreviewTrayProps> = ({
                 {Math.round(card.odds_next)}%
               </div>
             </div>
-            <div className="bg-black/50 border border-white/5 py-0.5 px-0.5">
+            <div className="rt-panel-inset border border-white/5 py-0.5 px-0.5">
               <div className="text-[8.5px] uppercase tracking-wider text-neutral-400 font-sans">In 2</div>
               <div
                 className={`font-mono text-xs font-extrabold ${
@@ -778,7 +778,7 @@ const CardPreviewTray: React.FC<CardPreviewTrayProps> = ({
                 {Math.round(card.odds_in_2)}%
               </div>
             </div>
-            <div className="bg-black/50 border border-white/5 py-0.5 px-0.5">
+            <div className="rt-panel-inset border border-white/5 py-0.5 px-0.5">
               <div className="text-[8.5px] uppercase tracking-wider text-neutral-400 font-sans">In 3</div>
               <div
                 className={`font-mono text-xs font-extrabold ${

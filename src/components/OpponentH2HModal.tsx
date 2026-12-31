@@ -61,7 +61,7 @@ export function OpponentH2HModal({
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl h-[75vh] rounded-none border border-white/20 bg-neutral-950 shadow-2xl flex flex-col overflow-hidden relative"
+        className="w-full max-w-4xl h-[75vh] rounded-none border border-white/20 rt-panel-solid shadow-2xl flex flex-col overflow-hidden relative"
       >
         {/* Header Bar */}
         <div className="p-4 border-b border-white/10 bg-white/[0.02] flex items-center justify-between shrink-0">
@@ -124,7 +124,7 @@ export function OpponentH2HModal({
           </div>
 
           {/* Filtered Match History List Against Opponent */}
-          <div className="flex-1 rounded-none border border-white/10 bg-black/20 overflow-hidden flex flex-col">
+          <div className="flex-1 rounded-none border border-white/10 rt-panel-inset overflow-hidden flex flex-col">
             <div className="p-3 border-b border-white/10 text-xs font-mono font-bold uppercase tracking-wider text-neutral-400 flex items-center justify-between bg-white/[0.02]">
               <span>Filtered Match History ({matches.length} Games)</span>
               <span>Click row to view full match</span>

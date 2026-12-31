@@ -2,6 +2,35 @@
 
 All notable changes to Rhystic Tracker are documented here.
 
+## [2.3.0] - 2026-12-31 — ✨ A New Look & Live Leaderboards
+
+### 🖼️ Backgrounds & Unified Visual System
+- **Classic & Modern Frame Backgrounds:** New wallpaper modes in **Settings → Appearance & Themes** — **Classic Frame** (1993 Alpha/Beta-inspired) and **Modern Frame** (M15/2015-inspired) — with 12 bundled seamless 2048×2048 WebP textures covering White, Blue, Black, Red, Green and a fallback theme, each derived from the real frame texture character and brightness-normalized per color.
+- **Frame Darkness Selector:** Dedicated black overlay independent from Glass Opacity with `Full Bright` (0%), `25%`, `50%` (default) and `75%` steps, plus the existing Random, Preset and No Image background modes.
+- **Unified Translucent Surface System:** Added shared theme-driven tokens (`--rt-panel` = sidebar mantle @ 92% alpha, `--rt-panel-inset`, `--rt-panel-elevated`, `--rt-panel-solid`) and applied them across every page panel, table shell, widget, modal, dropdown, tooltip, chart block and nested layer. The sidebar consumes the same token so pages match it mathematically; modal backdrop darkening/blur is preserved.
+- **App-Wide Tab Hierarchy:** Selected tabs use a bright translucent wash, border and bold white text; unselected tabs are darker and more transparent than the page baseline. Normalized across Settings, Card/Deck view toggles, Packs & Rewards (keeping gold identity), Cosmetics, Achievements source/view tabs, Leaderboards filters, Draft tabs, and dashboard page buttons.
+- **Live Match HUD:** Watermark opacity increased so the idle logo is clearly visible.
+- **Settings Readability:** Content column centered (`max-w-5xl mx-auto`) and typography increased by at least 2px across the Settings view, all tabs, dropdowns and dialogs.
+- **Focused Visual Polish:** Removed the redundant outer background layer behind Card Library, Deck Library and Rhystic Achievements card views while keeping table views and individual achievement card backgrounds; Cosmetics overview hover backgrounds removed, equipped avatar name floated above the avatar artwork, and the Titles plaque lowered with added padding.
+
+### ⚡ Leaderboards Snapshot Cache & Live Change Animations
+- **Persistent SQLite Snapshots:** New `leaderboard_snapshots` table with `live` (latest computed payload for dashboard widgets) and `page` (last presented Leaderboards snapshot) slots, schema versioning, and corrupt-cache recovery.
+- **Revision-Aware Refresh:** SQLite triggers on `matches`, `match_impactful_cards`, `match_turn_events` and `cards_cache` (guarded against irrelevant/no-op updates) bump `app_meta.leaderboard_revision`, letting revisits skip the heavy 8-query leaderboard computation entirely when data is unchanged.
+- **New Tauri Commands:** `get_leaderboard_live_snapshot`, `get_leaderboards_page_snapshot`, `refresh_leaderboard_live`, and `refresh_leaderboards_page` (with a refresh mutex). Dashboard Featured Leaderboard and legacy dashboard use the cached `live` slot without consuming the page's pending animation.
+- **Diff & Racing-Style Animations:** Server-side structured diff reports per-category rank/value moves, new entrants and dropped cards. On the first visit after a change, rows slide into place; green `▲N` / red `▼N` badges appear in a dedicated slot to the left of card artwork; new entrants show `▲ NEW`; value changes show green/red `+/-` pills; a green/red row highlight encloses each changed row. Arrows and highlights persist until leaving and revisiting Leaderboards, when the updated snapshot takes over cleanly with no arrows.
+- **Toolbar & Modal:** Added snapshot status chip (`Snapshot · time`, `Checking for changes…`, `Updated ▲N ▼M`, error state) and manual Refresh button; expanded Top 25 modal now tracks live category data and animates changes while open.
+- **Regression Tests:** Added Rust tests for revision triggers, cache reuse, diff generation, live/page isolation, and corrupt-cache rebuild.
+
+### 🎁 Reward Capture, History & Packs Polish
+- **Cosmetic Reward Capture Fixes:** Parsed `CosmeticsUpdate.changes` (`CosmeticChangeRecord`, `seq_id`), recorded log-sourced cosmetic rewards before inventory sync with key + item dedupe, and persisted them in `player_booster_openings.cosmetic_rewards_json`.
+- **Backfill Utilities:** Added idempotent dev-side backfill scripts for the missed Midweek Magic parallax style (`460004.DA`) and second-win Midweek Magic reward (`Possession Engine`).
+- **Packs & Rewards Chart/History Polish:** Compact pack/constellation icon labels and legend in the reward-inclusive chart, click-through focus into Cosmetics previewer, and preserved clean history layout.
+
+### 🛠️ Fixes & Quality
+- **Achievements Resize Crash Fixed:** Replaced the inline callback ref in the Rhystic Achievements card view with a stable `useCallback` ref and removed the unnecessary wheel-effect dependency, fixing the React error #185 maximum-update-depth loop during window resize.
+- Updated version to `2.3.0` across package/Cargo/Tauri manifests and refreshed the one-time **What's New** modal.
+- Updated README, rewritten User Manual with 1920×1080 production screenshots and annotated callouts, refreshed Changelog and release notes.
+
 ## [2.2.1] - 2026-12-30 — 📦 Packs & Rewards Polish, Reward History & Cosmetic Rewards
 
 ### 📦 Packs & Rewards
@@ -473,7 +502,7 @@ All notable changes to Rhystic Tracker are documented here.
 
 ### 🏆 Achievements Architecture & 6-Tier Progression
 - **6-Tier Achievement Hierarchy**: Expanded all 26 card achievements from 3 tiers to 6 distinct competitive tiers: `Iron`, `Bronze`, `Silver`, `Gold`, `Platinum`, and `Legendary`.
-- **Regenerated Shield Badges & Master Assets**: Absorbed layered high-resolution heraldic shields from `/home/davepople/Pictures/Badges/ALLBADGES.xcf` into high-performance pre-composed WebP and PNG assets.
+- **Regenerated Shield Badges & Master Assets**: Absorbed layered high-resolution heraldic shield source artwork into high-performance pre-composed WebP and PNG assets.
 - **Dynamic Per-Letter Legendary Spectrum**: Rendered `"LEGENDARY TIER"` titles letter-by-letter with authentic spectral hues sampled directly from the Legendary badge rim (`#f7a865` through `#f271a7`).
 - **Platinum Shield Palette Refresh**: Updated Platinum tier theme tokens, badge glows, and milestone tags to `#4fbbb4` (light blue-teal).
 - **Hero Badge Enlargement & Card View Centering**: Enlarged hero badge footprints across card views and inspector modals with centered alignment.

@@ -210,7 +210,7 @@ def run_self_test() -> int:
         raw_log.write_text(
             "\n".join(
                 [
-                    "Unrelated startup line with secret /home/davepople/file",
+                    "Unrelated startup line with secret /home/testuser/file",
                     f'[UnityCrossThreadLogger]<== BotDraftDraftPick {{"DraftId":"{sample_uuid}","EventName":"QuickDraft_TRK","screenName":"RealPlayer#98765","DraftPack":[91001,91002]}}',
                     f'[UnityCrossThreadLogger]Client.SceneChange {{"fromSceneName":"Home","toSceneName":"DraftScene","accountId":"acct-secret-99"}}',
                 ]
@@ -226,7 +226,7 @@ def run_self_test() -> int:
                             "record_type": "startup",
                             "ts_ms": 0,
                             "access": {"mtga_pid": 54321, "attach": "ok"},
-                            "access_note": "ok for /home/davepople/bin/rhystic-memread",
+                            "access_note": "ok for /home/testuser/bin/rhystic-memread",
                         }
                     ),
                     json.dumps(
@@ -267,7 +267,7 @@ def run_self_test() -> int:
         mem_text = mem_out.read_text(encoding="utf-8")
         assert expected_placeholder in log_text, "placeholder missing from log"
         assert expected_placeholder in mem_text, "shared placeholder missing from jsonl"
-        assert "davepople" not in log_text and "davepople" not in mem_text
+        assert "testuser" not in log_text and "testuser" not in mem_text
         assert "RealPlayer#98765" not in log_text
         assert "54321" not in mem_text
 

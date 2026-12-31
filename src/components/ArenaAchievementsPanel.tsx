@@ -447,9 +447,9 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
   return (
     <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-hidden">
       {/* Toolbar */}
-      <div className="shrink-0 flex items-center gap-2.5 flex-wrap bg-neutral-950 border border-white/10 px-3 py-2">
+      <div className="shrink-0 flex items-center gap-2.5 flex-wrap rt-panel border border-white/10 px-3 py-2">
         <GlassSearchInput placeholder="Search Arena achievements..." value={search} onChange={setSearch} />
-        <div className="flex items-center gap-0.5 bg-white/[0.03] p-0.5">
+        <div className="flex items-center gap-0.5 rt-panel-inset border border-white/10 p-0.5">
           {([
             ['all', 'All'],
             ['in_progress', 'In Progress'],
@@ -462,8 +462,8 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
               key={id}
               type="button"
               onClick={() => setStatusFilter(id)}
-              className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer rounded-none ${
-                statusFilter === id ? 'bg-white/[0.12] text-white font-bold' : 'text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+              className={`px-2.5 py-1 border rounded-none text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer ${
+                statusFilter === id ? 'rt-tab-selected' : 'rt-tab-unselected'
               }`}
             >
               {label}
@@ -491,7 +491,7 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
           { label: 'Recently Progressed', value: summary.recent, icon: <Star className="w-3.5 h-3.5" />, color: '#C084FC' },
           { label: 'Claimable', value: summary.claimable, icon: <Award className="w-3.5 h-3.5" />, color: '#F59E0B' },
         ].map((stat) => (
-          <div key={stat.label} className="border border-white/10 bg-neutral-950 px-3 py-2 min-w-0">
+          <div key={stat.label} className="border border-white/10 rt-panel px-3 py-2 min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-sans uppercase tracking-wider text-neutral-400">
               <span style={{ color: stat.color }}>{stat.icon}</span>
               <span className="truncate">{stat.label}</span>
@@ -508,8 +508,8 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
           onClick={() => setCategoryFilter('all')}
           className={`flex items-center gap-1.5 px-3 py-1.5 border cursor-pointer rounded-none text-[10px] font-mono uppercase tracking-wider ${
             categoryFilter === 'all'
-              ? 'border-white/40 bg-white/[0.12] text-white font-bold'
-              : 'border-white/10 bg-neutral-950 text-neutral-400 hover:text-white hover:border-white/25'
+              ? 'border-white/35 rt-tab-selected shadow-sm'
+              : 'border-white/10 rt-panel text-neutral-400 hover:text-white hover:border-white/25'
           }`}
         >
           <Award className="w-3.5 h-3.5" />
@@ -523,8 +523,8 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
             title={CATEGORY_DESCRIPTIONS[cat]}
             className={`flex items-center gap-1.5 px-3 py-1.5 border cursor-pointer rounded-none text-[10px] font-mono uppercase tracking-wider ${
               categoryFilter === cat
-                ? 'border-white/40 bg-white/[0.12] text-white font-bold'
-                : 'border-white/10 bg-neutral-950 text-neutral-400 hover:text-white hover:border-white/25'
+                ? 'border-white/35 rt-tab-selected shadow-sm'
+                : 'border-white/10 rt-panel text-neutral-400 hover:text-white hover:border-white/25'
             }`}
           >
             <CategoryIcon category={cat} color={categoryFillColor(cat)} size={16} />
@@ -543,7 +543,7 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
           <div className="py-16 text-center text-xs font-mono text-rose-400">{error}</div>
         ) : grouped.length === 0 ? (
           <div className="py-20 text-center space-y-3">
-            <div className="w-14 h-14 bg-neutral-950 border border-white/10 flex items-center justify-center text-neutral-500 mx-auto">
+            <div className="w-14 h-14 rt-panel border border-white/10 flex items-center justify-center text-neutral-500 mx-auto">
               <Award className="w-6 h-6 opacity-50" />
             </div>
             <h3 className="text-lg font-display font-bold tracking-wide uppercase text-white">
@@ -569,7 +569,7 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
                   type="button"
                   onClick={() => toggleCategory(group.category)}
                   title={`${group.category}: ${group.completed} of ${group.total} completed`}
-                  className="relative w-full overflow-hidden flex items-center justify-between gap-4 border border-white/10 bg-neutral-950 hover:bg-neutral-900 px-4 py-4 min-h-[78px] text-left cursor-pointer rounded-none"
+                  className="relative w-full overflow-hidden flex items-center justify-between gap-4 border border-white/10 rt-panel rt-panel-hover px-4 py-4 min-h-[78px] text-left cursor-pointer rounded-none"
                 >
                   <div
                     className="absolute inset-y-0 left-0 pointer-events-none transition-[width] duration-500 ease-out"
@@ -601,7 +601,7 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
                     className={`relative z-10 text-xs font-mono font-bold tabular-nums shrink-0 px-2.5 py-1 border ${
                       categoryComplete
                         ? 'text-neutral-950 border-transparent'
-                        : 'text-neutral-200 border-white/15 bg-neutral-900/80'
+                        : 'text-neutral-200 border-white/15 rt-panel-inset'
                     }`}
                     style={categoryComplete ? { backgroundColor: categoryColor } : undefined}
                   >
@@ -623,7 +623,7 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
                             type="button"
                             onClick={() => toggleGroup(groupKey)}
                             title={`${sub}: ${completed} of ${subRows.length} completed`}
-                            className="relative w-full overflow-hidden flex items-center justify-between gap-3 bg-neutral-900/70 hover:bg-neutral-900 border border-white/10 px-4 py-3.5 min-h-[68px] text-left cursor-pointer rounded-none"
+                            className="relative w-full overflow-hidden flex items-center justify-between gap-3 rt-panel rt-panel-hover border border-white/10 px-4 py-3.5 min-h-[68px] text-left cursor-pointer rounded-none"
                           >
                             <div
                               className="absolute inset-y-0 left-0 pointer-events-none transition-[width] duration-500 ease-out"
@@ -653,7 +653,7 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
                               className={`relative z-10 text-[11px] font-mono font-bold tabular-nums shrink-0 px-2 py-0.5 border ${
                                 subComplete
                                   ? 'text-neutral-950 border-transparent'
-                                  : 'text-neutral-300 border-white/15 bg-neutral-950/80'
+                                  : 'text-neutral-300 border-white/15 rt-panel-inset'
                               }`}
                               style={subComplete ? { backgroundColor: subColor } : undefined}
                             >
@@ -672,11 +672,12 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
                                 return (
                                   <div
                                     key={`${row.graph_id}:${row.node_id}`}
-                                    className={`border p-3 min-w-0 flex flex-col transition-colors rounded-none ${
+                                    className={`border p-3 min-w-0 flex flex-col transition-colors rounded-none rt-panel ${
                                       isCompleted
-                                        ? 'border-emerald-400/45 bg-emerald-500/[0.07] hover:bg-emerald-500/[0.11]'
-                                        : 'border-white/10 bg-neutral-950 hover:bg-neutral-900 hover:border-white/25'
+                                        ? 'border-emerald-400/45 hover:border-emerald-300/65'
+                                        : 'border-white/10 rt-panel-hover hover:border-white/25'
                                     }`}
+                                    style={isCompleted ? { backgroundImage: 'linear-gradient(rgba(16,185,129,0.08), rgba(16,185,129,0.08))' } : undefined}
                                   >
                                     <div className="flex items-start justify-between gap-2">
                                       <div className="min-w-0">
@@ -704,7 +705,7 @@ export const ArenaAchievementsPanel: React.FC<ArenaAchievementsPanelProps> = ({ 
 
                                     <div className="mt-2 pt-2 border-t border-white/[0.06] space-y-1.5">
                                       {ratio != null && (
-                                        <div className="h-1.5 w-full bg-white/[0.06] overflow-hidden">
+                                        <div className="h-1.5 w-full rt-panel-inset overflow-hidden">
                                           <div
                                             className={`h-full ${isCompleted ? 'bg-emerald-400' : 'bg-sky-400/80'}`}
                                             style={{ width: `${Math.round(ratio * 100)}%` }}

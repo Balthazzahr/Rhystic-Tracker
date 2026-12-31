@@ -277,7 +277,7 @@ export const LiveSyncStatusIndicator: React.FC<LiveSyncStatusIndicatorProps> = (
 
       {/* Hover popover: status, reason, last sync and one-click toggle */}
       <div className="pointer-events-none invisible absolute left-full bottom-0 z-[80] pl-2 opacity-0 transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-hover:pointer-events-auto">
-        <div className="w-64 bg-neutral-950 border border-white/20 shadow-2xl p-3.5 space-y-2.5 text-left rounded-none">
+        <div className="w-64 rt-panel-solid border border-white/20 shadow-2xl p-3.5 space-y-2.5 text-left rounded-none">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-400">
               Live Library Sync

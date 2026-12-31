@@ -258,7 +258,7 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
         {/* Floating Close Button in Top-Right */}
         <button
           onClick={onClose}
-          className="self-end mb-2.5 flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider font-bold text-neutral-400 hover:text-white px-3 py-1.5 border border-white/15 hover:border-white/30 bg-neutral-900 hover:bg-neutral-800 transition-colors cursor-pointer"
+          className="self-end mb-2.5 flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider font-bold text-neutral-400 hover:text-white px-3 py-1.5 border border-white/15 hover:border-white/30 rt-panel-elevated hover:bg-white/10 transition-colors cursor-pointer"
           title="Close (Esc)"
         >
           <X className="w-4 h-4" /> Close (Esc)
@@ -386,7 +386,7 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
           {/* ========================================================================= */}
           {/* PANEL 2: Card Metadata, Oracle Text & Achievements (Fully Opaque Box)     */}
           {/* ========================================================================= */}
-          <div className="hidden min-[920px]:flex w-[410px] max-w-full max-h-[740px] overflow-y-auto custom-scrollbar flex-col gap-4 shrink-0 border border-white/10 bg-neutral-950 p-5 shadow-2xl">
+          <div className="hidden min-[920px]:flex w-[410px] max-w-full max-h-[740px] overflow-y-auto custom-scrollbar flex-col gap-4 shrink-0 border border-white/10 rt-panel-inset p-5 shadow-2xl">
             {/* Header: Title & Mana Cost */}
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5 shrink-0">
               <h3 className="text-lg font-bold font-sans uppercase tracking-wide text-white leading-tight">
@@ -736,7 +736,7 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
           {/* ========================================================================= */}
           {/* PANEL 3: Persistent Card Combat Analytics (Fully Opaque Box)              */}
           {/* ========================================================================= */}
-          <div className="hidden min-[1320px]:flex w-[410px] max-w-full max-h-[740px] overflow-y-auto custom-scrollbar border border-white/10 bg-neutral-950 p-5 space-y-5 shrink-0 flex-col shadow-2xl">
+          <div className="hidden min-[1320px]:flex w-[410px] max-w-full max-h-[740px] overflow-y-auto custom-scrollbar border border-white/10 rt-panel-inset p-5 space-y-5 shrink-0 flex-col shadow-2xl">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-white/10 pb-2.5 shrink-0">
               <h3 className="text-sm font-mono font-bold uppercase tracking-wider text-white">
@@ -863,7 +863,7 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                   const permPct = 100 - facePct;
                   return (
                     <div className="space-y-2">
-                      <div className="h-2 w-full flex border border-white/10 overflow-hidden bg-neutral-900">
+                      <div className="h-2 w-full flex border border-white/10 overflow-hidden rt-panel-inset">
                         <div
                           className="bg-amber-400/90 h-full transition-all"
                           style={{ width: `${facePct}%` }}

@@ -32,7 +32,7 @@ export const WidgetShell: React.FC<WidgetShellProps> = ({
 }) => {
   return (
     <div
-      className={`bg-neutral-950/85 border border-white/10 p-4 flex flex-col h-full rounded-none transition-colors duration-150 select-none relative overflow-hidden ${className}`}
+      className={`rt-panel border border-white/10 p-4 flex flex-col h-full rounded-none transition-colors duration-150 select-none relative overflow-hidden ${className}`}
     >
       {/* Full-shell background underneath header and body */}
       {background}

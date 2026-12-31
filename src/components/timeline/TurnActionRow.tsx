@@ -102,7 +102,7 @@ export const TurnActionRow = React.memo<TurnActionRowProps>(function TurnActionR
         <span className="inline-flex items-center justify-center p-1 border shrink-0 border-white/10 bg-white/[0.03] text-neutral-300 rounded hover:bg-white/[0.08] transition-colors cursor-help">
           <i className={`ms ${info.icon} text-[11px] leading-none`} style={{ color: info.color }} />
         </span>
-        <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover/type:flex items-center px-1.5 py-0.5 bg-neutral-900 border border-white/20 text-[10px] font-sans font-medium text-neutral-200 shadow-xl pointer-events-none whitespace-nowrap z-50 rounded">
+        <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover/type:flex items-center px-1.5 py-0.5 rt-panel-solid border border-white/20 text-[10px] font-sans font-medium text-neutral-200 shadow-xl pointer-events-none whitespace-nowrap z-50 rounded">
           {action.card_type}
         </div>
       </div>
@@ -123,7 +123,7 @@ export const TurnActionRow = React.memo<TurnActionRowProps>(function TurnActionR
         <span className="inline-flex items-center justify-center p-1 border shrink-0 border-white/10 bg-white/[0.03] text-neutral-300 rounded hover:bg-white/[0.08] transition-colors cursor-help">
           <i className={`ms ${info.icon} text-[11px] leading-none`} style={{ color: info.color }} />
         </span>
-        <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover/type:flex items-center px-1.5 py-0.5 bg-neutral-900 border border-white/20 text-[10px] font-sans font-medium text-neutral-200 shadow-xl pointer-events-none whitespace-nowrap z-50 rounded">
+        <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 hidden group-hover/type:flex items-center px-1.5 py-0.5 rt-panel-solid border border-white/20 text-[10px] font-sans font-medium text-neutral-200 shadow-xl pointer-events-none whitespace-nowrap z-50 rounded">
           {cardType}
         </div>
       </div>
@@ -212,7 +212,7 @@ export const TurnActionRow = React.memo<TurnActionRowProps>(function TurnActionR
     }
     if (evType.startsWith('destroy')) {
       return (
-        <span className="px-1.5 py-0.5 border text-[9.5px] font-mono font-bold uppercase bg-neutral-900 text-stone-300 border-stone-500/50 shrink-0">
+        <span className="px-1.5 py-0.5 border text-[9.5px] font-mono font-bold uppercase rt-panel-elevated text-stone-300 border-stone-500/50 shrink-0">
           DESTROY
         </span>
       );
@@ -360,7 +360,7 @@ export const TurnActionRow = React.memo<TurnActionRowProps>(function TurnActionR
 
     let arrowColorClass = isPlayer ? 'bg-[#76A382]' : 'bg-red-500';
     let arrowheadColorClass = isPlayer ? 'text-[#76A382]' : 'text-red-500';
-    let centerBoxClass = 'bg-neutral-900 border border-red-500/50 text-red-400';
+    let centerBoxClass = 'rt-panel-elevated border border-red-500/50 text-red-400';
     let centerBoxText = `${damageAmount} DMG`;
 
     if (isCrossBounce) {
@@ -371,12 +371,12 @@ export const TurnActionRow = React.memo<TurnActionRowProps>(function TurnActionR
     } else if (isCrossSacrifice) {
       arrowColorClass = 'bg-neutral-600';
       arrowheadColorClass = 'text-neutral-400';
-      centerBoxClass = 'bg-neutral-900 border border-stone-500/60 text-stone-300';
+      centerBoxClass = 'rt-panel-elevated border border-stone-500/60 text-stone-300';
       centerBoxText = 'SACRIFICE';
     } else if (isCrossDestroy) {
       arrowColorClass = 'bg-neutral-600';
       arrowheadColorClass = 'text-neutral-400';
-      centerBoxClass = 'bg-neutral-900 border border-stone-500/60 text-stone-300';
+      centerBoxClass = 'rt-panel-elevated border border-stone-500/60 text-stone-300';
       centerBoxText = 'DESTROY';
     }
 

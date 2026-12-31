@@ -104,11 +104,11 @@ export const NewSetReminderModal: React.FC<NewSetReminderModalProps> = ({
       onClick={!isSyncing ? onClose : undefined}
     >
       <div
-        className="w-full max-w-lg bg-neutral-950 border border-white/20 shadow-2xl flex flex-col overflow-hidden animate-scale-in"
+        className="w-full max-w-lg rt-panel-solid border border-white/20 shadow-2xl flex flex-col overflow-hidden animate-scale-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+        <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
           <div className="flex items-center gap-2.5" style={{ color: MTG_COLORS.blue.text }}>
             <Sparkles className="w-5 h-5" />
             <h3 className="text-sm font-sans font-bold uppercase tracking-wide text-white">
@@ -169,7 +169,7 @@ export const NewSetReminderModal: React.FC<NewSetReminderModalProps> = ({
         </div>
 
         {/* Modal Footer Actions */}
-        <div className="p-4 border-t border-white/10 flex items-center justify-between gap-3 bg-neutral-900/60 shrink-0">
+        <div className="p-4 border-t border-white/10 flex items-center justify-between gap-3 rt-panel-inset shrink-0">
           <button
             onClick={handleDismiss}
             disabled={isSyncing}

@@ -492,16 +492,57 @@ async fn dispatch_parsed_event(
             }
         }
         ParsedEvent::CosmeticsUpdate(update) => {
-            match db_manager
-                .sync_cosmetics(&update.items, update.equipped.as_ref(), "log")
-                .await
-            {
-                Ok(result) if result.changed => println!(
-                    "[EVENT: COSMETICS] Synced {} owned cosmetics ({} added, {} new unlocks)",
-                    result.total, result.added, result.unlocks_added
-                ),
-                Ok(_) => {}
-                Err(e) => eprintln!("[EVENT: COSMETICS] Failed to sync cosmetics: {}", e),
+            // Reward/inventory changes from EventClaimPrize and similar log
+            // payloads carry their source explicitly. Record cosmetic rewards
+            // before syncing the inventory list so the reward row is captured
+            // even though the item becomes owned in cosmetic_inventory.
+            for change in &update.changes {
+                let Some(label) = parser::cosmetic_change_reward_label(&change.source) else {
+                    continue;
+                };
+                let cosmetics: Vec<parser::CosmeticRewardRecord> = change
+                    .items
+                    .iter()
+                    .map(|it| parser::CosmeticRewardRecord {
+                        kind: it.kind.clone(),
+                        item_id: it.item_id.clone(),
+                        name: it.name.clone(),
+                        art_id: it.art_id,
+                        variant: it.variant.clone(),
+                    })
+                    .collect();
+                let key = parser::cosmetic_change_reward_key(update.seq_id, change);
+                match db_manager
+                    .record_log_cosmetic_reward(label, &cosmetics, &key)
+                    .await
+                {
+                    Ok(Some(id)) => {
+                        println!(
+                            "[EVENT: COSMETICS] Recorded in-game cosmetic reward #{} ({}): {} item(s)",
+                            id,
+                            label,
+                            cosmetics.len()
+                        );
+                        let _ = app_handle.emit("pack-openings-updated", ());
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        eprintln!("[EVENT: COSMETICS] Failed to record cosmetic reward: {}", e)
+                    }
+                }
+            }
+            if !update.items.is_empty() {
+                match db_manager
+                    .sync_cosmetics(&update.items, update.equipped.as_ref(), "log")
+                    .await
+                {
+                    Ok(result) if result.changed => println!(
+                        "[EVENT: COSMETICS] Synced {} owned cosmetics ({} added, {} new unlocks)",
+                        result.total, result.added, result.unlocks_added
+                    ),
+                    Ok(_) => {}
+                    Err(e) => eprintln!("[EVENT: COSMETICS] Failed to sync cosmetics: {}", e),
+                }
             }
         }
         ParsedEvent::ArenaAchievementsUpdate(update) => {
@@ -1075,6 +1116,10 @@ fn main() {
             get_global_achievements,
             get_arena_achievements,
             get_global_leaderboards,
+            get_leaderboard_live_snapshot,
+            get_leaderboards_page_snapshot,
+            refresh_leaderboard_live,
+            refresh_leaderboards_page,
             get_deck_achievements,
             get_all_deck_achievements,
             set_deck_custom_art,

@@ -558,7 +558,37 @@ CREATE TABLE IF NOT EXISTS draft_picks (
     UNIQUE(draft_id, pack_number, pick_number)
 );
 CREATE INDEX IF NOT EXISTS idx_draft_picks_draft ON draft_picks(draft_id, pack_number, pick_number);
+
+-- Leaderboard snapshot cache: 'live' is the latest computed payload,
+-- 'page' is the snapshot last presented on the Leaderboards page (used to
+-- detect and animate changes on the next visit).
+CREATE TABLE IF NOT EXISTS leaderboard_snapshots (
+    slot TEXT PRIMARY KEY,
+    schema_version INTEGER NOT NULL,
+    revision INTEGER NOT NULL,
+    payload_json TEXT NOT NULL,
+    computed_at TEXT NOT NULL
+);
 "#;
+
+/// Idempotent triggers that bump `app_meta.leaderboard_revision` whenever
+/// match/leaderboard source data changes. The UPDATE triggers are guarded by
+/// relevant-column comparisons so legacy startup migrations that rewrite
+/// unchanged columns do not invalidate the cached leaderboard snapshot.
+const LEADERBOARD_REVISION_TRIGGERS: &[&str] = &[
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_matches_ins AFTER INSERT ON matches BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_matches_upd AFTER UPDATE ON matches WHEN OLD.id IS NOT NEW.id OR OLD.timestamp IS NOT NEW.timestamp OR OLD.hero_seat_id IS NOT NEW.hero_seat_id BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_matches_del AFTER DELETE ON matches BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_impactful_ins AFTER INSERT ON match_impactful_cards BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_impactful_upd AFTER UPDATE ON match_impactful_cards WHEN OLD.match_id IS NOT NEW.match_id OR OLD.grp_id IS NOT NEW.grp_id OR OLD.seat_id IS NOT NEW.seat_id OR OLD.max_hit IS NOT NEW.max_hit OR OLD.max_hit_combat IS NOT NEW.max_hit_combat OR OLD.max_hit_spell IS NOT NEW.max_hit_spell OR OLD.damage_combat IS NOT NEW.damage_combat OR OLD.damage_spell IS NOT NEW.damage_spell OR OLD.cards_drawn IS NOT NEW.cards_drawn OR OLD.titles IS NOT NEW.titles BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_impactful_del AFTER DELETE ON match_impactful_cards BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_turn_events_ins AFTER INSERT ON match_turn_events BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_turn_events_upd AFTER UPDATE ON match_turn_events WHEN OLD.match_id IS NOT NEW.match_id OR OLD.seat_id IS NOT NEW.seat_id OR OLD.event_type IS NOT NEW.event_type OR OLD.grp_id IS NOT NEW.grp_id BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_turn_events_del AFTER DELETE ON match_turn_events BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_cards_ins AFTER INSERT ON cards_cache BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_cards_upd AFTER UPDATE ON cards_cache WHEN OLD.name IS NOT NEW.name OR OLD.alt_name IS NOT NEW.alt_name OR OLD.mana_cost IS NOT NEW.mana_cost OR OLD.card_type IS NOT NEW.card_type OR OLD.rarity IS NOT NEW.rarity OR OLD.set_code IS NOT NEW.set_code BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+    "CREATE TRIGGER IF NOT EXISTS trg_lb_rev_cards_del AFTER DELETE ON cards_cache BEGIN INSERT INTO app_meta (key, value) VALUES ('leaderboard_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1; END",
+];
 
 fn expiration_time_feasible(
     expiration: Option<&str>,
@@ -1292,6 +1322,11 @@ impl DatabaseManager {
         sqlx::query(SCHEMA_SQL)
         .execute(&pool)
         .await?;
+
+        // Leaderboard snapshot invalidation triggers (idempotent).
+        for trigger_sql in LEADERBOARD_REVISION_TRIGGERS {
+            sqlx::query(trigger_sql).execute(&pool).await?;
+        }
 
         // Migration: an abandoned earlier Collection attempt created
         // `collection_cards` with a different schema (grp_id/quantity/last_updated,
@@ -3884,6 +3919,64 @@ impl DatabaseManager {
     /// Record a pack opening reconstructed from memory inventory updates and snapshot diffs.
     pub async fn record_memory_booster_opening(&self, booster: &parser::BoosterOpeningRecord, memory_update_key: &str, capture_source: &str) -> Result<Option<i64>, Box<dyn std::error::Error + Send + Sync>> {
         self.insert_booster_opening(booster, capture_source, Some(memory_update_key), None, false).await
+    }
+
+    /// Record an in-game cosmetic reward reported by a log
+    /// `InventoryInfo.Changes` entry. Deduplicates both by update key and by
+    /// previously rewarded cosmetic items.
+    pub async fn record_log_cosmetic_reward(
+        &self,
+        label: &str,
+        cosmetics: &[parser::CosmeticRewardRecord],
+        memory_update_key: &str,
+    ) -> Result<Option<i64>, Box<dyn std::error::Error + Send + Sync>> {
+        if cosmetics.is_empty() {
+            return Ok(None);
+        }
+        let exists: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM player_booster_openings WHERE memory_update_key = ? LIMIT 1",
+        )
+        .bind(memory_update_key)
+        .fetch_optional(&self.pool)
+        .await?;
+        if exists.is_some() {
+            return Ok(None);
+        }
+        let rows = sqlx::query(
+            "SELECT cosmetic_rewards_json FROM player_booster_openings \
+             WHERE pack_kind = 'reward' AND cosmetic_rewards_json IS NOT NULL \
+               AND cosmetic_rewards_json != '[]'",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut seen: std::collections::HashSet<(String, String)> =
+            std::collections::HashSet::new();
+        for r in rows {
+            let raw: String = r.try_get("cosmetic_rewards_json").unwrap_or_default();
+            if let Ok(list) = serde_json::from_str::<Vec<parser::CosmeticRewardRecord>>(&raw) {
+                for c in list {
+                    seen.insert((c.kind, c.item_id));
+                }
+            }
+        }
+        let filtered: Vec<parser::CosmeticRewardRecord> = cosmetics
+            .iter()
+            .filter(|c| !seen.contains(&(c.kind.clone(), c.item_id.clone())))
+            .cloned()
+            .collect();
+        if filtered.is_empty() {
+            return Ok(None);
+        }
+        let record = parser::BoosterOpeningRecord {
+            pack_id: Some(label.to_string()),
+            pack_kind: Some("reward".to_string()),
+            pack_count: 0,
+            cards_opened_count: 0,
+            cosmetic_rewards: filtered,
+            ..Default::default()
+        };
+        self.insert_booster_opening(&record, "log", Some(memory_update_key), None, false)
+            .await
     }
 
     /// Explicit backfill with a known timestamp (local/import only).
@@ -8888,6 +8981,38 @@ mod tests {
         assert_eq!(rows[0].wheel_rewards[0]["reward"], "uncommon_wildcard");
         assert_eq!(rows[0].memory_update_key.as_deref(), Some("mem-key-1"));
         assert_eq!(rows[0].wildcards.get("uncommon"), Some(&1));
+    }
+
+    #[tokio::test]
+    async fn test_log_cosmetic_reward_recording_and_dedupe() {
+        let db = in_memory_db().await;
+        let rec = vec![parser::CosmeticRewardRecord {
+            kind: "style".to_string(),
+            item_id: "460004.DA".to_string(),
+            name: None,
+            art_id: Some(460004),
+            variant: Some("DA".to_string()),
+        }];
+        let key = "igr:log:12:EventReward:71ce18c3-5567-4973-9d54-83c1ca37e0e2:style:460004.DA";
+        let id = db.record_log_cosmetic_reward("In-Game Reward", &rec, key).await.unwrap();
+        assert!(id.is_some());
+        // Same key is deduped.
+        let again = db.record_log_cosmetic_reward("In-Game Reward", &rec, key).await.unwrap();
+        assert!(again.is_none());
+        // Different key but same already-rewarded cosmetic is also deduped.
+        let again2 = db.record_log_cosmetic_reward("In-Game Reward", &rec, "other-key").await.unwrap();
+        assert!(again2.is_none());
+        let rows = db.get_recent_booster_openings(10).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].pack_kind.as_deref(), Some("reward"));
+        assert_eq!(rows[0].pack_id.as_deref(), Some("In-Game Reward"));
+        assert_eq!(rows[0].pack_count, 0);
+        assert_eq!(rows[0].cosmetic_rewards.len(), 1);
+        assert_eq!(rows[0].cosmetic_rewards[0].kind, "style");
+        assert_eq!(rows[0].cosmetic_rewards[0].item_id, "460004.DA");
+        assert_eq!(rows[0].cosmetic_rewards[0].art_id, Some(460004));
+        assert_eq!(rows[0].memory_update_key.as_deref(), Some(key));
+        assert_eq!(rows[0].capture_source, "log");
     }
 
 }

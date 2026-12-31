@@ -45,12 +45,12 @@ export const AvatarOnboardingModal: React.FC<AvatarOnboardingModalProps> = ({ on
     <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/85 select-none">
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-neutral-950 border border-white/20 shadow-2xl p-6 relative flex flex-col gap-5 text-left animate-scale-in"
+        className="w-full max-w-lg rt-panel-solid border border-white/20 shadow-2xl p-6 relative flex flex-col gap-5 text-left animate-scale-in"
       >
         {/* Close Button */}
         <button
           onClick={handleDismiss}
-          className="absolute top-4 right-4 p-1.5 text-neutral-400 hover:text-white border border-white/10 hover:border-white/20 bg-neutral-900/60 hover:bg-neutral-800 transition-colors cursor-pointer"
+          className="absolute top-4 right-4 p-1.5 text-neutral-400 hover:text-white border border-white/10 hover:border-white/20 rt-panel-inset hover:bg-neutral-800 transition-colors cursor-pointer"
           title="Dismiss notice"
         >
           <X className="w-4 h-4" />

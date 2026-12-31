@@ -101,7 +101,7 @@ export const DeckSpotlightWidget: React.FC<WidgetProps> = React.memo(({
           className="w-full h-full object-cover object-center scale-105"
         />
       ) : (
-        <div className="w-full h-full bg-neutral-900" />
+        <div className="w-full h-full rt-panel-inset" />
       )}
       {/* Subtle translucent overlays allowing the artwork to show brightly behind header & body */}
       <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/90 via-neutral-950/40 to-neutral-950/20" />
@@ -178,7 +178,7 @@ export const DeckSpotlightWidget: React.FC<WidgetProps> = React.memo(({
 
             {/* Mana Curve Mini Histogram (No curve text, no border, transparent background, taller bars) */}
             {curveData && (
-              <div className="flex items-end gap-1.5 h-14 bg-black/20 px-2 py-1 rounded-none">
+              <div className="flex items-end gap-1.5 h-14 rt-panel-inset px-2 py-1 rounded-none">
                 {curveData.counts.map((count: number, idx: number) => {
                   const cmc = idx + 1;
                   const heightPct =

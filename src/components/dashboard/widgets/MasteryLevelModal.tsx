@@ -72,7 +72,7 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-neutral-950 border shadow-[0_0_50px_rgba(0,0,0,0.9)] rounded-none w-full max-w-lg flex flex-col overflow-hidden text-neutral-200"
+        className="rt-panel-solid border shadow-[0_0_50px_rgba(0,0,0,0.9)] rounded-none w-full max-w-lg flex flex-col overflow-hidden text-neutral-200"
         style={{ borderColor: `rgba(${accentRgb}, 0.45)` }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -100,7 +100,7 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
                       borderColor: `rgba(${accentRgb}, 0.45)`,
                     }
                   : {
-                      backgroundColor: "#171717",
+                      backgroundColor: "var(--rt-panel-inset)",
                       color: "#a3a3a3",
                       borderColor: "rgba(255,255,255,0.1)",
                     }
@@ -181,7 +181,7 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
 
             {/* Visual Mini Progress */}
             {isCurrent && (
-              <div className="w-full h-2 bg-neutral-900 rounded-none overflow-hidden border border-white/10">
+              <div className="w-full h-2 rt-panel-inset rounded-none overflow-hidden border border-white/10">
                 <div
                   className="h-full"
                   style={{
@@ -228,7 +228,7 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
                 {rewards.free.map((item, idx) => (
                   <div
                     key={idx}
-                    className="p-3 rounded-lg bg-neutral-900/60 border border-white/10 flex items-center gap-3.5 hover:border-white/20 transition-colors"
+                    className="p-3 rounded-lg rt-panel-inset border border-white/10 flex items-center gap-3.5 hover:border-white/20 transition-colors"
                   >
                     <div className="shrink-0 flex items-center justify-center">
                       <RewardVisual item={item} setCode={setCode} size="md" setTheme={setTheme} />
@@ -354,7 +354,7 @@ export const MasteryLevelModal: React.FC<MasteryLevelModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-white/10 bg-neutral-900/60 flex items-center justify-between text-xs font-sans text-neutral-400 shrink-0">
+        <div className="px-5 py-3 border-t border-white/10 rt-panel-inset flex items-center justify-between text-xs font-sans text-neutral-400 shrink-0">
           <div className="flex items-center gap-2">
             {onSelectLevel && level > 1 && (
               <button

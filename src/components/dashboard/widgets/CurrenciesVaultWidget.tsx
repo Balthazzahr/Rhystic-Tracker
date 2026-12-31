@@ -310,7 +310,7 @@ export const CurrenciesVaultWidget: React.FC<WidgetProps> = React.memo(({ widget
                   className={`h-2.5 border transition-colors ${
                     isFilled
                       ? "bg-gradient-to-r from-amber-400 to-yellow-300 border-yellow-200 shadow-[0_0_6px_rgba(234,179,8,0.35)]"
-                      : "bg-neutral-950 border-white/10"
+                      : "rt-panel-inset border-white/10"
                   }`}
                   title={`Store pack purchase ${idx + 1} of 10`}
                 />

@@ -1064,21 +1064,21 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
 
                   {/* Center: Match Stats Pills */}
                   <div className="flex items-center gap-2 flex-wrap font-mono text-[11px] tabular-nums">
-                    <div className="flex items-center gap-1.5 px-2.5 py-1 border border-white/15 bg-black/60 shadow-inner">
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 border border-white/15 rt-panel-inset shadow-inner">
                       <Clock className="w-3.5 h-3.5 text-sky-400" />
                       <span className="text-neutral-400">Time:</span>
                       <span className="font-bold text-white">
                         {formatMatchDuration(liveMatchState.duration_seconds)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 px-2.5 py-1 border border-white/15 bg-black/60 shadow-inner">
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 border border-white/15 rt-panel-inset shadow-inner">
                       <Swords className="w-3.5 h-3.5 text-amber-400" />
                       <span className="text-neutral-400">Turns:</span>
                       <span className="font-bold text-white">
                         {liveMatchState.turns ?? liveMatchState.turn ?? 1}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 px-2.5 py-1 border border-white/15 bg-black/60 shadow-inner">
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 border border-white/15 rt-panel-inset shadow-inner">
                       <Activity className="w-3.5 h-3.5 text-emerald-400" />
                       <span className="text-emerald-400 font-bold">{liveMatchState.player_life ?? 0} HP</span>
                       <span className="text-neutral-500">vs</span>
@@ -1126,7 +1126,7 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
                               <div
                                 key={`mvp-${idx}`}
                                 onClick={() => onShowCard?.({ name: card.name, grp_id: card.grp_id }, false)}
-                                className="border border-white/20 bg-black/85 flex items-center p-2 gap-2 shadow-md min-w-[170px] max-w-[220px] cursor-pointer hover:border-white/50 transition-colors group"
+                                className="border border-white/20 rt-panel-elevated flex items-center p-2 gap-2 shadow-md min-w-[170px] max-w-[220px] cursor-pointer hover:border-white/50 transition-colors group"
                                 title="Click to view card details"
                               >
                                 <div className="w-8 h-8 shrink-0 border border-white/25 overflow-hidden bg-neutral-900 shadow">
@@ -1162,7 +1162,7 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
                               <div
                                 key={`ach-${idx}`}
                                 onClick={() => onShowCard?.({ name: card.name, grp_id: card.grp_id }, false)}
-                                className="border border-white/20 bg-black/85 flex items-center p-2 gap-2.5 shadow-md cursor-pointer hover:border-white/50 transition-colors group"
+                                className="border border-white/20 rt-panel-elevated flex items-center p-2 gap-2.5 shadow-md cursor-pointer hover:border-white/50 transition-colors group"
                                 title="Click to view card details"
                               >
                                 <div className="w-8 h-8 shrink-0 border border-white/25 overflow-hidden bg-neutral-900 shadow">
@@ -1201,7 +1201,7 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
                             <div
                               key={idx}
                               onClick={() => onShowCard?.({ name: card.name, grp_id: card.grp_id }, false)}
-                              className="border border-white/20 bg-black/85 flex items-center p-2 gap-2 shadow-md min-w-[190px] max-w-[240px] cursor-pointer hover:border-white/50 transition-colors group"
+                              className="border border-white/20 rt-panel-elevated flex items-center p-2 gap-2 shadow-md min-w-[190px] max-w-[240px] cursor-pointer hover:border-white/50 transition-colors group"
                             >
                               <div className="w-8 h-8 shrink-0 border border-white/25 overflow-hidden bg-neutral-900 shadow">
                                 <CardImage
@@ -1260,7 +1260,7 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
               {/* UNIFIED TIMELINE CONTAINER (Standardized bg-neutral-950/50, All Rounds Expanded by Default) */}
               <div
                 ref={timelineRef}
-                className="flex-1 min-h-0 border border-white/10 bg-neutral-950/85 p-3 overflow-y-auto custom-scrollbar flex flex-col space-y-2.5"
+                className="flex-1 min-h-0 border border-white/10 rt-panel p-3 overflow-y-auto custom-scrollbar flex flex-col space-y-2.5"
               >
             {/* Opening Phase Row (if any) */}
             {openingEvents.length > 0 && (
@@ -1336,7 +1336,7 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
         </div>
 
           {/* BOTTOM ROW: LAST THREE ACTIONS TICKER */}
-          <div className="p-2 border border-white/10 bg-white/[0.02] flex items-center justify-between gap-3 shrink-0 font-mono text-xs">
+          <div className="p-2 border border-white/10 rt-panel-elevated flex items-center justify-between gap-3 shrink-0 font-mono text-xs">
             <div className="flex items-center gap-2 min-w-0 overflow-hidden">
               <span className="ms ms-instant text-sm text-amber-400 shrink-0" />
               <span className="text-neutral-300 text-[10px] font-sans uppercase font-bold tracking-wider shrink-0">
@@ -1383,11 +1383,11 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
           <img
             src={logoImg}
             alt=""
-            className="absolute top-[15%] left-1/2 -translate-x-1/2 w-[46%] object-contain opacity-10 grayscale pointer-events-none"
+            className="absolute top-[15%] left-1/2 -translate-x-1/2 w-[46%] object-contain opacity-20 grayscale pointer-events-none"
           />
 
           {/* Idle Status Display */}
-          <div className="relative z-10 px-8 py-5 border border-white/20 bg-neutral-950/95 shadow-2xl flex flex-col items-center space-y-2 text-center">
+          <div className="relative z-10 px-8 py-5 border border-white/20 rt-panel shadow-2xl flex flex-col items-center space-y-2 text-center">
             <div className="flex items-center gap-2.5">
               <span className="w-2.5 h-2.5 rounded-full bg-neutral-500 animate-pulse" />
               <span className="text-base font-sans font-bold tracking-[0.14em] uppercase text-white">
@@ -1403,7 +1403,7 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
           <img
             src={symbolIcon}
             alt=""
-            className="absolute bottom-[10%] left-1/2 -translate-x-1/2 w-[18%] object-contain opacity-5 grayscale pointer-events-none"
+            className="absolute bottom-[10%] left-1/2 -translate-x-1/2 w-[18%] object-contain opacity-10 grayscale pointer-events-none"
           />
         </div>
       )}

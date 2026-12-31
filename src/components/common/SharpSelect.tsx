@@ -49,14 +49,14 @@ export const SharpSelect: React.FC<SharpSelectProps> = ({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full h-8 px-2.5 flex items-center justify-between gap-2 bg-neutral-950 border border-white/15 hover:border-white/35 text-[10px] font-mono uppercase tracking-wider text-neutral-200 outline-none cursor-pointer rounded-none"
+        className="w-full h-8 px-2.5 flex items-center justify-between gap-2 rt-panel border border-white/15 hover:border-white/35 text-[10px] font-mono uppercase tracking-wider text-neutral-200 outline-none cursor-pointer rounded-none"
       >
         <span className="truncate">{selected?.label ?? value}</span>
         <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div
-          className={`absolute top-full left-0 mt-1 min-w-full max-w-[320px] max-h-64 overflow-y-auto custom-scrollbar bg-neutral-950 border border-white/20 shadow-2xl z-[70] py-1 rounded-none ${menuClassName}`}
+          className={`absolute top-full left-0 mt-1 min-w-full max-w-[320px] max-h-64 overflow-y-auto custom-scrollbar rt-panel-solid border border-white/20 shadow-2xl z-[70] py-1 rounded-none ${menuClassName}`}
         >
           {options.map((opt) => (
             <button

@@ -100,7 +100,7 @@ export const PlayVsDrawWidget: React.FC<WidgetProps> = React.memo(({
             </div>
 
             {/* Visual Bar */}
-            <div className="w-full h-3 bg-neutral-900 border border-white/10 flex overflow-hidden">
+            <div className="w-full h-3 rt-panel-inset border border-white/10 flex overflow-hidden">
               <div
                 className="h-full transition-all duration-500"
                 style={{
@@ -155,7 +155,7 @@ export const PlayVsDrawWidget: React.FC<WidgetProps> = React.memo(({
             </div>
 
             {/* Visual Bar */}
-            <div className="w-full h-3 bg-neutral-900 border border-white/10 flex overflow-hidden">
+            <div className="w-full h-3 rt-panel-inset border border-white/10 flex overflow-hidden">
               <div
                 className="h-full transition-all duration-500"
                 style={{

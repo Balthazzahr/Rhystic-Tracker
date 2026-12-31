@@ -310,10 +310,15 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
   // mounts — after loading or on view switch — so pagination can never start
   // at 1×1 from a missed initial measurement).
   const cardWrapRef = useRef<HTMLDivElement>(null);
+  const wheelRef = useRef<HTMLDivElement>(null);
   const cardAreaRORef = useRef<ResizeObserver | null>(null);
   const [cardArea, setCardArea] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  // Stable callback ref: keeps the ResizeObserver attached across renders and
+  // also exposes the node for wheel paging. An inline callback ref here caused
+  // detach/attach + setState loops on window resize (React #185).
   const setCardWrapRef = useCallback((node: HTMLDivElement | null) => {
     cardWrapRef.current = node;
+    wheelRef.current = node;
     if (cardAreaRORef.current) {
       cardAreaRORef.current.disconnect();
       cardAreaRORef.current = null;
@@ -349,7 +354,6 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
   useEffect(() => { setPage(1); }, [achSearch, showUnearned, activeCategory, achView, cardPageSize]);
 
   // Wheel paging for card view
-  const wheelRef = useRef<HTMLDivElement>(null);
   const pageDirRef = useRef<'next' | 'prev'>('next');
   const goPage = useCallback((dir: 'next' | 'prev') => {
     pageDirRef.current = dir;
@@ -371,7 +375,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [achView, totalPages, goPage, cardArea]);
+  }, [achView, totalPages, goPage]);
 
   // Helper to determine if a specific tier has been achieved
   const isTierAchieved = (targetTier: 'gold' | 'silver' | 'bronze', ach: any) => {
@@ -398,12 +402,12 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
           <h1 className="text-[26px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
             ACHIEVEMENTS
           </h1>
-          <div className="flex items-center bg-white/[0.03] p-0.5 gap-0.5 ml-2">
+          <div className="rt-panel-inset flex items-center border border-white/10 p-0.5 gap-0.5 ml-2">
             <button
               type="button"
               onClick={() => setSourceTab('rhystic')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer rounded-none ${
-                sourceTab === 'rhystic' ? 'bg-white/[0.12] text-white' : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer border rounded-none ${
+                sourceTab === 'rhystic' ? 'rt-tab-selected' : 'rt-tab-unselected'
               }`}
             >
               <span className="ms ms-ability-duels-renowned text-xs leading-none" /> Rhystic
@@ -411,8 +415,8 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
             <button
               type="button"
               onClick={() => setSourceTab('arena')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer rounded-none ${
-                sourceTab === 'arena' ? 'bg-white/[0.12] text-white' : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer border rounded-none ${
+                sourceTab === 'arena' ? 'rt-tab-selected' : 'rt-tab-unselected'
               }`}
             >
               <span className="ms ms-ability-ascend text-xs leading-none" /> Arena
@@ -454,11 +458,11 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
         )}
 
         {/* 4. View Toggle */}
-        <div className="flex items-center bg-white/[0.03] p-0.5 gap-0.5">
+        <div className="rt-panel-inset flex items-center border border-white/10 p-0.5 gap-0.5">
           <button
             onClick={() => setAchView('cards')}
-            className={`flex items-center justify-center px-2 py-1 transition-all cursor-pointer ${
-              achView === 'cards' ? 'bg-white/[0.12] text-white shadow-sm font-bold' : 'opacity-40 hover:opacity-90 hover:bg-white/[0.05] text-neutral-400'
+            className={`flex items-center justify-center px-2 py-1 border rounded-none transition-all cursor-pointer ${
+              achView === 'cards' ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
             }`}
             title="Card view"
           >
@@ -466,8 +470,8 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
           </button>
           <button
             onClick={() => setAchView('table')}
-            className={`flex items-center justify-center px-2 py-1 transition-all cursor-pointer ${
-              achView === 'table' ? 'bg-white/[0.12] text-white shadow-sm font-bold' : 'opacity-40 hover:opacity-90 hover:bg-white/[0.05] text-neutral-400'
+            className={`flex items-center justify-center px-2 py-1 border rounded-none transition-all cursor-pointer ${
+              achView === 'table' ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
             }`}
             title="Table view"
           >
@@ -518,10 +522,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
           ) : achView === 'cards' ? (
             /* Card View: paginated grid */
             <div
-              ref={(node) => {
-                setCardWrapRef(node);
-                wheelRef.current = node;
-              }}
+              ref={setCardWrapRef}
               className="flex-1 flex flex-col min-h-0"
             >
               <div className="flex-1 overflow-y-auto custom-scrollbar p-1">
@@ -539,7 +540,7 @@ export const AchievementsView: React.FC<AchievementsViewProps> = ({
                       <div
                         key={ach.achievement}
                         onClick={() => setSelectedAchievement(ach)}
-                        className={`group relative flex flex-col justify-between p-4 border transition-all cursor-pointer select-none bg-neutral-900/40 hover:bg-neutral-900/80 hover:border-white/30 hover:shadow-xl ${
+                        className={`group relative flex flex-col justify-between p-4 border transition-all cursor-pointer select-none rt-panel rt-panel-hover hover:border-white/30 hover:shadow-xl rounded-none ${
                           isUnearned
                             ? 'border-white/5 opacity-50 grayscale hover:grayscale-0 hover:opacity-90'
                             : 'border-white/10'

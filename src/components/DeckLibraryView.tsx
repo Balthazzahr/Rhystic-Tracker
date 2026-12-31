@@ -537,7 +537,7 @@ export const DeckLibraryView: React.FC<DeckLibraryViewProps> = ({
               {sortOpen && (
                 <>
                   <div className="fixed inset-0 z-20" onClick={() => setSortOpen(false)} />
-                  <div className="absolute right-0 top-full mt-1 z-30 w-44 border border-white/15 bg-neutral-950 shadow-xl">
+                  <div className="absolute right-0 top-full mt-1 z-30 w-44 border border-white/15 rt-panel-solid shadow-xl">
                     {(['deck_name', 'games', 'winrate', 'last_played'] as const).map((k) => (
                       <button
                         key={k}
@@ -555,12 +555,12 @@ export const DeckLibraryView: React.FC<DeckLibraryViewProps> = ({
         </div>
 
         {/* View toggle */}
-        <div className="flex items-center bg-white/[0.03] p-0.5 overflow-hidden gap-0.5">
+        <div className="rt-panel-inset flex items-center border border-white/10 p-0.5 overflow-hidden gap-0.5">
           <button
             onClick={() => setDeckView('cards')}
             title="Card view"
-            className={`flex items-center justify-center px-2 py-1 transition-all cursor-pointer ${
-              deckView === 'cards' ? 'bg-white/[0.12] text-white shadow-sm font-bold' : 'opacity-40 hover:opacity-90 hover:bg-white/[0.05] text-neutral-400'
+            className={`flex items-center justify-center px-2 py-1 border rounded-none transition-all cursor-pointer ${
+              deckView === 'cards' ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5" />
@@ -568,8 +568,8 @@ export const DeckLibraryView: React.FC<DeckLibraryViewProps> = ({
           <button
             onClick={() => setDeckView('table')}
             title="Table view"
-            className={`flex items-center justify-center px-2 py-1 transition-all cursor-pointer ${
-              deckView === 'table' ? 'bg-white/[0.12] text-white shadow-sm font-bold' : 'opacity-40 hover:opacity-90 hover:bg-white/[0.05] text-neutral-400'
+            className={`flex items-center justify-center px-2 py-1 border rounded-none transition-all cursor-pointer ${
+              deckView === 'table' ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
             }`}
           >
             <Table2 className="w-3.5 h-3.5" />
@@ -841,10 +841,10 @@ export const DeckLibraryView: React.FC<DeckLibraryViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-[800px] max-w-full max-h-[85vh] flex flex-col bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden"
+            className="w-[800px] max-w-full max-h-[85vh] flex flex-col rt-panel-solid border border-white/20 shadow-2xl overflow-hidden"
           >
             {/* Modal Header */}
-            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-5 h-5" style={{ color: accentColor }} />
                 <h2 className="text-lg font-display font-bold tracking-[0.14em] uppercase text-white">
@@ -888,8 +888,8 @@ export const DeckLibraryView: React.FC<DeckLibraryViewProps> = ({
                         }
                         className={`px-3 py-1 text-xs font-mono uppercase tracking-wider border transition-all cursor-pointer ${
                           active
-                            ? 'border-white/40 bg-white/[0.1] text-white font-bold shadow-sm'
-                            : 'border-white/10 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-400 hover:text-white'
+                            ? 'rt-tab-selected shadow-sm'
+                            : 'rt-tab-unselected'
                         }`}
                         style={{
                           borderColor: active ? accentColor : undefined,
@@ -921,8 +921,8 @@ export const DeckLibraryView: React.FC<DeckLibraryViewProps> = ({
                         onClick={() => setWinRateFilter(opt.id as any)}
                         className={`px-3.5 py-1.5 text-xs font-mono uppercase tracking-wider border transition-all cursor-pointer ${
                           active
-                            ? 'border-white/40 bg-white/[0.1] text-white font-bold shadow-sm'
-                            : 'border-white/10 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-400 hover:text-white'
+                            ? 'rt-tab-selected shadow-sm'
+                            : 'rt-tab-unselected'
                         }`}
                         style={{
                           borderColor: active ? accentColor : undefined,
@@ -957,8 +957,8 @@ export const DeckLibraryView: React.FC<DeckLibraryViewProps> = ({
                         onClick={() => setGamesFilter(opt.id as any)}
                         className={`px-3.5 py-1.5 text-xs font-mono uppercase tracking-wider border transition-all cursor-pointer ${
                           active
-                            ? 'border-white/40 bg-white/[0.1] text-white font-bold shadow-sm'
-                            : 'border-white/10 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-400 hover:text-white'
+                            ? 'rt-tab-selected shadow-sm'
+                            : 'rt-tab-unselected'
                         }`}
                         style={{
                           borderColor: active ? accentColor : undefined,

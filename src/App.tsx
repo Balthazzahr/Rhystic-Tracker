@@ -135,6 +135,25 @@ export const formatMatchDuration = (seconds?: number): string => {
   return `${m}m ${s}s`;
 };
 
+// Converts a theme hex color into an rgba() string for the unified surface tokens.
+const hexToRgba = (color: string, alpha: number): string => {
+  const c = (color || '').trim();
+  const hex = c.startsWith('#') ? c.slice(1) : c;
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+    const r = parseInt(hex[0] + hex[0], 16);
+    const g = parseInt(hex[1] + hex[1], 16);
+    const b = parseInt(hex[2] + hex[2], 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return c || `rgba(21, 21, 24, ${alpha})`;
+};
+
 interface ManaTheme {
   id: string;
   name: string;
@@ -399,17 +418,17 @@ export default function App() {
     setActiveTab('settings');
   };
 
-  // One-time What's New Splash Modal for v2.2.1 (Packs & Rewards polish)
+  // One-time What's New Splash Modal for v2.3.0 (Frame backgrounds, surfaces, live leaderboards)
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   useEffect(() => {
-    const seen = localStorage.getItem('rhystic_whats_new_2_2_1_seen');
+    const seen = localStorage.getItem('rhystic_whats_new_2_3_0_seen');
     if (!seen) {
       setShowWhatsNew(true);
     }
   }, []);
 
   const handleDismissWhatsNew = () => {
-    localStorage.setItem('rhystic_whats_new_2_2_1_seen', 'true');
+    localStorage.setItem('rhystic_whats_new_2_3_0_seen', 'true');
     setShowWhatsNew(false);
   };
 
@@ -1403,6 +1422,16 @@ export default function App() {
         ['--rt-yellow' as any]: palette?.yellow || '#D4A237',
         ['--rt-blue' as any]: palette?.blue || '#4A7FA3',
         ['--rt-track' as any]: palette?.surface || '#1D1D22',
+        // Unified surface system — --rt-panel is the exact sidebar baseline.
+        ['--rt-panel' as any]: hexToRgba(palette?.mantle || '#151518', 0.92),
+        ['--rt-panel-border' as any]: palette?.border || '#2A2A32',
+        ['--rt-panel-inset' as any]: 'rgba(0, 0, 0, 0.28)',
+        ['--rt-panel-elevated' as any]: 'rgba(255, 255, 255, 0.055)',
+        ['--rt-panel-solid' as any]: hexToRgba(palette?.mantle || '#151518', 0.97),
+        ['--rt-tab-unselected' as any]: 'rgba(0, 0, 0, 0.34)',
+        ['--rt-tab-unselected-hover' as any]: 'rgba(0, 0, 0, 0.20)',
+        ['--rt-tab-selected' as any]: 'rgba(255, 255, 255, 0.17)',
+        ['--rt-tab-selected-border' as any]: 'rgba(255, 255, 255, 0.34)',
       }}
     >
       {/* Blurred card-art background (always mounted, pre-warms across tabs) */}
@@ -1419,7 +1448,7 @@ export default function App() {
       <aside 
         className="h-full border-r flex flex-col justify-between p-4 shrink-0 transition-[width] duration-200 ease-out z-10"
         style={{ 
-          backgroundColor: `${palette?.mantle || '#12141A'}EB`, 
+          backgroundColor: 'var(--rt-panel)', 
           borderColor: palette?.border || '#2A2F3D',
           width: isSidebarCollapsed ? '72px' : '240px'
         }}
@@ -1936,7 +1965,7 @@ export default function App() {
         <AvatarOnboardingModal onClose={() => setShowAvatarOnboarding(false)} />
       )}
 
-      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.2.1) */}
+      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.3.0) */}
       {setupStatusChecked && showWhatsNew && !showSplash && !showSetupWizard && !showAvatarOnboarding && !showLiveSyncWelcome && (
         <WhatsNewModal
           isOpen={showWhatsNew}

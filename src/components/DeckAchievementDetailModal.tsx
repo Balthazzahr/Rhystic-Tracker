@@ -97,7 +97,7 @@ export const DeckAchievementDetailModal: React.FC<DeckAchievementDetailModalProp
 
         {/* Main Content Window */}
         <div
-          className="w-full max-h-[74vh] flex flex-col bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden relative z-10"
+          className="w-full max-h-[74vh] flex flex-col rt-panel-solid border border-white/20 shadow-2xl overflow-hidden relative z-10"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex flex-col md:flex-row flex-1 overflow-hidden min-h-0">
@@ -140,7 +140,7 @@ export const DeckAchievementDetailModal: React.FC<DeckAchievementDetailModalProp
                       return (
                         <div
                           key={d.deck_name}
-                          className="flex items-center justify-between p-3.5 bg-black/40 border border-white/10 hover:border-white/25 transition-colors"
+                          className="flex items-center justify-between p-3.5 rt-panel-inset border border-white/10 hover:border-white/25 transition-colors"
                         >
                           <div className="min-w-0 pr-3">
                             <span className="font-display font-bold text-sm text-white truncate block">
@@ -170,7 +170,7 @@ export const DeckAchievementDetailModal: React.FC<DeckAchievementDetailModalProp
             </div>
 
             {/* Right Column: Tier Milestones & Achievement Criteria */}
-            <div className="w-full md:w-80 p-5 flex flex-col justify-between space-y-4 bg-neutral-900/20 shrink-0">
+            <div className="w-full md:w-80 p-5 flex flex-col justify-between space-y-4 rt-panel-inset shrink-0">
               <div className="space-y-3">
                 {/* Description */}
                 <div className="pb-3 border-b border-white/10 space-y-1 text-left">
@@ -194,7 +194,7 @@ export const DeckAchievementDetailModal: React.FC<DeckAchievementDetailModalProp
                   className={`p-3 border transition-all ${
                     isTierAchieved('gold')
                       ? 'bg-amber-500/10 border-amber-500/40 shadow-sm'
-                      : 'bg-black/20 border-white/10 opacity-60'
+                      : 'rt-panel-inset border-white/10 opacity-60'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -217,7 +217,7 @@ export const DeckAchievementDetailModal: React.FC<DeckAchievementDetailModalProp
                   className={`p-3 border transition-all ${
                     isTierAchieved('silver')
                       ? 'bg-slate-400/10 border-slate-400/40 shadow-sm'
-                      : 'bg-black/20 border-white/10 opacity-60'
+                      : 'rt-panel-inset border-white/10 opacity-60'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -240,7 +240,7 @@ export const DeckAchievementDetailModal: React.FC<DeckAchievementDetailModalProp
                   className={`p-3 border transition-all ${
                     isTierAchieved('bronze')
                       ? 'bg-amber-900/20 border-amber-700/40 shadow-sm'
-                      : 'bg-black/20 border-white/10 opacity-60'
+                      : 'rt-panel-inset border-white/10 opacity-60'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">

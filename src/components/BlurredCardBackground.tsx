@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { ensureLocalImage } from '../utils/cardImageCache';
+import {
+  getFrameBackground,
+  normalizeFrameDarkness,
+  DEFAULT_FRAME_DARKNESS,
+  type FrameDarkness,
+} from '../utils/frameBackgrounds';
 
 // Module-scoped last pick so it survives across tab navigations
 let lastPickedName: string | null = null;
@@ -21,7 +27,8 @@ interface BlurredCardBackgroundProps {
   activeTab: string;
 }
 
-type BgMode = 'random' | 'preset' | 'none';
+type BgMode = 'random' | 'preset' | 'none' | 'classic' | 'modern';
+const isFrameBgMode = (mode: BgMode) => mode === 'classic' || mode === 'modern';
 const BG_MODE_KEY = 'bgMode';
 const BG_PRESETS_KEY = 'bgPresets';
 
@@ -144,6 +151,9 @@ export const BlurredCardBackground: React.FC<BlurredCardBackgroundProps> = ({
   const [glassOpacity, setGlassOpacity] = useState<string>(() => {
     return localStorage.getItem('glassOpacity') || 'standard';
   });
+  const [frameDarkness, setFrameDarkness] = useState<FrameDarkness>(() =>
+    normalizeFrameDarkness(localStorage.getItem('frameDarkness') ?? DEFAULT_FRAME_DARKNESS)
+  );
 
   useEffect(() => {
     const handleSettingsChanged = () => {
@@ -154,6 +164,9 @@ export const BlurredCardBackground: React.FC<BlurredCardBackgroundProps> = ({
         setBgPresets({});
       }
       setGlassOpacity(localStorage.getItem('glassOpacity') || 'standard');
+      setFrameDarkness(
+        normalizeFrameDarkness(localStorage.getItem('frameDarkness') ?? DEFAULT_FRAME_DARKNESS)
+      );
     };
     window.addEventListener('rhystic_settings_changed', handleSettingsChanged);
     return () => window.removeEventListener('rhystic_settings_changed', handleSettingsChanged);
@@ -293,7 +306,7 @@ export const BlurredCardBackground: React.FC<BlurredCardBackgroundProps> = ({
 
   // Pre-warm random candidate in the background
   const triggerRandomPrepare = useCallback(() => {
-    if (bgModeRef.current === 'none') return;
+    if (bgModeRef.current === 'none' || isFrameBgMode(bgModeRef.current)) return;
     if (preparingRef.current) return;
     if (pendingRef.current !== null && !awaitingRandomRef.current) return;
     if (candidates.length === 0) return;
@@ -328,7 +341,8 @@ export const BlurredCardBackground: React.FC<BlurredCardBackgroundProps> = ({
         const currentMode = bgModeRef.current;
         const currentPresets = bgPresetsRef.current;
         const currentNeedsRandom =
-          currentMode === 'random' || (currentMode === 'preset' && !currentPresets[currentTab]);
+          currentMode === 'random' ||
+          (currentMode === 'preset' && !currentPresets[currentTab]);
 
         if (awaitingRandomRef.current && currentNeedsRandom) {
           awaitingRandomRef.current = false;
@@ -375,6 +389,11 @@ export const BlurredCardBackground: React.FC<BlurredCardBackgroundProps> = ({
   // --- Primary navigation / config layout effect (before paint) ---
   useLayoutEffect(() => {
     if (bgMode === 'none') {
+      awaitingRandomRef.current = false;
+      setDisplayed(null);
+      return;
+    }
+    if (isFrameBgMode(bgMode)) {
       awaitingRandomRef.current = false;
       setDisplayed(null);
       return;
@@ -428,7 +447,7 @@ export const BlurredCardBackground: React.FC<BlurredCardBackgroundProps> = ({
 
   // --- Kick off initial prepare when candidates become available ---
   useEffect(() => {
-    if (bgMode !== 'none' && candidates.length > 0 && !pendingRef.current) {
+    if (bgMode !== 'none' && !isFrameBgMode(bgMode) && candidates.length > 0 && !pendingRef.current) {
       triggerRandomPrepare();
     }
   }, [bgMode, candidates, triggerRandomPrepare]);
@@ -444,6 +463,45 @@ export const BlurredCardBackground: React.FC<BlurredCardBackgroundProps> = ({
   }, [bgPresets]);
 
   if (bgMode === 'none') return null;
+
+  if (isFrameBgMode(bgMode)) {
+    // Frame textures are pre-normalized to consistent perceived brightness;
+    // Frame Darkness is a dedicated black overlay independent of Glass Opacity.
+    const frameBg = getFrameBackground(
+      bgMode === 'modern' ? 'modern' : 'classic',
+      palette?.id,
+      frameDarkness
+    );
+    return (
+      <div
+        className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+        style={{ backgroundColor: palette?.base || frameBg.fallbackColor }}
+      >
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `url(${frameBg.image})`,
+            backgroundRepeat: 'repeat',
+            backgroundSize: `${frameBg.tileSize}px ${frameBg.tileSize}px`,
+            backgroundPosition: 'center top',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: '#000000',
+            opacity: frameBg.darknessOpacity,
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse at center, rgba(0,0,0,0) 42%, rgba(0,0,0,${frameBg.vignetteOpacity}) 100%)`,
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="absolute inset-0 pointer-events-none select-none overflow-hidden">

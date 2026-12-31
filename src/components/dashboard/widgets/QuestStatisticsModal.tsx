@@ -39,11 +39,11 @@ export const QuestStatisticsModal: React.FC<QuestStatisticsModalProps> = ({ isOp
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 select-none">
       <div
-        className="bg-neutral-950 border border-white/20 shadow-2xl rounded-none w-[94vw] max-w-7xl max-h-[90vh] flex flex-col overflow-hidden text-neutral-200"
+        className="rt-panel-solid border border-white/20 shadow-2xl rounded-none w-[94vw] max-w-7xl max-h-[90vh] flex flex-col overflow-hidden text-neutral-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 shrink-0 bg-neutral-900/60">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 shrink-0 rt-panel-inset">
           <div>
             <div className="flex items-center gap-2">
               <span className="ms ms-counter-gold text-amber-400 text-sm" />
@@ -146,7 +146,7 @@ export const QuestStatisticsModal: React.FC<QuestStatisticsModalProps> = ({ isOp
                   </div>
 
                   {/* Dual split progress bar */}
-                  <div className="h-4 w-full bg-neutral-900 border border-white/10 flex overflow-hidden">
+                  <div className="h-4 w-full rt-panel-inset border border-white/10 flex overflow-hidden">
                     <div
                       className="bg-amber-500/80 transition-all duration-300"
                       style={{ width: `${stats.gold_750_pct}%` }}
@@ -200,7 +200,7 @@ export const QuestStatisticsModal: React.FC<QuestStatisticsModalProps> = ({ isOp
                             {cat.count} ({cat.percentage}%)
                           </span>
                         </div>
-                        <div className="h-1.5 w-full bg-neutral-900 overflow-hidden">
+                        <div className="h-1.5 w-full rt-panel-inset overflow-hidden">
                           <div
                             className="h-full bg-cyan-500/70 transition-all duration-300"
                             style={{ width: `${cat.percentage}%` }}
@@ -243,7 +243,7 @@ export const QuestStatisticsModal: React.FC<QuestStatisticsModalProps> = ({ isOp
                           <span className="font-bold text-white tabular-nums">{g.count}</span>
                           <span className="text-[9px] text-neutral-400 tabular-nums">{g.percentage}%</span>
                         </div>
-                        <div className="h-1 w-full bg-neutral-900 mt-1 overflow-hidden">
+                        <div className="h-1 w-full rt-panel-inset mt-1 overflow-hidden">
                           <div
                             className="h-full bg-amber-400/80 transition-all"
                             style={{ width: `${Math.min(100, g.percentage * 3)}%` }}
@@ -417,7 +417,7 @@ export const QuestStatisticsModal: React.FC<QuestStatisticsModalProps> = ({ isOp
                 </h3>
                 <div className="border border-white/10 overflow-hidden">
                   <table className="w-full text-left text-xs font-sans">
-                    <thead className="bg-neutral-900/80 text-[10px] font-semibold uppercase tracking-wider text-neutral-400 border-b border-white/10">
+                    <thead className="rt-panel-inset text-[10px] font-semibold uppercase tracking-wider text-neutral-400 border-b border-white/10">
                       <tr>
                         <th className="py-2.5 px-3">Quest Title</th>
                         <th className="py-2.5 px-2 text-center">Category</th>

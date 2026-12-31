@@ -107,10 +107,10 @@ export function ColumnCustomizerModal<T extends BaseColumn>({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[85vh] flex flex-col bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden"
+        className="w-full max-w-2xl max-h-[85vh] flex flex-col rt-panel-solid border border-white/20 shadow-2xl overflow-hidden"
       >
         {/* Modal Header */}
-        <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+        <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
           <div>
             <div className="flex items-center gap-2">
               <Columns3 className="w-5 h-5" style={{ color: accentColor }} />
@@ -235,7 +235,7 @@ export function ColumnCustomizerModal<T extends BaseColumn>({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 border-t border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+        <div className="p-4 border-t border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
           <button
             onClick={onResetColumns}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono text-neutral-400 hover:text-white transition-colors cursor-pointer"

@@ -307,17 +307,17 @@ export const VictoryBreakdownWidget: React.FC<WidgetProps> = React.memo(({
       isEmpty={!hasData}
       emptyMessage={`No ${viewMode === "win" ? "victory" : "defeat"} records found`}
       headerActions={
-        <div className="flex items-center border border-white/10 bg-black/40 p-0.5 rounded-none text-[10px] font-mono">
+        <div className="flex items-center border border-white/10 rt-panel-inset p-0.5 rounded-none text-[10px] font-mono">
           <button
             type="button"
             onClick={() => {
               setViewMode("win");
               setHoveredCatId(null);
             }}
-            className={`px-2 py-0.5 transition-colors cursor-pointer ${
+            className={`px-2 py-0.5 border rounded-none transition-colors cursor-pointer ${
               viewMode === "win"
-                ? "bg-white/15 text-white font-bold"
-                : "text-neutral-400 hover:text-neutral-200"
+                ? "rt-tab-selected shadow-sm"
+                : "rt-tab-unselected"
             }`}
           >
             Victories
@@ -328,10 +328,10 @@ export const VictoryBreakdownWidget: React.FC<WidgetProps> = React.memo(({
               setViewMode("loss");
               setHoveredCatId(null);
             }}
-            className={`px-2 py-0.5 transition-colors cursor-pointer ${
+            className={`px-2 py-0.5 border rounded-none transition-colors cursor-pointer ${
               viewMode === "loss"
-                ? "bg-white/15 text-white font-bold"
-                : "text-neutral-400 hover:text-neutral-200"
+                ? "rt-tab-selected shadow-sm"
+                : "rt-tab-unselected"
             }`}
           >
             Defeats

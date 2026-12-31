@@ -794,7 +794,7 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
     const ptTheme = getTierTheme(pt.tier);
 
     return (
-      <div className="bg-neutral-950 border border-white/20 p-2 shadow-2xl rounded-none text-xs font-mono min-w-[170px] z-50">
+      <div className="rt-panel-solid border border-white/20 p-2 shadow-2xl rounded-none text-xs font-mono min-w-[170px] z-50">
         <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-1 mb-1">
           <span className={`font-bold uppercase text-[10px] ${ptTheme.textColor}`}>
             {pt.tier} {pt.tier.toLowerCase() !== "mythic" && formatRomanLevel(pt.level)}
@@ -853,14 +853,14 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
         headerActions={
           <div className="flex items-center gap-2">
             {/* Format Toggle Pill */}
-            <div className="flex items-center border border-white/10 bg-black/40 p-0.5 rounded-none text-[10px] font-mono">
+            <div className="flex items-center border border-white/10 rt-panel-inset p-0.5 rounded-none text-[10px] font-mono">
               <button
                 type="button"
                 onClick={() => setActiveTab("constructed")}
-                className={`px-2 py-0.5 transition-colors cursor-pointer flex items-center gap-1 ${
+                className={`px-2 py-0.5 border rounded-none transition-colors cursor-pointer flex items-center gap-1 ${
                   !isLimited
-                    ? "bg-white/15 text-white font-bold"
-                    : "text-neutral-400 hover:text-neutral-200"
+                    ? "rt-tab-selected shadow-sm"
+                    : "rt-tab-unselected"
                 }`}
               >
                 <Shield className="w-3 h-3 text-current" />
@@ -869,10 +869,10 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
               <button
                 type="button"
                 onClick={() => setActiveTab("limited")}
-                className={`px-2 py-0.5 transition-colors cursor-pointer flex items-center gap-1 ${
+                className={`px-2 py-0.5 border rounded-none transition-colors cursor-pointer flex items-center gap-1 ${
                   isLimited
-                    ? "bg-white/15 text-white font-bold"
-                    : "text-neutral-400 hover:text-neutral-200"
+                    ? "rt-tab-selected shadow-sm"
+                    : "rt-tab-unselected"
                 }`}
               >
                 <Trophy className="w-3 h-3 text-current" />
@@ -958,7 +958,7 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
                     className={`relative h-full flex items-center justify-center border transition-all duration-300 select-none overflow-hidden ${
                       isEarned
                         ? `${theme.pipActive} ${theme.pipText}`
-                        : "bg-neutral-900/80 border-white/10 text-neutral-600"
+                        : "rt-panel-inset border-white/10 text-neutral-600"
                     }`}
                     title={`Tier Point ${idx + 1} of ${maxSteps}${isEarned ? " (Earned)" : ""}`}
                   >
@@ -1031,8 +1031,8 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
                   onClick={() => setTimeFilter("1d")}
                   className={`px-1.5 py-0.5 border transition-colors cursor-pointer uppercase tracking-wider font-semibold ${
                     timeFilter === "1d"
-                      ? "bg-white/20 text-white border-white/30"
-                      : "bg-white/[0.03] text-neutral-400 border-white/5 hover:text-neutral-200 hover:border-white/20"
+                      ? "rt-tab-selected shadow-sm"
+                      : "rt-tab-unselected"
                   }`}
                   title="Today's Match Climb Breakdown"
                 >
@@ -1045,8 +1045,8 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
                   onClick={() => setTimeFilter("7d")}
                   className={`px-1.5 py-0.5 border transition-colors cursor-pointer uppercase tracking-wider font-semibold ${
                     timeFilter === "7d"
-                      ? "bg-white/20 text-white border-white/30"
-                      : "bg-white/[0.03] text-neutral-400 border-white/5 hover:text-neutral-200 hover:border-white/20"
+                      ? "rt-tab-selected shadow-sm"
+                      : "rt-tab-unselected"
                   }`}
                   title="Last 7 Calendar Days"
                 >
@@ -1059,8 +1059,8 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
                   onClick={() => setTimeFilter("30d")}
                   className={`px-1.5 py-0.5 border transition-colors cursor-pointer uppercase tracking-wider font-semibold ${
                     timeFilter === "30d"
-                      ? "bg-white/20 text-white border-white/30"
-                      : "bg-white/[0.03] text-neutral-400 border-white/5 hover:text-neutral-200 hover:border-white/20"
+                      ? "rt-tab-selected shadow-sm"
+                      : "rt-tab-unselected"
                   }`}
                   title="Last 30 Calendar Days"
                 >
@@ -1074,7 +1074,7 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
                   className={`px-2 py-0.5 border transition-colors cursor-pointer uppercase tracking-wider font-semibold ${
                     timeFilter === "season_current"
                       ? "bg-amber-500/25 text-amber-300 border-amber-500/50"
-                      : "bg-white/[0.03] text-neutral-400 border-white/5 hover:text-neutral-200 hover:border-white/20"
+                      : "rt-tab-unselected"
                   }`}
                   title={`All Days in Season ${currentSeason}`}
                 >
@@ -1089,7 +1089,7 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
                     className={`px-2 py-0.5 border transition-colors cursor-pointer uppercase tracking-wider font-semibold ${
                       timeFilter === "season_previous"
                         ? "bg-amber-500/25 text-amber-300 border-amber-500/50"
-                        : "bg-white/[0.03] text-neutral-400 border-white/5 hover:text-neutral-200 hover:border-white/20"
+                        : "rt-tab-unselected"
                     }`}
                     title={`Season ${previousSeason} Breakdown`}
                   >
@@ -1103,8 +1103,8 @@ export const RankedLadderWidget: React.FC<WidgetProps> = React.memo(({ widget })
                   onClick={() => setTimeFilter("all")}
                   className={`px-1.5 py-0.5 border transition-colors cursor-pointer uppercase tracking-wider font-semibold ${
                     timeFilter === "all"
-                      ? "bg-white/20 text-white border-white/30"
-                      : "bg-white/[0.03] text-neutral-400 border-white/5 hover:text-neutral-200 hover:border-white/20"
+                      ? "rt-tab-selected shadow-sm"
+                      : "rt-tab-unselected"
                   }`}
                   title="All Time Climb History"
                 >

@@ -123,7 +123,7 @@ export const MasteryCalculatorModal: React.FC<Props> = ({ isOpen, onClose, palet
   return (
     <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/80 p-4" onClick={onClose}>
       <div
-        className="bg-neutral-950 border border-white/20 shadow-2xl rounded-none w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
+        className="rt-panel-solid border border-white/20 shadow-2xl rounded-none w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-white/10 shrink-0">

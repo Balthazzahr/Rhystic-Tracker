@@ -208,14 +208,14 @@ const EquippedBadge: React.FC = () => (
 
 const KindBadge: React.FC<{ shortLabel: string; extra?: string }> = ({ shortLabel, extra }) => (
   <span className="absolute top-1.5 left-1.5 z-10 flex items-center gap-1">
-    <span className="px-1.5 py-0.5 bg-neutral-950/90 border border-white/15 text-[8px] font-mono font-bold uppercase tracking-wider text-neutral-300">
+    <span className="px-1.5 py-0.5 rt-panel-solid border border-white/15 text-[8px] font-mono font-bold uppercase tracking-wider text-neutral-300">
       {shortLabel}
     </span>
     {extra && (
       <span className={`px-1.5 py-0.5 border text-[8px] font-mono font-bold uppercase tracking-wider ${
         extra === 'PARALLAX'
           ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
-          : 'bg-neutral-950/90 border-white/15 text-neutral-400'
+          : 'rt-panel-solid border-white/15 text-neutral-400'
       }`}>
         {extra}
       </span>
@@ -272,7 +272,7 @@ const StyleTile: React.FC<{
   return (
     <div
       onClick={onPreview}
-      className={`group border ${equipped ? 'border-amber-400/70' : 'border-white/10 hover:border-white/30'} bg-neutral-950 flex flex-col min-w-0 overflow-hidden rounded-none cursor-pointer transition-colors`}
+      className={`group border ${equipped ? 'border-amber-400/70' : 'border-white/10 hover:border-white/30'} rt-panel flex flex-col min-w-0 overflow-hidden rounded-none cursor-pointer transition-colors`}
       title={`${name} · ${item.item_id}`}
     >
       <div className="relative w-full aspect-[16/10] bg-neutral-900 overflow-hidden shrink-0">
@@ -308,7 +308,7 @@ const AvatarTile: React.FC<{ item: CosmeticItem; equipped: boolean; onPreview?: 
   return (
     <div
       onClick={onPreview}
-      className={`border ${equipped ? 'border-amber-400/70' : 'border-white/10 hover:border-white/30'} bg-neutral-950 flex flex-col min-w-0 overflow-hidden rounded-none cursor-pointer transition-colors ${
+      className={`border ${equipped ? 'border-amber-400/70' : 'border-white/10 hover:border-white/30'} rt-panel flex flex-col min-w-0 overflow-hidden rounded-none cursor-pointer transition-colors ${
         owned ? '' : 'opacity-40'
       }`}
       title={`${name} · ${item.item_id}`}
@@ -448,14 +448,14 @@ const MediaCard: React.FC<{ item: CosmeticItem; equipped: boolean; accent: strin
   return (
     <div
       onClick={onPreview}
-      className={`border ${equipped ? 'border-amber-400/60' : 'border-white/10 hover:border-white/30'} bg-neutral-950 p-3 flex flex-col gap-2.5 min-w-0 rounded-none cursor-pointer transition-colors ${
+      className={`border ${equipped ? 'border-amber-400/60' : 'border-white/10 hover:border-white/30'} rt-panel p-3 flex flex-col gap-2.5 min-w-0 rounded-none cursor-pointer transition-colors ${
         owned ? '' : 'opacity-40'
       }`}
       title={item.item_id}
     >
       <div className="flex items-start gap-3 min-w-0">
         <div
-          className={`${isSleeve ? 'w-16 aspect-[5/7]' : 'w-16 h-16'} ${showImg ? '' : 'border border-white/10 bg-neutral-900'} flex items-center justify-center shrink-0 overflow-hidden`}
+          className={`${isSleeve ? 'w-16 aspect-[5/7]' : 'w-16 h-16'} ${showImg ? '' : 'border border-white/10 rt-panel-elevated'} flex items-center justify-center shrink-0 overflow-hidden`}
           style={{ color: owned ? accent : '#9CA3AF' }}
         >
           {showImg ? (
@@ -516,7 +516,7 @@ const ShowcaseAvatarHero: React.FC<{ avatarId: string | null; name: string }> = 
   if (!url) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 text-neutral-500">
-        <div className="w-36 h-36 border border-white/10 bg-neutral-900/80 flex items-center justify-center">
+        <div className="w-36 h-36 border border-white/10 rt-panel-elevated/80 flex items-center justify-center">
           <User className="w-16 h-16 opacity-40" />
         </div>
         <span className="text-xs font-mono uppercase tracking-wider text-neutral-500">
@@ -546,7 +546,7 @@ const ShowcaseThumb: React.FC<{
   if (!url || failed) {
     return (
       <div
-        className={`border border-dashed border-white/15 bg-neutral-900/70 flex flex-col items-center justify-center gap-2 text-neutral-500 ${
+        className={`border border-dashed border-white/15 rt-panel-elevated flex flex-col items-center justify-center gap-2 text-neutral-500 ${
           variant === 'sleeve' ? 'w-32 h-44' : 'w-36 h-36'
         }`}
       >
@@ -582,7 +582,7 @@ const TitleTile: React.FC<{ item: CosmeticItem; equipped: boolean }> = ({ item, 
   const plaquePath = TITLE_PLAQUE_PATH;
   return (
     <div
-      className={`group border ${equipped ? 'border-amber-400/70' : 'border-white/10'} bg-neutral-950 p-2.5 flex flex-col gap-2 min-w-0 relative rounded-none ${
+      className={`group border ${equipped ? 'border-amber-400/70' : 'border-white/10'} rt-panel p-2.5 flex flex-col gap-2 min-w-0 relative rounded-none ${
         owned ? '' : 'opacity-40'
       }`}
       title={item.item_id}
@@ -634,14 +634,14 @@ const EmoteTile: React.FC<{ item: CosmeticItem; equipped: boolean }> = ({ item, 
   const owned = isOwned(item);
   return (
     <div
-      className={`border ${equipped ? 'border-amber-400/70' : 'border-white/10'} bg-neutral-950 p-2.5 flex flex-col min-w-0 relative rounded-none ${
+      className={`border ${equipped ? 'border-amber-400/70' : 'border-white/10'} rt-panel p-2.5 flex flex-col min-w-0 relative rounded-none ${
         owned ? '' : 'opacity-40'
       }`}
       title={`${name} · ${item.item_id}`}
     >
       <div className="relative flex-1 min-h-[96px] flex items-center justify-center px-2 py-3">
-        <div className="relative max-w-full px-3.5 py-2.5 rounded-none border border-white/20 bg-neutral-900">
-          <span className="absolute -bottom-1.5 left-4 w-3 h-3 rotate-45 border-b border-r border-white/20 bg-neutral-900" />
+        <div className="relative max-w-full px-3.5 py-2.5 rounded-none border border-white/20 rt-panel-inset">
+          <span className="absolute -bottom-1.5 left-4 w-3 h-3 rotate-45 border-b border-r border-white/20 rt-panel-inset" />
           {equipped && (
             <span className="absolute -top-2 right-1.5 px-1 py-0.5 bg-amber-500/90 border border-amber-300/60 text-[7px] font-mono font-black uppercase tracking-wider text-neutral-950">
               Equipped
@@ -668,7 +668,7 @@ const StickerTile: React.FC<{ item: CosmeticItem; equipped: boolean; thumbUrl?: 
   return (
     <div
       onClick={onPreview}
-      className={`border ${equipped ? 'border-amber-400/70' : 'border-white/10 hover:border-white/30'} bg-neutral-950 p-2.5 flex flex-col min-w-0 relative rounded-none cursor-pointer transition-colors ${
+      className={`border ${equipped ? 'border-amber-400/70' : 'border-white/10 hover:border-white/30'} rt-panel p-2.5 flex flex-col min-w-0 relative rounded-none cursor-pointer transition-colors ${
         owned ? '' : 'opacity-40'
       }`}
       title={`${name} · ${item.item_id}`}
@@ -751,10 +751,10 @@ const CosmeticPreviewModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="bg-neutral-950 border border-white/20 shadow-2xl rounded-none max-w-[85vw] max-h-[88vh] flex flex-col overflow-hidden min-w-[340px]"
+        className="rt-panel-solid border border-white/20 shadow-2xl rounded-none max-w-[85vw] max-h-[88vh] flex flex-col overflow-hidden min-w-[340px]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-4 bg-neutral-900/60">
+        <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-4 rt-panel-inset">
           <div className="min-w-0">
             <div className="text-sm font-display font-bold uppercase tracking-wider text-white truncate">
               {name}
@@ -774,7 +774,7 @@ const CosmeticPreviewModal: React.FC<{
           </button>
         </div>
 
-        <div className="p-6 flex items-center justify-center bg-neutral-950/90 min-h-[280px] overflow-hidden">
+        <div className="p-6 flex items-center justify-center rt-panel-inset min-h-[280px] overflow-hidden">
           {item.kind === 'sleeve' ? (
             thumbUrl && !imgFailed ? (
               <img
@@ -836,7 +836,7 @@ const CosmeticPreviewModal: React.FC<{
           )}
         </div>
 
-        <div className="px-4 py-2.5 border-t border-white/10 bg-neutral-900/40 flex items-center justify-between gap-3">
+        <div className="px-4 py-2.5 border-t border-white/10 rt-panel-inset flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <OwnedBadge owned={owned} />
             {equipped && (
@@ -1143,7 +1143,7 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
   return (
     <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-hidden">
       {/* Toolbar */}
-      <div className="shrink-0 flex flex-col gap-2 bg-neutral-950 border border-white/10 px-3 py-2">
+      <div className="shrink-0 flex flex-col gap-2 rt-panel border border-white/10 px-3 py-2">
         <div className="flex items-center gap-2 flex-wrap">
           {kindFilter !== 'overview' && (
             <GlassSearchInput
@@ -1166,8 +1166,8 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
                 }}
                 className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer rounded-none border ${
                   kindFilter === k
-                    ? 'border-amber-400/50 bg-amber-500/10 text-amber-200 font-bold'
-                    : 'border-transparent text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+                    ? 'border-amber-400/70 bg-amber-500/25 text-amber-100 font-bold shadow-sm'
+                    : 'rt-tab-unselected'
                 }`}
               >
                 {KIND_INFO[k]?.label || k}{k === 'overview' ? '' : ` (${kindCounts[k] || 0})`}
@@ -1203,8 +1203,8 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
                   }}
                   className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
                     styleFilter === id
-                      ? 'border-amber-400/50 bg-amber-500/10 text-amber-200 font-bold'
-                      : 'border-white/10 text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+                      ? 'border-amber-400/70 bg-amber-500/25 text-amber-100 font-bold shadow-sm'
+                      : 'rt-tab-unselected'
                   }`}
                 >
                   {label}
@@ -1229,8 +1229,8 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
                   }}
                   className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
                     ownershipFilter === id
-                      ? 'border-amber-400/50 bg-amber-500/10 text-amber-200 font-bold'
-                      : 'border-white/10 text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+                      ? 'border-amber-400/70 bg-amber-500/25 text-amber-100 font-bold shadow-sm'
+                      : 'rt-tab-unselected'
                   }`}
                 >
                   {label}
@@ -1269,7 +1269,7 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
         <div className="py-16 text-center text-xs font-mono text-rose-400">{error}</div>
       ) : items.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center py-16 text-center space-y-3">
-          <div className="w-14 h-14 bg-neutral-950 border border-white/10 flex items-center justify-center text-neutral-500">
+          <div className="w-14 h-14 rt-panel border border-white/10 flex items-center justify-center text-neutral-500">
             <Sparkles className="w-6 h-6 opacity-50" />
           </div>
           <h3 className="text-lg font-display font-bold tracking-wide uppercase text-white">No Cosmetics Captured Yet</h3>
@@ -1302,13 +1302,13 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
           const titleName = eqTitle ? displayNameOf(eqTitle) : equipped?.title ? nameFor('title', equipped.title) : null;
 
           return (
-            <div className="flex-1 min-h-0 border border-white/10 bg-neutral-950/85 grid grid-cols-1 lg:grid-cols-[1fr_1.45fr_1fr] overflow-hidden">
+            <div className="flex-1 min-h-0 border border-white/10 rt-panel grid grid-cols-1 lg:grid-cols-[1fr_1.45fr_1fr] overflow-hidden">
               {/* Left Column: Companions (Top) + Card Sleeves (Bottom) */}
               <div className="flex flex-col min-h-0">
                 <button
                   type="button"
                   onClick={() => setKindFilter('pet')}
-                  className="group flex-1 min-h-[220px] hover:bg-white/[0.03] p-5 flex flex-col items-center justify-between cursor-pointer transition-colors text-center"
+                  className="group flex-1 min-h-[220px] p-5 flex flex-col items-center justify-between cursor-pointer text-center"
                 >
                   <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2">
                     <ShowcaseThumb url={petUrl} alt={petName} variant="pet" />
@@ -1326,7 +1326,7 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
                 <button
                   type="button"
                   onClick={() => setKindFilter('sleeve')}
-                  className="group flex-1 min-h-[220px] hover:bg-white/[0.03] p-5 flex flex-col items-center justify-between cursor-pointer transition-colors text-center"
+                  className="group flex-1 min-h-[220px] p-5 flex flex-col items-center justify-between cursor-pointer text-center"
                 >
                   <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2">
                     <ShowcaseThumb url={sleeveUrl} alt={sleeveName} variant="sleeve" />
@@ -1347,8 +1347,15 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
                 <button
                   type="button"
                   onClick={() => setKindFilter('avatar')}
-                  className="group flex-[2.2] min-h-0 hover:bg-white/[0.03] px-6 pt-5 pb-2 flex flex-col items-center justify-between cursor-pointer transition-colors text-center relative overflow-hidden"
+                  className="group flex-[2.2] min-h-0 px-6 pt-0 pb-2 flex flex-col items-center justify-between cursor-pointer text-center relative overflow-hidden"
                 >
+                  {/* Equipped avatar name floats centered in the gap between the
+                      top of the panel and the top of the avatar artwork. */}
+                  <div className="h-14 w-full shrink-0 flex items-center justify-center">
+                    <div className="text-xs font-mono text-amber-200/90 truncate max-w-[360px]">
+                      {avatarName}
+                    </div>
+                  </div>
                   <div className="flex-1 min-h-0 w-full flex items-center justify-center p-1">
                     <ShowcaseAvatarHero avatarId={equipped?.avatar || null} name={avatarName} />
                   </div>
@@ -1356,16 +1363,13 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
                     <div className="text-lg font-display font-bold uppercase tracking-[0.14em] text-white group-hover:text-amber-200 transition-colors">
                       Avatars
                     </div>
-                    <div className="text-xs font-mono text-amber-200/90 mt-0.5 truncate max-w-[360px]">
-                      {avatarName}
-                    </div>
                   </div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setKindFilter('title')}
-                  className="group flex-[1] min-h-0 hover:bg-white/[0.03] px-6 pt-2 pb-4 flex flex-col items-center justify-start gap-1.5 cursor-pointer transition-colors text-center"
+                  className="group flex-[1] min-h-0 px-6 pt-6 pb-4 flex flex-col items-center justify-start gap-1.5 cursor-pointer text-center"
                 >
                   <div className="relative w-full max-w-[300px] min-h-[62px] px-7 pt-3.5 pb-2 flex items-center justify-center">
                     <svg
@@ -1406,7 +1410,7 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
                 <button
                   type="button"
                   onClick={() => setKindFilter('sticker')}
-                  className="group flex-1 min-h-[220px] hover:bg-white/[0.03] p-5 flex flex-col items-center justify-between cursor-pointer transition-colors text-center"
+                  className="group flex-1 min-h-[220px] p-5 flex flex-col items-center justify-between cursor-pointer text-center"
                 >
                   <div className="flex-1 min-h-0 w-full flex items-center justify-center">
                     {showcaseStickers.length === 0 ? (
@@ -1451,7 +1455,7 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
                 <button
                   type="button"
                   onClick={() => setKindFilter('emote')}
-                  className="group flex-1 min-h-[220px] hover:bg-white/[0.03] p-5 flex flex-col items-center justify-between cursor-pointer transition-colors text-center"
+                  className="group flex-1 min-h-[220px] p-5 flex flex-col items-center justify-between cursor-pointer text-center"
                 >
                   <div className="flex-1 min-h-0 w-full flex items-center justify-center">
                     {showcasePhrases.length === 0 ? (
@@ -1467,12 +1471,12 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
                             <div
                               key={em.item_id}
                               title={emName}
-                              className="relative border border-white/65 bg-neutral-900/95 px-2 py-1.5 text-[10px] font-sans font-medium text-neutral-100 leading-tight flex items-center justify-center text-center min-h-[36px]"
+                              className="relative border border-white/65 rt-panel-solid px-2 py-1.5 text-[10px] font-sans font-medium text-neutral-100 leading-tight flex items-center justify-center text-center min-h-[36px]"
                             >
                               <span className="line-clamp-2">{emName}</span>
                               {/* Small squarish speech-bubble pointer triangle */}
                               <span
-                                className="absolute -bottom-[6px] left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-neutral-900 border-r border-b border-white/65 rotate-45"
+                                className="absolute -bottom-[6px] left-1/2 -translate-x-1/2 w-2.5 h-2.5 rt-panel-solid border-r border-b border-white/65 rotate-45"
                                 aria-hidden="true"
                               />
                             </div>
@@ -1498,7 +1502,7 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
         <>
           {/* Equipped strip */}
           {equippedEntries.length > 0 && (
-            <div className="shrink-0 border border-white/10 bg-neutral-950 px-3 py-2 flex items-center gap-x-4 gap-y-1 flex-wrap">
+            <div className="shrink-0 border border-white/10 rt-panel px-3 py-2 flex items-center gap-x-4 gap-y-1 flex-wrap">
               <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-amber-400">Equipped</span>
               {equippedEntries.map(([label, val]) => (
                 <span key={label} className="text-[11px] font-sans text-neutral-300">
@@ -1509,13 +1513,13 @@ export const CosmeticsPanel: React.FC<CosmeticsPanelProps> = ({ palette, focus }
           )}
 
           {unlocks.length > 0 && (
-            <div className="shrink-0 border border-white/10 bg-neutral-950 p-3">
+            <div className="shrink-0 border border-white/10 rt-panel p-3">
               <div className="text-[11px] font-sans font-semibold uppercase tracking-wider text-neutral-300 mb-1.5">
                 Recent Unlocks
               </div>
               <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-0.5">
                 {unlocks.slice(0, 10).map((u) => (
-                  <div key={u.id} className="border border-white/10 bg-neutral-900 px-2 py-1 shrink-0 max-w-[220px]">
+                  <div key={u.id} className="border border-white/10 rt-panel-elevated px-2 py-1 shrink-0 max-w-[220px]">
                     <div className="text-[10px] font-sans font-semibold text-white truncate" title={u.name || u.item_id}>
                       {displayLookup.get(`${u.kind}:${u.item_id}`) || u.name || u.item_id}
                     </div>

@@ -119,7 +119,7 @@ const ColorSlotRow: React.FC<ColorSlotRowProps> = ({
           value={textInput}
           onChange={handleTextChange}
           onBlur={handleBlur}
-          className="w-20 px-2 py-1 bg-black/50 border border-white/15 text-xs font-mono uppercase text-white focus:border-sky-400 focus:outline-none tabular-nums"
+          className="w-20 px-2 py-1 rt-panel-inset border border-white/15 text-xs font-mono uppercase text-white focus:border-sky-400 focus:outline-none tabular-nums"
           placeholder="#000000"
           maxLength={7}
         />
@@ -249,7 +249,7 @@ export const DashboardColorPickerModal: React.FC<DashboardColorPickerModalProps>
       onClick={onClose}
     >
       <div
-        className="bg-neutral-950 border border-white/20 max-w-2xl w-full p-6 shadow-2xl space-y-5"
+        className="rt-panel-solid border border-white/20 max-w-2xl w-full p-6 shadow-2xl space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

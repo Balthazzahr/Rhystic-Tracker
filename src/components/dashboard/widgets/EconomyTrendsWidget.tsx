@@ -154,15 +154,15 @@ export const EconomyTrendsWidget: React.FC<WidgetProps> = React.memo(({ widget }
   const headerActions = (
     <div className="flex items-center gap-2">
       {/* Time Range Selector */}
-      <div className="flex items-center bg-white/[0.04] p-0.5 border border-white/10 rounded-xs">
+      <div className="flex items-center rt-panel-inset p-0.5 border border-white/10 rounded-none">
         {(["24h", "7d", "30d", "all"] as TimeRange[]).map((r) => (
           <button
             key={r}
             onClick={() => setTimeRange(r)}
-            className={`px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase transition-colors cursor-pointer ${
+            className={`px-1.5 py-0.5 border rounded-none text-[9px] font-mono font-bold uppercase transition-colors cursor-pointer ${
               timeRange === r
-                ? "bg-white/[0.12] text-white"
-                : "text-neutral-400 hover:text-neutral-200"
+                ? "rt-tab-selected"
+                : "rt-tab-unselected"
             }`}
           >
             {r}
@@ -171,33 +171,33 @@ export const EconomyTrendsWidget: React.FC<WidgetProps> = React.memo(({ widget }
       </div>
 
       {/* Metric Tabs */}
-      <div className="flex items-center gap-1 bg-white/[0.04] p-0.5 border border-white/10 rounded-xs">
+      <div className="flex items-center gap-1 rt-panel-inset p-0.5 border border-white/10 rounded-none">
         <button
           onClick={() => setActiveTab("currencies")}
-          className={`px-2 py-0.5 text-[10px] font-sans font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+          className={`px-2 py-0.5 border rounded-none text-[10px] font-sans font-bold uppercase tracking-wider transition-colors cursor-pointer ${
             activeTab === "currencies"
-              ? "bg-white/[0.12] text-amber-300"
-              : "text-neutral-400 hover:text-neutral-200"
+              ? "rt-tab-selected"
+              : "rt-tab-unselected"
           }`}
         >
           Currencies
         </button>
         <button
           onClick={() => setActiveTab("vault")}
-          className={`px-2 py-0.5 text-[10px] font-sans font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+          className={`px-2 py-0.5 border rounded-none text-[10px] font-sans font-bold uppercase tracking-wider transition-colors cursor-pointer ${
             activeTab === "vault"
-              ? "bg-white/[0.12] text-purple-300"
-              : "text-neutral-400 hover:text-neutral-200"
+              ? "rt-tab-selected"
+              : "rt-tab-unselected"
           }`}
         >
           Vault %
         </button>
         <button
           onClick={() => setActiveTab("wildcards")}
-          className={`px-2 py-0.5 text-[10px] font-sans font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+          className={`px-2 py-0.5 border rounded-none text-[10px] font-sans font-bold uppercase tracking-wider transition-colors cursor-pointer ${
             activeTab === "wildcards"
-              ? "bg-white/[0.12] text-sky-300"
-              : "text-neutral-400 hover:text-neutral-200"
+              ? "rt-tab-selected"
+              : "rt-tab-unselected"
           }`}
         >
           Wildcards
@@ -254,7 +254,7 @@ export const EconomyTrendsWidget: React.FC<WidgetProps> = React.memo(({ widget }
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "rgba(10, 10, 10, 0.95)",
+                    backgroundColor: "var(--rt-panel-solid)",
                     borderColor: "rgba(255, 255, 255, 0.15)",
                     borderRadius: "2px",
                     fontSize: "11px",
@@ -311,7 +311,7 @@ export const EconomyTrendsWidget: React.FC<WidgetProps> = React.memo(({ widget }
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "rgba(10, 10, 10, 0.95)",
+                    backgroundColor: "var(--rt-panel-solid)",
                     borderColor: "rgba(255, 255, 255, 0.15)",
                     borderRadius: "2px",
                     fontSize: "11px",
@@ -361,7 +361,7 @@ export const EconomyTrendsWidget: React.FC<WidgetProps> = React.memo(({ widget }
                     const hasAdded = dataPoint?.hasAdded;
 
                     return (
-                      <div className="bg-neutral-950/95 border border-white/20 p-2.5 shadow-xl text-xs font-mono min-w-[190px]">
+                      <div className="rt-panel-solid border border-white/20 p-2.5 shadow-xl text-xs font-mono min-w-[190px]">
                         <div className="flex items-center justify-between border-b border-white/10 pb-1.5 mb-2">
                           <span className="font-bold text-white">{label}</span>
                           {dataPoint?.timestamp && (

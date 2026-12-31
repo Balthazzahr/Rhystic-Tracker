@@ -117,8 +117,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   });
 
   // Background mode & presets
-  const [bgMode, setBgMode] = useState<'random' | 'preset' | 'none'>(() => {
-    return (localStorage.getItem('bgMode') as 'random' | 'preset' | 'none') || 'random';
+  const [bgMode, setBgMode] = useState<'random' | 'preset' | 'none' | 'classic' | 'modern'>(() => {
+    const saved = localStorage.getItem('bgMode');
+    return saved === 'preset' || saved === 'none' || saved === 'classic' || saved === 'modern'
+      ? saved
+      : 'random';
+  });
+  const [frameDarkness, setFrameDarkness] = useState<0 | 25 | 50 | 75>(() => {
+    const saved = Number(localStorage.getItem('frameDarkness'));
+    return saved === 0 || saved === 25 || saved === 50 || saved === 75 ? saved : 50;
   });
   const [bgPresets, setBgPresets] = useState<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem('bgPresets') || '{}'); }
@@ -135,9 +142,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [bgCustomUploading, setBgCustomUploading] = useState(false);
   const [bgCustomError, setBgCustomError] = useState<string | null>(null);
 
-  const handleSetBgMode = (mode: 'random' | 'preset' | 'none') => {
+  const handleSetBgMode = (mode: 'random' | 'preset' | 'none' | 'classic' | 'modern') => {
     setBgMode(mode);
     localStorage.setItem('bgMode', mode);
+    window.dispatchEvent(new Event('rhystic_settings_changed'));
+  };
+
+  const handleSetFrameDarkness = (val: 0 | 25 | 50 | 75) => {
+    setFrameDarkness(val);
+    localStorage.setItem('frameDarkness', String(val));
     window.dispatchEvent(new Event('rhystic_settings_changed'));
   };
 
@@ -840,7 +853,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const matchCollectionSort = matchesSearch(['collection', 'sort', 'order', 'default sort', 'released', 'cmc', 'rarity', 'name', 'count', 'library']);
   const matchCompactMode = matchesSearch(['compact', 'card preview', 'slim', 'dense', 'rows', 'list']);
   const matchDeckFlair = matchesSearch(['deck box', 'visual flair', 'flair', 'stickers', 'win rate', 'stamps', 'mana pip', '3d', 'minimalist']);
-  const matchBackground = matchesSearch(['background', 'card art', 'wallpaper', 'random', 'preset', 'no image', 'art', 'ambient']);
+  const matchBackground = matchesSearch(['background', 'card art', 'wallpaper', 'random', 'preset', 'no image', 'art', 'ambient', 'classic', 'modern', 'm15', '2015', 'frame', 'alpha', 'beta', 'texture', 'tiled', 'darkness', 'dark']);
 
   const matchLogPath = matchesSearch(['log', 'player.log', 'mtga', 'path', 'tailer', 'active log', 'browse', 'directory', 'connection', 'save config']);
   const matchLiveSync = matchesSearch(['live library sync', 'memory', 'memory reader', 'read only', 'collection sync', 'economy sync', 'rank sync', 'quest sync', 'snapshot', 'rollback', 'rhystic-memread']);
@@ -907,10 +920,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="flex items-center justify-between pb-2 border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2.5">
           <span className="ms ms-ability-prototype text-2xl" style={{ color: accentColor }} />
-          <h1 className="text-[26px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
+          <h1 className="text-[28px] font-display font-bold tracking-[0.12em] uppercase text-white leading-none">
             SETTINGS
           </h1>
-          <span className="text-xs text-neutral-400 font-sans ml-2">
+          <span className="text-sm text-neutral-400 font-sans ml-2">
             (v{version}{isTestEnv ? ' · Test Environment' : ''})
           </span>
         </div>
@@ -926,7 +939,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             placeholder="Search settings..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-8 py-1.5 text-xs rounded-none bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.09] text-white placeholder:text-neutral-500 focus:outline-none transition-colors font-sans"
+            className="w-full pl-9 pr-8 py-1.5 text-sm rounded-none rt-panel-inset hover:bg-[var(--rt-panel-elevated)] focus:bg-[var(--rt-panel-elevated)] text-white placeholder:text-neutral-500 focus:outline-none transition-colors font-sans"
           />
           {searchQuery && (
             <button
@@ -940,7 +953,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Category Navigation Tabs */}
-        <div className="flex items-center bg-white/[0.03] p-0.5 gap-0.5">
+        <div className="rt-panel-inset flex items-center border border-white/10 p-0.5 gap-0.5">
           {tabs.map((tab) => {
             const isActive = !isSearching && activeTab === tab.id;
             return (
@@ -950,13 +963,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   setActiveTab(tab.id);
                   if (searchQuery) setSearchQuery('');
                 }}
-                className={`flex items-center gap-1.5 px-3 py-1 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1 text-sm font-mono uppercase tracking-wider transition-all cursor-pointer border rounded-none ${
                   isActive
-                    ? 'bg-white/[0.12] text-white shadow-sm font-bold'
-                    : 'opacity-60 hover:opacity-100 hover:bg-white/[0.05] text-neutral-300'
+                    ? 'rt-tab-selected shadow-sm'
+                    : 'rt-tab-unselected'
                 }`}
               >
-                <span className={`ms ${tab.icon} text-xs`} />
+                <span className={`ms ${tab.icon} text-sm`} />
                 <span>{tab.label}</span>
               </button>
             );
@@ -964,26 +977,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {isSearching && (
-          <span className="text-xs font-mono text-neutral-400 ml-1">
+          <span className="text-sm font-mono text-neutral-400 ml-1">
             ({matchingCount} {matchingCount === 1 ? 'setting' : 'settings'} found)
           </span>
         )}
       </div>
 
-      {/* 3. MAIN CONTENT BODY - Left Justified */}
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar bg-neutral-950/85 border border-white/10 p-6">
-        <div className="max-w-4xl w-full space-y-6">
+      {/* 3. MAIN CONTENT BODY - Centered column */}
+      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar rt-panel border border-white/10 p-6">
+        <div className="max-w-5xl w-full space-y-6 mx-auto">
 
           {/* Empty Search Result */}
           {isSearching && matchingCount === 0 && (
             <div className="py-24 text-center space-y-3">
-              <div className="w-14 h-14 bg-white/[0.02] border border-white/10 flex items-center justify-center text-neutral-500 mx-auto">
+              <div className="w-14 h-14 rt-panel-elevated border border-white/10 flex items-center justify-center text-neutral-500 mx-auto">
                 <Search className="w-6 h-6 opacity-40" />
               </div>
-              <h3 className="text-base font-sans font-bold tracking-wide uppercase text-white">
+              <h3 className="text-lg font-sans font-bold tracking-wide uppercase text-white">
                 No Settings Match "{searchQuery}"
               </h3>
-              <p className="text-xs font-sans text-neutral-400 max-w-md mx-auto leading-relaxed">
+              <p className="text-sm font-sans text-neutral-400 max-w-md mx-auto leading-relaxed">
                 Try searching for keywords like <code className="font-mono text-neutral-300">tray</code>, <code className="font-mono text-neutral-300">delete</code>, <code className="font-mono text-neutral-300">theme</code>, <code className="font-mono text-neutral-300">sparky</code>, or <code className="font-mono text-neutral-300">backup</code>.
               </p>
             </div>
@@ -1076,6 +1089,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               bgMode={bgMode}
               bgPresets={bgPresets}
               onSetBgMode={handleSetBgMode}
+              frameDarkness={frameDarkness}
+              onChangeFrameDarkness={handleSetFrameDarkness}
               onOpenBgSearch={handleOpenBgSearch}
               onRemoveBgPreset={handleRemoveBgPreset}
             />
@@ -1175,14 +1190,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onClick={() => setShowResetWizardModal(false)}
         >
           <div 
-            className="w-full max-w-md bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden"
+            className="w-full max-w-md rt-panel-solid border border-white/20 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
               <div className="flex items-center gap-2.5" style={{ color: MTG_COLORS.blue.text }}>
                 <Sliders className="w-5 h-5" />
-                <h3 className="text-sm font-sans font-bold uppercase tracking-wide text-white">
+                <h3 className="text-base font-sans font-bold uppercase tracking-wide text-white">
                   Re-run Setup Wizard?
                 </h3>
               </div>
@@ -1195,24 +1210,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             
             <div className="p-5 space-y-4">
-              <p className="text-xs text-neutral-300 leading-relaxed font-sans">
+              <p className="text-sm text-neutral-300 leading-relaxed font-sans">
                 This will re-launch the initial setup wizard to verify your MTGA log path and re-index the card database. 
                 <br /><br />
                 <strong style={{ color: MTG_COLORS.green.text }}>Your match history and deck lists will not be affected or deleted.</strong>
               </p>
             </div>
 
-            <div className="p-4 border-t border-white/10 flex items-center justify-end gap-2.5 bg-neutral-900/60">
+            <div className="p-4 border-t border-white/10 flex items-center justify-end gap-2.5 rt-panel-inset">
               <button
                 onClick={() => setShowResetWizardModal(false)}
-                className="px-4 py-1.5 border border-white/10 hover:border-white/20 text-xs font-mono uppercase tracking-wider text-neutral-400 hover:text-white transition-colors cursor-pointer"
+                className="px-4 py-1.5 border border-white/10 hover:border-white/20 text-sm font-mono uppercase tracking-wider text-neutral-400 hover:text-white transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 onClick={handleConfirmResetWizard}
                 style={{ backgroundColor: MTG_COLORS.blue.bg, borderColor: MTG_COLORS.blue.border }}
-                className="px-4 py-1.5 border hover:brightness-125 text-xs font-mono font-bold uppercase tracking-wider text-white transition-all cursor-pointer"
+                className="px-4 py-1.5 border hover:brightness-125 text-sm font-mono font-bold uppercase tracking-wider text-white transition-all cursor-pointer"
               >
                 Launch Setup Wizard
               </button>
@@ -1228,19 +1243,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onClick={() => setBgSearchOpen(false)}
         >
           <div
-            className="w-full max-w-lg max-h-[80vh] flex flex-col bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[80vh] flex flex-col rt-panel-solid border border-white/20 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
               <div>
-                <h3 className="text-sm font-sans font-bold uppercase tracking-wide text-white">
+                <h3 className="text-base font-sans font-bold uppercase tracking-wide text-white">
                   Set Background — {BG_WINDOWS.find(w => w.id === bgSearchTab)?.label}
                 </h3>
                 <div className="flex items-center gap-3 mt-2">
                   <button
                     onClick={() => setBgSearchType('card')}
-                    className={`text-xs font-mono uppercase tracking-wider pb-0.5 border-b-2 transition-colors cursor-pointer ${
+                    className={`text-sm font-mono uppercase tracking-wider pb-0.5 border-b-2 transition-colors cursor-pointer ${
                       bgSearchType === 'card'
                         ? 'text-white border-white'
                         : 'text-neutral-400 border-transparent hover:text-neutral-200'
@@ -1250,7 +1265,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                   <button
                     onClick={() => setBgSearchType('custom')}
-                    className={`text-xs font-mono uppercase tracking-wider pb-0.5 border-b-2 transition-colors cursor-pointer ${
+                    className={`text-sm font-mono uppercase tracking-wider pb-0.5 border-b-2 transition-colors cursor-pointer ${
                       bgSearchType === 'custom'
                         ? 'text-white border-white'
                         : 'text-neutral-400 border-transparent hover:text-neutral-200'
@@ -1279,7 +1294,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       placeholder="Search full card library..."
                       value={bgSearchQuery}
                       onChange={(e) => handleBgSearchChange(e.target.value)}
-                      className="w-full pl-9 pr-3 py-1.5 text-xs rounded-none bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.09] text-white placeholder:text-neutral-500 focus:outline-none transition-colors font-sans"
+                      className="w-full pl-9 pr-3 py-1.5 text-sm rounded-none rt-panel-inset hover:bg-[var(--rt-panel-elevated)] focus:bg-[var(--rt-panel-elevated)] text-white placeholder:text-neutral-500 focus:outline-none transition-colors font-sans"
                       autoFocus
                     />
                   </div>
@@ -1288,7 +1303,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {/* Results */}
                 <div className="flex-1 overflow-y-auto custom-scrollbar">
                   {bgSearchResults.length === 0 && bgSearchQuery.length > 0 && (
-                    <div className="py-12 text-center text-xs font-mono text-neutral-500">
+                    <div className="py-12 text-center text-sm font-mono text-neutral-500">
                       No cards found for "{bgSearchQuery}"
                     </div>
                   )}
@@ -1311,25 +1326,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-sans font-semibold text-neutral-100 truncate">{card.name}</p>
-                        <p className="text-[10px] font-mono text-neutral-500 truncate">{card.set_name || card.set_code || ''}</p>
+                        <p className="text-sm font-sans font-semibold text-neutral-100 truncate">{card.name}</p>
+                        <p className="text-[12px] font-mono text-neutral-500 truncate">{card.set_name || card.set_code || ''}</p>
                       </div>
                     </button>
                   ))}
                 </div>
 
                 {/* Footer: Confirm */}
-                <div className="p-4 border-t border-white/10 flex justify-end gap-2 bg-neutral-900/60">
+                <div className="p-4 border-t border-white/10 flex justify-end gap-2 rt-panel-inset">
                   <button
                     onClick={() => setBgSearchOpen(false)}
-                    className="px-3 py-1.5 text-xs font-mono uppercase tracking-wider text-neutral-400 hover:text-white transition-colors cursor-pointer"
+                    className="px-3 py-1.5 text-sm font-mono uppercase tracking-wider text-neutral-400 hover:text-white transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
                   {bgSearchSelected && (
                     <button
                       onClick={() => handleConfirmBgPreset(bgSearchSelected.name)}
-                      className="px-4 py-1.5 text-xs font-mono uppercase tracking-wider font-bold text-white border border-white/30 bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+                      className="px-4 py-1.5 text-sm font-mono uppercase tracking-wider font-bold text-white border border-white/30 bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
                     >
                       Confirm
                     </button>
@@ -1338,26 +1353,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </>
             ) : (
               <div className="p-6 space-y-4">
-                <p className="text-xs font-sans text-neutral-300">
+                <p className="text-sm font-sans text-neutral-300">
                   Choose any custom image file (PNG, JPG, WebP) from your computer. The image is automatically scaled down (max 1920×1080) and compressed to ensure fast rendering with blurred glass styling.
                 </p>
 
                 {bgCustomError && (
-                  <div className="p-3 border border-rose-500/30 bg-rose-500/10 text-rose-300 text-xs font-mono">
+                  <div className="p-3 border border-rose-500/30 bg-rose-500/10 text-rose-300 text-sm font-mono">
                     {bgCustomError}
                   </div>
                 )}
 
-                <div className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-white/15 bg-white/[0.02] hover:bg-white/[0.04] transition-colors rounded-none">
+                <div className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-white/15 rt-panel-elevated hover:bg-white/[0.09] transition-colors rounded-none">
                   <ImageIcon className="w-10 h-10 text-neutral-400 mb-3" />
                   <button
                     onClick={handleCustomImageUpload}
                     disabled={bgCustomUploading}
-                    className="px-4 py-2 border border-white/30 bg-white/10 hover:bg-white/20 text-white text-xs font-mono uppercase tracking-wider font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    className="px-4 py-2 border border-white/30 bg-white/10 hover:bg-white/20 text-white text-sm font-mono uppercase tracking-wider font-bold transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {bgCustomUploading ? 'Optimizing & Saving…' : 'Select Image File…'}
                   </button>
-                  <span className="text-[10px] font-mono text-neutral-500 mt-2">
+                  <span className="text-[12px] font-mono text-neutral-500 mt-2">
                     Supports PNG, JPG, JPEG, WebP, AVIF
                   </span>
                 </div>
@@ -1365,7 +1380,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex justify-end pt-2">
                   <button
                     onClick={() => setBgSearchOpen(false)}
-                    className="px-3 py-1.5 text-xs font-mono uppercase tracking-wider text-neutral-400 hover:text-white transition-colors cursor-pointer"
+                    className="px-3 py-1.5 text-sm font-mono uppercase tracking-wider text-neutral-400 hover:text-white transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>

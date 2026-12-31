@@ -226,7 +226,7 @@ export const MatchTimeline = React.memo<MatchTimelineProps>(function MatchTimeli
             Loading turn timeline...
           </div>
         ) : turnEvents.length === 0 ? (
-          <div className="p-8 border border-dashed border-white/10 text-center space-y-1.5 bg-neutral-900/30">
+          <div className="p-8 border border-dashed border-white/10 text-center space-y-1.5 rt-panel-inset">
             <AlertCircle className="w-5 h-5 mx-auto text-amber-400 opacity-60" />
             <p className="text-xs font-bold font-sans uppercase tracking-wide text-white">
               Detailed Turn Timeline Unavailable

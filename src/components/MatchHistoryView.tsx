@@ -1296,11 +1296,11 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
           onClick={() => setShowAdvModal(false)}
         >
           <div
-            className="w-[850px] max-w-full max-h-[85vh] flex flex-col bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden"
+            className="w-[850px] max-w-full max-h-[85vh] flex flex-col rt-panel-solid border border-white/20 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-5 h-5" style={{ color: accentColor }} />
                 <h2 className="text-lg font-display font-bold tracking-[0.14em] uppercase text-white">
@@ -1327,7 +1327,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
             {/* Modal Body: 2 Columns */}
             <div className="flex-1 min-h-0 flex overflow-hidden">
               {/* Left Column: Format & Time Periods */}
-              <div className="w-1/2 shrink-0 border-r border-white/10 overflow-y-auto custom-scrollbar p-6 space-y-6 bg-neutral-950/60">
+              <div className="w-1/2 shrink-0 border-r border-white/10 overflow-y-auto custom-scrollbar p-6 space-y-6 rt-panel-inset">
                 {/* Format Selection */}
                 <div>
                   <p className="text-[11px] font-sans font-semibold tracking-[0.14em] uppercase text-neutral-400 opacity-75 mb-2.5">
@@ -1338,8 +1338,8 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                       onClick={() => setFormatFilter('ALL')}
                       className={`px-2.5 py-1 text-xs font-mono uppercase tracking-wider border transition-colors cursor-pointer ${
                         formatFilter === 'ALL'
-                          ? 'border-white/40 bg-white/[0.1] text-white font-bold shadow-sm'
-                          : 'border-white/10 bg-white/[0.02] text-neutral-400 hover:text-white'
+                          ? 'rt-tab-selected shadow-sm'
+                          : 'rt-tab-unselected'
                       }`}
                     >
                       All Formats
@@ -1383,8 +1383,8 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                           onClick={() => setTimeFilter(t.id)}
                           className={`w-full text-left px-3 py-2 border transition-colors cursor-pointer flex items-center justify-between ${
                             active
-                              ? 'border-white/40 bg-white/[0.08] text-white font-semibold'
-                              : 'border-white/10 bg-white/[0.02] text-neutral-400 hover:text-white hover:bg-white/[0.04]'
+                              ? 'rt-tab-selected shadow-sm'
+                              : 'rt-tab-unselected'
                           }`}
                         >
                           <div>
@@ -1404,7 +1404,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
               </div>
 
               {/* Right Column: Hero Deck, Result & Position */}
-              <div className="w-1/2 shrink-0 overflow-y-auto custom-scrollbar p-6 space-y-6 bg-neutral-950/60">
+              <div className="w-1/2 shrink-0 overflow-y-auto custom-scrollbar p-6 space-y-6 rt-panel-inset">
                 {/* Deck Selection */}
                 <div>
                   <p className="text-[11px] font-sans font-semibold tracking-[0.14em] uppercase text-neutral-400 opacity-75 mb-2.5">
@@ -1415,8 +1415,8 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                       onClick={() => setDeckFilter('ALL')}
                       className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer border ${
                         deckFilter === 'ALL'
-                          ? 'border-white/40 bg-white/10 text-white font-bold'
-                          : 'border-white/10 bg-black/40 text-neutral-400 hover:text-white hover:border-white/20'
+                          ? 'rt-tab-selected shadow-sm'
+                          : 'border-white/10 rt-panel-inset text-neutral-400 hover:text-white hover:border-white/20'
                       }`}
                     >
                       All Decks
@@ -1427,8 +1427,8 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                         onClick={() => setDeckFilter(deck)}
                         className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer border truncate max-w-[200px] ${
                           deckFilter === deck
-                            ? 'border-white/40 bg-white/10 text-white font-bold'
-                            : 'border-white/10 bg-black/40 text-neutral-400 hover:text-white hover:border-white/20'
+                            ? 'rt-tab-selected shadow-sm'
+                            : 'border-white/10 rt-panel-inset text-neutral-400 hover:text-white hover:border-white/20'
                         }`}
                         title={deck}
                       >
@@ -1454,8 +1454,8 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                         onClick={() => setResultFilter(res.id)}
                         className={`flex-1 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer border text-center ${
                           resultFilter === res.id
-                            ? 'border-white/40 bg-white/10 text-white font-bold'
-                            : 'border-white/10 bg-black/40 text-neutral-400 hover:text-white hover:border-white/20'
+                            ? 'rt-tab-selected shadow-sm'
+                            : 'border-white/10 rt-panel-inset text-neutral-400 hover:text-white hover:border-white/20'
                         }`}
                       >
                         {res.label}
@@ -1482,8 +1482,8 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                           onClick={() => setPositionFilter(p.id as any)}
                           className={`px-3 py-2 text-xs font-mono uppercase tracking-wider border transition-colors cursor-pointer text-center ${
                             active
-                              ? 'border-white/40 bg-white/[0.08] text-white font-bold shadow-sm'
-                              : 'border-white/10 bg-white/[0.02] text-neutral-400 hover:text-white'
+                              ? 'rt-tab-selected shadow-sm'
+                              : 'rt-tab-unselected'
                           }`}
                           style={{
                             color: active ? (p.id === 'play' ? '#FCD34D' : p.id === 'draw' ? '#93C5FD' : accentColor) : undefined,
@@ -1504,7 +1504,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                         CARD & COMMANDER FILTER
                       </p>
                       {/* Segmented Mode Switch */}
-                      <div className="flex items-center border border-white/10 bg-black/40">
+                      <div className="flex items-center border border-white/10 rt-panel-inset">
                         <button
                           type="button"
                           onClick={() => {
@@ -1513,10 +1513,10 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                             setAutocompleteResults([]);
                             setIsDropdownOpen(false);
                           }}
-                          className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer border-r border-white/10 ${
+                          className={`px-2.5 py-1 border rounded-none text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer ${
                             filterMode === 'card'
-                              ? 'bg-white/10 text-white font-bold'
-                              : 'text-neutral-400 hover:text-white'
+                              ? 'rt-tab-selected'
+                              : 'rt-tab-unselected'
                           }`}
                         >
                           Filter by Card in deck
@@ -1529,10 +1529,10 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                             setAutocompleteResults([]);
                             setIsDropdownOpen(false);
                           }}
-                          className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer ${
+                          className={`px-2.5 py-1 border rounded-none text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer ${
                             filterMode === 'commander'
-                              ? 'bg-white/10 text-white font-bold'
-                              : 'text-neutral-400 hover:text-white'
+                              ? 'rt-tab-selected'
+                              : 'rt-tab-unselected'
                           }`}
                         >
                           Filter by Commander
@@ -1626,7 +1626,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
 
                       {/* Autocomplete Dropdown */}
                       {isDropdownOpen && autocompleteResults.length > 0 && (
-                        <div className="absolute top-full left-0 right-0 mt-1 z-50 max-h-52 overflow-y-auto custom-scrollbar bg-neutral-950 border border-white/20 shadow-2xl divide-y divide-white/5">
+                        <div className="absolute top-full left-0 right-0 mt-1 z-50 max-h-52 overflow-y-auto custom-scrollbar rt-panel-solid border border-white/20 shadow-2xl divide-y divide-white/5">
                           {autocompleteResults.map((item, idx) => {
                             const isSelected = idx === autocompleteSelectedIndex;
                             return (
@@ -1732,7 +1732,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-white/10 bg-neutral-900/40 flex items-center justify-between shrink-0">
+            <div className="p-4 border-t border-white/10 rt-panel-inset flex items-center justify-between shrink-0">
               <span className="text-xs font-mono text-neutral-400">
                 <span className="text-white font-bold">{filteredMatches.length.toLocaleString()}</span> {filteredMatches.length === 1 ? 'match' : 'matches'} match active filters
               </span>
@@ -1772,11 +1772,11 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
           onClick={() => setMatchToDelete(null)}
         >
           <div 
-            className="w-full max-w-md bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden"
+            className="w-full max-w-md rt-panel-solid border border-white/20 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 bg-neutral-900/60">
+            <div className="p-5 border-b border-white/10 flex items-center justify-between shrink-0 rt-panel-inset">
               <div className="flex items-center gap-2.5" style={{ color: '#D57C69' }}>
                 <Trash2 className="w-5 h-5" />
                 <h3 className="text-sm font-sans font-bold uppercase tracking-wide text-white">
@@ -1833,7 +1833,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
             )}
 
             {/* Footer */}
-            <div className="p-4 border-t border-white/10 flex items-center justify-end gap-2.5 bg-neutral-900/60">
+            <div className="p-4 border-t border-white/10 flex items-center justify-end gap-2.5 rt-panel-inset">
               <button
                 onClick={() => {
                   if (deleteStep === 2) {

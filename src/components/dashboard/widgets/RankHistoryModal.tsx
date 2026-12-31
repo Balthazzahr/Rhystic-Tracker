@@ -28,7 +28,7 @@ export const RankHistoryModal: React.FC<RankHistoryModalProps> = ({ isOpen, onCl
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 select-none">
-      <div className="bg-neutral-950 border border-white/20 shadow-2xl rounded-none w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div className="rt-panel-solid border border-white/20 shadow-2xl rounded-none w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -162,7 +162,7 @@ export const RankHistoryModal: React.FC<RankHistoryModalProps> = ({ isOpen, onCl
         </div>
 
         {/* Footer */}
-        <div className="p-3 border-t border-white/10 bg-neutral-900/50 flex items-center justify-between text-[11px] font-sans text-neutral-400 shrink-0">
+        <div className="p-3 border-t border-white/10 rt-panel-inset flex items-center justify-between text-[11px] font-sans text-neutral-400 shrink-0">
           <span>Season {currentRank?.season_ordinal ?? 93}</span>
           <span>Automatic ladder & tier point synchronization</span>
         </div>

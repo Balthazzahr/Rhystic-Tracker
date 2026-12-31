@@ -43,7 +43,7 @@ export const MemoryStatsPanel: React.FC<MemoryStatsPanelProps> = ({ isTestEnv = 
 
   return (
     <div className="fixed bottom-3 right-3 z-[100] pointer-events-auto select-none">
-      <div className="bg-neutral-950/90 border border-white/20 px-2.5 py-1.5 text-[10px] font-mono text-neutral-300 shadow-lg">
+      <div className="rt-panel-solid border border-white/20 px-2.5 py-1.5 text-[10px] font-mono text-neutral-300 shadow-lg">
         <div className="flex items-center gap-2">
           <span className="text-purple-300 font-bold uppercase tracking-wider text-[9px]">MEM</span>
           <span className="tabular-nums">main {KB_TO_MB(stats.main_kb)}M</span>

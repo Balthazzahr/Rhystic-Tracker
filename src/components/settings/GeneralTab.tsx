@@ -113,10 +113,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
       {(matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAutoOpenDeckTracker || matchAutoOpenDraftOverlay || matchAudioCues || matchExcludeSparky || matchConfirmDelete || matchAllowDelete || !isSearching) && (
         <div className="space-y-3">
           <div className="border-b border-white/10 pb-2 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
+            <span className="text-[13px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
               Application Behavior
             </span>
-            <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">
+            <span className="text-[12px] font-mono text-neutral-500 uppercase tracking-wider">
               Desktop Lifecycle
             </span>
           </div>
@@ -126,10 +126,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             {(matchMinimize || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                  <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">
                     Minimize to System Tray on Close
                   </p>
-                  <p className="text-xs font-sans text-neutral-400">
+                  <p className="text-sm font-sans text-neutral-400">
                     Keep Rhystic Tracker actively tracking matches in the background when the main window is closed.
                   </p>
                 </div>
@@ -157,10 +157,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             {(matchAutoSwitch || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                  <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">
                     Auto-Switch to Live Match HUD on Game Start
                   </p>
-                  <p className="text-xs font-sans text-neutral-400">
+                  <p className="text-sm font-sans text-neutral-400">
                     Automatically switch to the Live Match HUD tab whenever a new match begins in MTGA.
                   </p>
                 </div>
@@ -188,10 +188,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             {(matchAlwaysOnTop || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                  <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">
                     Pin Window Always on Top (In-Game Overlay)
                   </p>
-                  <p className="text-xs font-sans text-neutral-400">
+                  <p className="text-sm font-sans text-neutral-400">
                     Keep Rhystic Tracker floating on top of MTG Arena when playing in windowed or borderless mode.
                   </p>
                 </div>
@@ -219,10 +219,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             {(matchAutoOpenDeckTracker || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                  <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">
                     Auto-Open Live Deck Tracker Overlay
                   </p>
-                  <p className="text-xs font-sans text-neutral-400">
+                  <p className="text-sm font-sans text-neutral-400">
                     Automatically launch the floating, detached live deck tracker pop-up window when a new match begins.
                   </p>
                 </div>
@@ -250,10 +250,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             {(matchAutoOpenDeckTracker || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                  <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">
                     Remember Deck Tracker Position &amp; Size
                   </p>
-                  <p className="text-xs font-sans text-neutral-400">
+                  <p className="text-sm font-sans text-neutral-400">
                     Preserve the exact screen coordinates and dimensions where you last positioned the deck tracker pop-up on this machine.
                   </p>
                 </div>
@@ -281,10 +281,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             {(matchAutoOpenDraftOverlay || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                  <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">
                     Auto-Open Live Draft Overlay
                   </p>
-                  <p className="text-xs font-sans text-neutral-400">
+                  <p className="text-sm font-sans text-neutral-400">
                     Automatically open the floating Live Draft Helper overlay when you enter a draft in MTG Arena. Closing it dismisses it for the rest of that draft.
                   </p>
                 </div>
@@ -312,10 +312,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             {(matchExcludeSparky || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                  <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">
                     Exclude Sparky & Tutorial Matches
                   </p>
-                  <p className="text-xs font-sans text-neutral-400">
+                  <p className="text-sm font-sans text-neutral-400">
                     Ignore practice matches against Sparky or tutorial challenges in match history and win-rate statistics.
                   </p>
                 </div>
@@ -343,10 +343,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             {(matchAudioCues || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                  <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">
                     Sound Effects & Audio Cues
                   </p>
-                  <p className="text-xs font-sans text-neutral-400">
+                  <p className="text-sm font-sans text-neutral-400">
                     Play subtle audio notifications when a match starts, when a victory/defeat is recorded, and on achievement unlock.
                   </p>
                 </div>
@@ -374,10 +374,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             {(matchConfirmDelete || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                  <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">
                     Confirm Before Deleting Decks
                   </p>
-                  <p className="text-xs font-sans text-neutral-400">
+                  <p className="text-sm font-sans text-neutral-400">
                     Prompt with a confirmation dialog when deleting a deck from the Deck Library.
                   </p>
                 </div>
@@ -405,10 +405,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             {(matchAllowDelete || !isSearching) && (
               <div className="flex items-center justify-between py-3">
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-xs font-bold text-white uppercase tracking-wide font-sans">
+                  <p className="text-sm font-bold text-white uppercase tracking-wide font-sans">
                     Enable Match Deletion in History
                   </p>
-                  <p className="text-xs font-sans text-neutral-400">
+                  <p className="text-sm font-sans text-neutral-400">
                     Add a Delete column with a trash icon to Match History table view, allowing permanent removal of specific matches from the database.
                   </p>
                 </div>
@@ -439,19 +439,19 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
       {(matchAutoExport || !isSearching) && (
         <div className="space-y-3 pt-2">
           <div className="border-b border-white/10 pb-2 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
+            <span className="text-[13px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
               Automated Data Export
             </span>
-            <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">
+            <span className="text-[12px] font-mono text-neutral-500 uppercase tracking-wider">
               Match Archives
             </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-            <div className="flex items-center justify-between p-3 border border-white/10 bg-white/[0.02]">
+            <div className="flex items-center justify-between p-3 border border-white/10 rt-panel-elevated">
               <div className="space-y-0.5 pr-2">
-                <p className="text-xs font-bold text-white font-sans uppercase">Auto-Export Completed Matches</p>
-                <p className="text-[11px] font-sans text-neutral-400">Save structured record files upon match end.</p>
+                <p className="text-sm font-bold text-white font-sans uppercase">Auto-Export Completed Matches</p>
+                <p className="text-[13px] font-sans text-neutral-400">Save structured record files upon match end.</p>
               </div>
               <button
                 type="button"
@@ -473,7 +473,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase text-neutral-400 font-bold">
+              <label className="text-[12px] font-mono uppercase text-neutral-400 font-bold">
                 Export File Format
               </label>
               <CustomDropdown
@@ -491,10 +491,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
       {(matchStartupTab || matchPersistDashboardPage || matchSetupWizard || !isSearching) && (
         <div className="space-y-3 pt-2">
           <div className="border-b border-white/10 pb-2 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
+            <span className="text-[13px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
               Startup & Navigation
             </span>
-            <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">
+            <span className="text-[12px] font-mono text-neutral-500 uppercase tracking-wider">
               Workspaces
             </span>
           </div>
@@ -502,7 +502,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-1">
             {(matchStartupTab || !isSearching) && (
               <div className="space-y-2">
-                <label className="text-[10px] font-mono uppercase text-neutral-400 font-bold">
+                <label className="text-[12px] font-mono uppercase text-neutral-400 font-bold">
                   Default Startup Tab
                 </label>
                 <CustomDropdown
@@ -511,17 +511,17 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
                   onChange={onChangeDefaultStartupTab}
                   palette={palette}
                 />
-                <p className="text-[11px] font-sans text-neutral-500">
+                <p className="text-[13px] font-sans text-neutral-500">
                   View loaded automatically when Rhystic Tracker starts.
                 </p>
               </div>
             )}
 
             {(matchPersistDashboardPage || !isSearching) && (
-              <div className="flex items-center justify-between p-3 border border-white/10 bg-white/[0.02]">
+              <div className="flex items-center justify-between p-3 border border-white/10 rt-panel-elevated">
                 <div className="space-y-0.5 pr-2">
-                  <p className="text-xs font-bold text-white font-sans uppercase">Remember Dashboard Page</p>
-                  <p className="text-[11px] font-sans text-neutral-400">
+                  <p className="text-sm font-bold text-white font-sans uppercase">Remember Dashboard Page</p>
+                  <p className="text-[13px] font-sans text-neutral-400">
                     {persistDashboardPage
                       ? "Keep last viewed dashboard page across tab switches and restarts."
                       : "Always reset to Dashboard Page 1 when navigating to dashboard."}
@@ -549,18 +549,18 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
 
             {(matchSetupWizard || !isSearching) && (
               <div className="space-y-2 md:col-span-2">
-                <label className="text-[10px] font-mono uppercase text-neutral-400 font-bold">
+                <label className="text-[12px] font-mono uppercase text-neutral-400 font-bold">
                   First-Time Setup Assistant
                 </label>
                 <div>
                   <button
                     onClick={onOpenResetWizardModal}
-                    className="w-full sm:w-auto px-4 py-2 border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] active:scale-95 text-xs font-mono font-bold uppercase tracking-wider text-white transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full sm:w-auto px-4 py-2 border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] active:scale-95 text-sm font-mono font-bold uppercase tracking-wider text-white transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Sliders className="w-3.5 h-3.5" style={{ color: MTG_COLORS.blue.text }} /> Re-run Setup Wizard
                   </button>
                 </div>
-                <p className="text-[11px] font-sans text-neutral-500">
+                <p className="text-[13px] font-sans text-neutral-500">
                   Re-opens the wizard to re-scan log paths and card databases.
                 </p>
               </div>

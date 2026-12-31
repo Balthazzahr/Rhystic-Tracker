@@ -208,7 +208,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
       <div 
         className="w-full max-w-2xl rounded-none border border-white/20 shadow-2xl overflow-hidden flex flex-col transition-all duration-300"
         style={{ 
-          backgroundColor: theme.mantle, 
+          backgroundColor: 'var(--rt-panel-solid)', 
           borderColor: theme.border,
           boxShadow: `0 25px 60px -15px ${theme.primary}25`
         }}
@@ -216,7 +216,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
         {/* Modal Header */}
         <div 
           className="p-5 sm:p-6 border-b flex items-center justify-between"
-          style={{ borderColor: theme.border, backgroundColor: theme.surface }}
+          style={{ borderColor: theme.border, backgroundColor: 'var(--rt-panel-inset)' }}
         >
           <div className="flex items-center space-x-3.5">
             <LogoQuill size={34} accentColor={theme.primary || theme.accent} />
@@ -266,7 +266,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
               {/* Status Box */}
               <div 
                 className="p-4 rounded-none border flex flex-col space-y-3"
-                style={{ backgroundColor: theme.base, borderColor: theme.border }}
+                style={{ backgroundColor: 'var(--rt-panel-inset)', borderColor: theme.border }}
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-start space-x-3">
@@ -279,7 +279,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                       <div className="rt-label opacity-90" style={{ color: theme.text || '#FFFFFF' }}>
                         {setupStatus?.log_path ? 'Log File Auto-Detected' : 'Searching for MTGA Log'}
                       </div>
-                      <div className="text-xs text-neutral-300 font-mono break-all mt-1.5 bg-black/40 p-2 rounded-none border border-white/5">
+                      <div className="text-xs text-neutral-300 font-mono break-all mt-1.5 rt-panel-inset p-2 rounded-none border border-white/5">
                         {setupStatus?.log_path || 'No Player.log found in default Steam / Wine / Lutris paths yet.'}
                       </div>
                     </div>
@@ -326,7 +326,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
               {/* Status & Sync Card */}
               <div 
                 className="p-4 rounded-none border space-y-4"
-                style={{ backgroundColor: theme.base, borderColor: theme.border }}
+                style={{ backgroundColor: 'var(--rt-panel-inset)', borderColor: theme.border }}
               >
                 <div className="flex items-center justify-between">
                   <div>
@@ -362,7 +362,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                 </div>
 
                 {/* Detected Path Preview */}
-                <div className="text-xs text-neutral-300 font-mono break-all bg-black/40 p-2.5 rounded-none border border-white/5 space-y-1">
+                <div className="text-xs text-neutral-300 font-mono break-all rt-panel-inset p-2.5 rounded-none border border-white/5 space-y-1">
                   <div className="rt-label opacity-60">Detected MTGA Raw Database Location:</div>
                   <div>{setupStatus?.raw_path || 'Scanning standard Steam / Lutris / Wine locations...'}</div>
                 </div>
@@ -376,7 +376,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                   <p className="rt-narrative-sm opacity-75 leading-relaxed">
                     Regardless of whether you use Steam, Lutris, Bottles, or Wine, MTGA always stores its SQLite card index in:
                     <br />
-                    <code className="font-mono text-neutral-300 bg-black/50 px-1 py-0.5 rounded-none text-[11px]">.../MTGA/MTGA_Data/Downloads/Raw/Raw_CardDatabase_&lt;hash&gt;.mtga</code>
+                    <code className="font-mono text-neutral-300 rt-panel-inset px-1 py-0.5 rounded-none text-[11px]">.../MTGA/MTGA_Data/Downloads/Raw/Raw_CardDatabase_&lt;hash&gt;.mtga</code>
                     <br />
                     If your installation is on a custom external drive, simply use the <strong>Browse Folder</strong> button above to select your <code className="font-mono text-[11px]">.../Raw/</code> directory.
                   </p>
@@ -445,7 +445,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
               {/* Step-by-Step Decklist Import Box */}
               <div 
                 className="p-4 rounded-none border space-y-3"
-                style={{ backgroundColor: theme.base, borderColor: theme.border }}
+                style={{ backgroundColor: 'var(--rt-panel-inset)', borderColor: theme.border }}
               >
                 <div className="rt-label opacity-90 flex items-center gap-2" style={{ color: theme.text || '#FFFFFF' }}>
                   <Check className="w-4 h-4 text-emerald-400" />
@@ -453,19 +453,19 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-                  <div className="p-3 rounded-none bg-black/40 border border-white/5 space-y-1">
+                  <div className="p-3 rounded-none rt-panel-inset border border-white/5 space-y-1">
                     <div className="text-xs font-bold font-sans uppercase tracking-wider text-sky-400">1. In MTG Arena</div>
                     <p className="rt-narrative-sm opacity-75">
                       Open your Decks in MTGA, click your deck, and click the <strong>Export</strong> button at the bottom.
                     </p>
                   </div>
-                  <div className="p-3 rounded-none bg-black/40 border border-white/5 space-y-1">
+                  <div className="p-3 rounded-none rt-panel-inset border border-white/5 space-y-1">
                     <div className="text-xs font-bold font-sans uppercase tracking-wider text-sky-400">2. In Rhystic Tracker</div>
                     <p className="rt-narrative-sm opacity-75">
                       Navigate to the <strong>Deck Library</strong> tab, select your logged deck, and click <strong>True Decklist Import</strong>.
                     </p>
                   </div>
-                  <div className="p-3 rounded-none bg-black/40 border border-white/5 space-y-1">
+                  <div className="p-3 rounded-none rt-panel-inset border border-white/5 space-y-1">
                     <div className="text-xs font-bold font-sans uppercase tracking-wider text-sky-400">3. Paste & Save</div>
                     <p className="rt-narrative-sm opacity-75">
                       Paste the MTGA export format text. Rhystic Tracker validates all cards and registers them into your owned collection!
@@ -495,7 +495,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
 
               {/* Nav Features Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-none border border-white/5 bg-black/30 space-y-1">
+                <div className="p-3.5 rounded-none border border-white/5 rt-panel-inset space-y-1">
                   <div className="font-bold font-sans uppercase tracking-wide text-xs text-white flex items-center gap-2">
                     <LayoutDashboard className="w-4 h-4 text-sky-400" />
                     Dashboard
@@ -505,7 +505,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                   </p>
                 </div>
 
-                <div className="p-3.5 rounded-none border border-white/5 bg-black/30 space-y-1">
+                <div className="p-3.5 rounded-none border border-white/5 rt-panel-inset space-y-1">
                   <div className="font-bold font-sans uppercase tracking-wide text-xs text-white flex items-center gap-2">
                     <Swords className="w-4 h-4 text-rose-400" />
                     Live Match HUD
@@ -515,7 +515,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                   </p>
                 </div>
 
-                <div className="p-3.5 rounded-none border border-white/5 bg-black/30 space-y-1">
+                <div className="p-3.5 rounded-none border border-white/5 rt-panel-inset space-y-1">
                   <div className="font-bold font-sans uppercase tracking-wide text-xs text-white flex items-center gap-2">
                     <Clock className="w-4 h-4 text-amber-400" />
                     Match History & Inspector
@@ -525,7 +525,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                   </p>
                 </div>
 
-                <div className="p-3.5 rounded-none border border-white/5 bg-black/30 space-y-1">
+                <div className="p-3.5 rounded-none border border-white/5 rt-panel-inset space-y-1">
                   <div className="font-bold font-sans uppercase tracking-wide text-xs text-white flex items-center gap-2">
                     <Layers className="w-4 h-4 text-emerald-400" />
                     Deck Library
@@ -535,7 +535,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                   </p>
                 </div>
 
-                <div className="p-3.5 rounded-none border border-white/5 bg-black/30 space-y-1 sm:col-span-2">
+                <div className="p-3.5 rounded-none border border-white/5 rt-panel-inset space-y-1 sm:col-span-2">
                   <div className="font-bold font-sans uppercase tracking-wide text-xs text-white flex items-center gap-2">
                     <BookOpen className="w-4 h-4 text-indigo-400" />
                     Card Library & Combat Analytics
@@ -564,7 +564,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
               {/* Theme Picker */}
               <div 
                 className="p-4 rounded-none border space-y-3"
-                style={{ backgroundColor: theme.base, borderColor: theme.border }}
+                style={{ backgroundColor: 'var(--rt-panel-inset)', borderColor: theme.border }}
               >
                 <div className="flex items-center justify-between">
                   <span className="rt-label opacity-70 flex items-center gap-2" style={{ color: theme.text || '#FFFFFF' }}>
@@ -584,7 +584,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
                       className={`p-3 rounded-none border flex flex-col items-center gap-2 transition-all cursor-pointer ${
                         activeThemeId === t.id ? 'ring-2 ring-white scale-105 shadow-lg' : 'opacity-70 hover:opacity-100'
                       }`}
-                      style={{ backgroundColor: theme.surface, borderColor: theme.border }}
+                      style={{ backgroundColor: 'var(--rt-panel-elevated)', borderColor: theme.border }}
                     >
                       <ManaPip symbol={t.symbol} size={24} colorOverride={t.color} />
                       <span className="text-[11px] font-bold font-sans uppercase tracking-wide text-white">{t.label}</span>
@@ -612,7 +612,7 @@ export const FirstTimeSetupWizard: React.FC<FirstTimeSetupWizardProps> = ({
         {/* Modal Footer */}
         <div 
           className="p-4 border-t flex items-center justify-between"
-          style={{ borderColor: theme.border, backgroundColor: theme.surface }}
+          style={{ borderColor: theme.border, backgroundColor: 'var(--rt-panel-inset)' }}
         >
           {step > 1 ? (
             <button

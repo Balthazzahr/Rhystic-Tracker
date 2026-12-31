@@ -152,7 +152,7 @@ export const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({
 
         {/* Main Modal Window (Transparent Frosted Glass Body) */}
         <div
-          className="w-full max-h-[75vh] flex flex-col bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden relative z-10"
+          className="w-full max-h-[75vh] flex flex-col rt-panel-solid border border-white/20 shadow-2xl overflow-hidden relative z-10"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Modal Body: Left Decorated Cards + Right Tier Milestones */}
@@ -261,7 +261,7 @@ export const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({
             </div>
 
             {/* Right Column: Tier Milestones & Achievement Criteria */}
-            <div className="w-full md:w-80 p-5 flex flex-col justify-between space-y-4 bg-neutral-900/20 shrink-0">
+            <div className="w-full md:w-80 p-5 flex flex-col justify-between space-y-4 rt-panel-inset shrink-0">
               <div className="space-y-3">
                 {/* Achievement Criteria (Clean Text, No Inner Box) */}
                 <div className="pb-3 border-b border-white/10 space-y-1 text-left">
@@ -285,7 +285,7 @@ export const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({
                   className={`p-2.5 border transition-all ${
                     isTierAchieved('legendary')
                       ? 'bg-gradient-to-r from-amber-950/30 via-rose-950/40 to-purple-950/40 border-rose-400/50 shadow-sm'
-                      : 'bg-black/20 border-white/10 opacity-60'
+                      : 'rt-panel-inset border-white/10 opacity-60'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -306,7 +306,7 @@ export const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({
                   className={`p-2.5 border transition-all ${
                     isTierAchieved('platinum')
                       ? 'bg-[#4fbbb4]/10 border-[#4fbbb4]/50 shadow-sm'
-                      : 'bg-black/20 border-white/10 opacity-60'
+                      : 'rt-panel-inset border-white/10 opacity-60'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -329,7 +329,7 @@ export const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({
                   className={`p-3 border transition-all ${
                     isTierAchieved('gold')
                       ? 'bg-amber-500/10 border-amber-500/40 shadow-sm'
-                      : 'bg-black/20 border-white/10 opacity-60'
+                      : 'rt-panel-inset border-white/10 opacity-60'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -352,7 +352,7 @@ export const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({
                   className={`p-3 border transition-all ${
                     isTierAchieved('silver')
                       ? 'bg-slate-400/10 border-slate-400/40 shadow-sm'
-                      : 'bg-black/20 border-white/10 opacity-60'
+                      : 'rt-panel-inset border-white/10 opacity-60'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -375,7 +375,7 @@ export const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({
                   className={`p-3 border transition-all ${
                     isTierAchieved('bronze')
                       ? 'bg-amber-900/20 border-amber-700/40 shadow-sm'
-                      : 'bg-black/20 border-white/10 opacity-60'
+                      : 'rt-panel-inset border-white/10 opacity-60'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -398,7 +398,7 @@ export const AchievementDetailModal: React.FC<AchievementDetailModalProps> = ({
                   className={`p-2.5 border transition-all ${
                     isTierAchieved('iron')
                       ? 'bg-zinc-800/30 border-zinc-600/50 shadow-sm'
-                      : 'bg-black/20 border-white/10 opacity-60'
+                      : 'rt-panel-inset border-white/10 opacity-60'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">

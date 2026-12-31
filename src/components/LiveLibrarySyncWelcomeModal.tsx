@@ -212,7 +212,7 @@ export const LiveLibrarySyncWelcomeModal: React.FC<LiveLibrarySyncWelcomeModalPr
         role="dialog"
         aria-modal="true"
         aria-label="Live Library Sync welcome"
-        className="relative w-full max-w-3xl max-h-[92vh] bg-neutral-950 border border-white/20 shadow-2xl flex flex-col overflow-hidden animate-scale-in"
+        className="relative w-full max-w-3xl max-h-[92vh] rt-panel-solid border border-white/20 shadow-2xl flex flex-col overflow-hidden animate-scale-in"
       >
         {/* Header Ribbon */}
         <div className="flex items-start justify-between gap-4 px-5 sm:px-6 py-4 border-b border-white/10 bg-white/[0.02] shrink-0">
@@ -249,7 +249,7 @@ export const LiveLibrarySyncWelcomeModal: React.FC<LiveLibrarySyncWelcomeModalPr
         </div>
 
         {/* Step Rail */}
-        <div className="flex items-stretch border-b border-white/10 bg-black/30 shrink-0">
+        <div className="flex items-stretch border-b border-white/10 rt-panel-inset shrink-0">
           {STEPS.map((s) => {
             const active = step === s.n;
             const done = step > s.n;

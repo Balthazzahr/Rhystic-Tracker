@@ -183,7 +183,7 @@ export const WildcardHistoryModal: React.FC<WildcardHistoryModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 select-none">
-      <div className="bg-neutral-950 border border-white/20 shadow-2xl rounded-none w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div className="rt-panel-solid border border-white/20 shadow-2xl rounded-none w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
         {/* Modal Header */}
         <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -288,7 +288,7 @@ export const WildcardHistoryModal: React.FC<WildcardHistoryModalProps> = ({
           </div>
 
           {/* Filter Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-white/[0.02] border border-white/10 p-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rt-panel-inset border border-white/10 p-2">
             {/* Type Filter */}
             <div className="flex items-center gap-1">
               <span className="text-[10px] font-sans uppercase font-bold text-neutral-400 mr-1 flex items-center gap-1">
@@ -299,8 +299,8 @@ export const WildcardHistoryModal: React.FC<WildcardHistoryModalProps> = ({
                 onClick={() => setFilterType("all")}
                 className={`px-2 py-0.5 text-[10px] font-sans font-semibold uppercase tracking-wider transition-colors cursor-pointer border ${
                   filterType === "all"
-                    ? "bg-white/[0.12] text-white border-white/20"
-                    : "text-neutral-400 border-transparent hover:text-neutral-200"
+                    ? "rt-tab-selected shadow-sm"
+                    : "rt-tab-unselected"
                 }`}
               >
                 All
@@ -337,7 +337,7 @@ export const WildcardHistoryModal: React.FC<WildcardHistoryModalProps> = ({
                   className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase transition-colors cursor-pointer border ${
                     filterRarity === r
                       ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
-                      : "text-neutral-400 border-transparent hover:text-neutral-200"
+                      : "rt-tab-unselected"
                   }`}
                 >
                   {r}

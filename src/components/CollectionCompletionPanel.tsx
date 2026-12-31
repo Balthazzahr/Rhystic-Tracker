@@ -448,7 +448,7 @@ export const CollectionCompletionPanel: React.FC<{
   return (
     <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-hidden">
       {/* Toolbar */}
-      <div className="shrink-0 flex items-center gap-2 flex-wrap bg-neutral-950 border border-white/10 px-3 py-2">
+      <div className="shrink-0 flex items-center gap-2 flex-wrap rt-panel border border-white/10 px-3 py-2">
         <GlassSearchInput placeholder="Search sets..." value={search} onChange={setSearch} />
         <div className="flex items-center gap-1">
           <span className="text-[9px] font-sans uppercase tracking-wider text-neutral-500 mr-1">Mode</span>
@@ -457,8 +457,8 @@ export const CollectionCompletionPanel: React.FC<{
             onClick={() => setMode('unique')}
             className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
               mode === 'unique'
-                ? 'border-white/40 bg-white/[0.12] text-white font-bold'
-                : 'border-white/10 text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+                ? 'rt-tab-selected shadow-sm'
+                : 'rt-tab-unselected'
             }`}
             title="Completion of at least one copy of each card"
           >
@@ -469,8 +469,8 @@ export const CollectionCompletionPanel: React.FC<{
             onClick={() => setMode('playset')}
             className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
               mode === 'playset'
-                ? 'border-white/40 bg-white/[0.12] text-white font-bold'
-                : 'border-white/10 text-neutral-400 hover:text-white hover:bg-white/[0.06]'
+                ? 'rt-tab-selected shadow-sm'
+                : 'rt-tab-unselected'
             }`}
             title="Full playset completion — four copies of every card"
           >
@@ -556,7 +556,7 @@ export const CollectionCompletionPanel: React.FC<{
         <>
           {/* Opaque summary strip */}
           <div className="shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
-            <div className="border border-white/10 bg-neutral-950 px-3 py-2">
+            <div className="border border-white/10 rt-panel px-3 py-2">
               <div className="text-[10px] font-sans uppercase tracking-wider text-neutral-400">Overall Completion</div>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-2xl font-mono font-bold text-white tabular-nums">
@@ -575,7 +575,7 @@ export const CollectionCompletionPanel: React.FC<{
                 Unique {summary.completion_pct.toFixed(1)}% · Playset {summary.playset_pct.toFixed(1)}%
               </div>
             </div>
-            <div className="border border-white/10 bg-neutral-950 px-3 py-2">
+            <div className="border border-white/10 rt-panel px-3 py-2">
               <div className="text-[10px] font-sans uppercase tracking-wider text-neutral-400">Sets</div>
               <div className="mt-1 text-2xl font-mono font-bold text-white tabular-nums">
                 {mode === 'unique' ? summary.sets_completed : summary.playset_sets_completed} / {summary.sets_tracked}
@@ -588,7 +588,7 @@ export const CollectionCompletionPanel: React.FC<{
                 Unique sets {summary.sets_completed} · Playset sets {summary.playset_sets_completed}
               </div>
             </div>
-            <div className="border border-white/10 bg-neutral-950 px-3 py-2">
+            <div className="border border-white/10 rt-panel px-3 py-2">
               <div className="text-[10px] font-sans uppercase tracking-wider text-neutral-400">Wildcard Inventory</div>
               <div className="mt-1 flex items-center gap-2.5 text-sm font-mono font-bold text-white tabular-nums">
                 {(
@@ -612,7 +612,7 @@ export const CollectionCompletionPanel: React.FC<{
                 })()}
               </div>
             </div>
-            <div className="border border-white/10 bg-neutral-950 px-3 py-2">
+            <div className="border border-white/10 rt-panel px-3 py-2">
               <div className="text-[10px] font-sans uppercase tracking-wider text-neutral-400">
                 {mode === 'unique' ? 'Missing Cards by Rarity' : 'Missing Copies by Rarity'}
               </div>
@@ -654,7 +654,7 @@ export const CollectionCompletionPanel: React.FC<{
                       key={s.set_code}
                       type="button"
                       onClick={() => openSet(s)}
-                      className="text-left border border-white/10 bg-neutral-950 hover:bg-neutral-900 hover:border-amber-400/35 p-3 transition-colors cursor-pointer rounded-none min-w-0 flex items-center gap-3.5"
+                      className="text-left border border-white/10 rt-panel rt-panel-hover hover:border-amber-400/35 p-3 transition-colors cursor-pointer rounded-none min-w-0 flex items-center gap-3.5"
                     >
                       <ProgressRing pct={primaryPct} size={108} stroke={6} color={ringColor}>
                         <SetSymbol setCode={s.set_code} className="leading-none" style={{ fontSize: 52, color: iconColor }} />
@@ -753,11 +753,11 @@ export const CollectionCompletionPanel: React.FC<{
           onClick={() => setSelectedSet(null)}
         >
           <div
-            className="bg-neutral-950 border border-white/20 shadow-2xl rounded-none w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden"
+            className="rt-panel-solid border border-white/20 shadow-2xl rounded-none w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Set header */}
-            <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-white/10 shrink-0 bg-neutral-950">
+            <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-white/10 shrink-0 rt-panel-solid">
               <div className="flex items-start gap-3 min-w-0">
                 <SetSymbol
                   setCode={selectedSet.set_code}
@@ -812,7 +812,7 @@ export const CollectionCompletionPanel: React.FC<{
                     type="button"
                     onClick={() => setMode('unique')}
                     className={`px-2 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
-                      mode === 'unique' ? 'border-white/40 bg-white/[0.12] text-white font-bold' : 'border-white/10 text-neutral-400 hover:text-white'
+                      mode === 'unique' ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
                     }`}
                   >
                     1+ Copy
@@ -821,7 +821,7 @@ export const CollectionCompletionPanel: React.FC<{
                     type="button"
                     onClick={() => setMode('playset')}
                     className={`px-2 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
-                      mode === 'playset' ? 'border-white/40 bg-white/[0.12] text-white font-bold' : 'border-white/10 text-neutral-400 hover:text-white'
+                      mode === 'playset' ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
                     }`}
                   >
                     4× Playset
@@ -839,7 +839,7 @@ export const CollectionCompletionPanel: React.FC<{
             </div>
 
             {/* Modal filters */}
-            <div className="shrink-0 border-b border-white/10 bg-neutral-950 px-5 py-3 space-y-2">
+            <div className="shrink-0 border-b border-white/10 rt-panel-inset px-5 py-3 space-y-2">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <GlassSearchInput placeholder="Search cards in set..." value={detailSearch} onChange={setDetailSearch} />
                 <label className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-neutral-300 cursor-pointer select-none">
@@ -869,7 +869,7 @@ export const CollectionCompletionPanel: React.FC<{
                     type="button"
                     onClick={() => setRarityFilter(new Set())}
                     className={`px-2 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
-                      rarityFilter.size === 0 ? 'border-white/40 bg-white/[0.12] text-white font-bold' : 'border-white/10 text-neutral-400 hover:text-white'
+                      rarityFilter.size === 0 ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
                     }`}
                   >
                     All
@@ -883,7 +883,7 @@ export const CollectionCompletionPanel: React.FC<{
                         type="button"
                         onClick={() => toggleRarity(r)}
                         className={`px-2 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none flex items-center gap-1 ${
-                          active ? 'border-white/40 bg-white/[0.12] font-bold' : 'border-white/10 hover:bg-white/[0.05]'
+                          active ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
                         }`}
                         style={{ color: active ? info.color : undefined }}
                       >
@@ -899,7 +899,7 @@ export const CollectionCompletionPanel: React.FC<{
                     type="button"
                     onClick={() => setColorFilter(new Set())}
                     className={`px-2 py-1 text-[10px] font-mono uppercase tracking-wider border cursor-pointer rounded-none ${
-                      colorFilter.size === 0 ? 'border-white/40 bg-white/[0.12] text-white font-bold' : 'border-white/10 text-neutral-400 hover:text-white'
+                      colorFilter.size === 0 ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected'
                     }`}
                   >
                     All
@@ -913,7 +913,7 @@ export const CollectionCompletionPanel: React.FC<{
                         onClick={() => toggleColor(c)}
                         title={c === 'C' ? 'Colorless' : `Only {${c}}`}
                         className={`px-1.5 py-1 border cursor-pointer rounded-none flex items-center ${
-                          active ? 'border-white/50 bg-white/[0.14]' : 'border-white/10 hover:bg-white/[0.06] opacity-70 hover:opacity-100'
+                          active ? 'rt-tab-selected shadow-sm' : 'rt-tab-unselected opacity-70 hover:opacity-100'
                         }`}
                       >
                         <ManaPip symbol={c} size={14} />
@@ -925,7 +925,7 @@ export const CollectionCompletionPanel: React.FC<{
             </div>
 
             {/* Card list */}
-            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-5 py-3 bg-neutral-950">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-5 py-3 rt-panel-inset">
               {detailLoading ? (
                 <div className="py-16 text-center text-xs font-mono uppercase tracking-wider text-neutral-500">Loading set cards...</div>
               ) : detailCards.length === 0 ? (

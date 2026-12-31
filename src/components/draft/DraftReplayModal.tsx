@@ -430,9 +430,9 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-neutral-950 border border-white/20 shadow-2xl rounded-none w-full max-w-[1280px] h-[90vh] flex flex-col overflow-hidden">
+      <div className="rt-panel-solid border border-white/20 shadow-2xl rounded-none w-full max-w-[1280px] h-[90vh] flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/15 bg-black/40 shrink-0">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/15 rt-panel-inset shrink-0">
           <div className="flex items-center gap-3 min-w-0 flex-wrap">
             {detail?.session.set_code && (
               <span
@@ -582,14 +582,14 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                 {picksInActivePack.map(({ pick, idx }) => {
                   const isCurrent = idx === pickIdx;
                   const tone = isCurrent
-                    ? 'border-white bg-white/15 text-white'
+                    ? 'rt-tab-selected shadow-sm'
                     : pick.matched_top
                     ? 'border-teal-500/50 bg-teal-500/10 text-teal-200 hover:bg-teal-500/20'
                     : pick.matched_deck
                     ? 'border-sky-500/50 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20'
                     : pick.top_rated_grp_id !== null
                     ? 'border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
-                    : 'border-white/15 bg-white/[0.03] text-neutral-400 hover:text-white';
+                    : 'rt-tab-unselected';
                   return (
                     <button
                       key={`${pick.pack_number}-${pick.pick_number}`}
@@ -933,8 +933,8 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                       onClick={() => setPoolView('before')}
                       className={`px-2.5 py-0.5 rounded-none border text-[11px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
                         poolView === 'before'
-                          ? 'border-teal-400/60 bg-teal-500/15 text-white'
-                          : 'border-white/15 bg-white/[0.03] text-neutral-400 hover:text-white'
+                          ? 'border-teal-400/70 bg-teal-500/25 text-teal-100 font-bold shadow-sm'
+                          : 'rt-tab-unselected'
                       }`}
                     >
                       Pool Before Pick
@@ -944,8 +944,8 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                       onClick={() => setPoolView('final')}
                       className={`px-2.5 py-0.5 rounded-none border text-[11px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
                         poolView === 'final'
-                          ? 'border-teal-400/60 bg-teal-500/15 text-white'
-                          : 'border-white/15 bg-white/[0.03] text-neutral-400 hover:text-white'
+                          ? 'border-teal-400/70 bg-teal-500/25 text-teal-100 font-bold shadow-sm'
+                          : 'rt-tab-unselected'
                       }`}
                     >
                       Final Pool
@@ -955,8 +955,8 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                       onClick={() => setPoolView('builder')}
                       className={`px-2.5 py-0.5 rounded-none border text-[11px] font-sans font-semibold uppercase tracking-wider cursor-pointer ${
                         poolView === 'builder'
-                          ? 'border-teal-400/60 bg-teal-500/15 text-white'
-                          : 'border-white/15 bg-white/[0.03] text-neutral-400 hover:text-white'
+                          ? 'border-teal-400/70 bg-teal-500/25 text-teal-100 font-bold shadow-sm'
+                          : 'rt-tab-unselected'
                       }`}
                     >
                       40-Card Build

@@ -316,7 +316,7 @@ export function FullMatchInfoModal({
           {/* Floating Close Button in Top-Right */}
           <button
             onClick={onClose}
-            className="absolute top-0 right-2 p-1.5 text-neutral-400 hover:text-white border border-white/10 hover:border-white/20 bg-neutral-900/60 hover:bg-neutral-800 transition-colors cursor-pointer z-30"
+            className="absolute top-0 right-2 p-1.5 text-neutral-400 hover:text-white border border-white/10 hover:border-white/20 rt-panel-inset hover:bg-neutral-800 transition-colors cursor-pointer z-30"
             title="Close Inspector (Esc)"
           >
             <X className="w-4 h-4" />
@@ -363,7 +363,7 @@ export function FullMatchInfoModal({
         {/* =========================================================================
             2. MAIN MODAL CONTAINER (BELOW THE FLOATING SECTION)
             ========================================================================= */}
-        <div className="w-full flex-1 border border-white/20 bg-neutral-950 shadow-2xl flex flex-col overflow-hidden min-h-0 relative z-20 rounded-none">
+        <div className="w-full flex-1 border border-white/20 rt-panel-solid shadow-2xl flex flex-col overflow-hidden min-h-0 relative z-20 rounded-none">
           {/* Ambient Background Card Art Crop */}
           {bgImageUrl && (
             <img
@@ -389,7 +389,7 @@ export function FullMatchInfoModal({
 
           <div className="flex-1 overflow-hidden grid grid-cols-12 min-h-0 relative z-10">
             {/* Column 1: Left Floating Match Specs Sidebar (Col-Span 3) */}
-            <div className="col-span-12 lg:col-span-3 flex flex-col gap-4 min-h-0 h-full overflow-y-auto custom-scrollbar p-4 sm:p-5 border-r border-white/10 bg-neutral-950/90">
+            <div className="col-span-12 lg:col-span-3 flex flex-col gap-4 min-h-0 h-full overflow-y-auto custom-scrollbar p-4 sm:p-5 border-r border-white/10 rt-panel-inset">
               {/* Brawl / Standard Brawl Commander Cards (Floating) */}
               {selectedMatch?.format_name && selectedMatch.format_name.toLowerCase().includes('brawl') && (
                 <div className="space-y-2 shrink-0 border-b border-white/10 pb-3.5">
@@ -628,13 +628,13 @@ export function FullMatchInfoModal({
                 </div>
 
                 {/* Top View Selector Switcher (Right Justified) */}
-                <div className="inline-flex items-center bg-white/[0.03] p-0.5 gap-0.5 shrink-0">
+                <div className="inline-flex items-center rt-panel-inset border border-white/10 p-0.5 gap-0.5 shrink-0">
                   <button
                     onClick={() => setSubTab('cards')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer border rounded-none ${
                       subTab === 'cards'
-                        ? 'bg-white/[0.12] text-white shadow-sm font-bold'
-                        : 'opacity-40 hover:opacity-90 hover:bg-white/[0.05] text-neutral-400'
+                        ? 'rt-tab-selected shadow-sm'
+                        : 'rt-tab-unselected'
                     }`}
                   >
                     <ListFilter className="w-3.5 h-3.5" />
@@ -642,10 +642,10 @@ export function FullMatchInfoModal({
                   </button>
                   <button
                     onClick={() => setSubTab('timeline')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-all cursor-pointer border rounded-none ${
                       subTab === 'timeline'
-                        ? 'bg-white/[0.12] text-white shadow-sm font-bold'
-                        : 'opacity-40 hover:opacity-90 hover:bg-white/[0.05] text-neutral-400'
+                        ? 'rt-tab-selected shadow-sm'
+                        : 'rt-tab-unselected'
                     }`}
                   >
                     <Clock className="w-3.5 h-3.5" />

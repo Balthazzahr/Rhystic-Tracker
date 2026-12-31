@@ -5,31 +5,45 @@ import { GlassSearchInput } from '../common';
 import CardImage from '../CardImage';
 import { ManaFontPip } from '../ManaFontPip';
 import { parseMtgaManaCost } from '../../utils/manaUtils';
-import { LeaderboardCategory } from './types';
+import { LeaderboardCategory, LeaderboardCategoryChanges, LeaderboardMove } from './types';
+import { LeaderboardMoveIndicator } from './LeaderboardMoveIndicator';
 import { useModalEscape } from '../../utils/modalStack';
 
 interface LeaderboardDetailModalProps {
   category: LeaderboardCategory | null;
   onClose: () => void;
   onShowCard?: (card: { name: string; grp_id?: number }, isCommander?: boolean) => void;
+  categoryChanges?: LeaderboardCategoryChanges | null;
+  changeSeq?: number;
 }
+
+const MODAL_ROW_HEIGHT = 60;
+const normalizeModalCardKey = (name: string) => name.trim().toLowerCase();
 
 export const LeaderboardDetailModal: React.FC<LeaderboardDetailModalProps> = ({
   category,
   onClose,
   onShowCard,
+  categoryChanges,
+  changeSeq = 0,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     setSearchQuery('');
-  }, [category]);
+  }, [category?.id]);
 
   useModalEscape(!!category, onClose, 10);
 
   if (!category) return null;
 
   const allItems = category.data || [];
+  const movesByCard = new Map<string, LeaderboardMove>();
+  (categoryChanges?.moves || []).forEach((move) => {
+    if (move.dropped) return;
+    movesByCard.set(normalizeModalCardKey(move.card_name), move);
+  });
+  const hasActiveMoves = movesByCard.size > 0 && searchQuery.trim().length === 0;
   const top3 = allItems.slice(0, 3);
   const rank3Value = top3[2]?.value ?? (top3[0]?.value ?? 0);
   const cleanQuery = searchQuery.toLowerCase().trim();
@@ -81,9 +95,9 @@ export const LeaderboardDetailModal: React.FC<LeaderboardDetailModalProps> = ({
         </div>
 
         {/* Main Modal Window */}
-        <div className="w-full h-[78vh] max-h-[800px] flex flex-col bg-neutral-950 border border-white/20 shadow-2xl overflow-hidden relative z-10">
+        <div className="w-full h-[78vh] max-h-[800px] flex flex-col rt-panel-solid border border-white/20 shadow-2xl overflow-hidden relative z-10">
           {/* Subheader banner inside window */}
-          <div className="px-5 py-2.5 border-b border-white/10 bg-white/[0.03] flex items-center justify-between gap-4 shrink-0">
+          <div className="px-5 py-2.5 border-b border-white/10 rt-panel-inset flex items-center justify-between gap-4 shrink-0">
             <GlassSearchInput
               className="flex-1 max-w-sm"
               placeholder={`Search all cards in ${category.title}...`}
@@ -110,15 +124,30 @@ export const LeaderboardDetailModal: React.FC<LeaderboardDetailModalProps> = ({
                 const isFirst = item.rank === 1;
                 const isSecond = item.rank === 2;
                 const isThird = item.rank === 3;
+                const move = hasActiveMoves ? movesByCard.get(normalizeModalCardKey(item.card_name)) : undefined;
+                const rankDelta = typeof move?.rank_delta === 'number' ? move.rank_delta : 0;
+                const valueDelta = typeof move?.value_delta === 'number' ? move.value_delta : 0;
+                const shiftPx = move?.is_new ? 34 : rankDelta * MODAL_ROW_HEIGHT;
+                const movedUp = Boolean(
+                  move && (move.is_new || rankDelta > 0 || (rankDelta === 0 && valueDelta > 0))
+                );
+                const rowAnimClass = move ? 'lb-row-move' : '';
+                const highlightClass = move
+                  ? (movedUp ? 'lb-row-highlight-up' : 'lb-row-highlight-down')
+                  : '';
+                const rowStyle = move
+                  ? ({ ['--lb-shift' as any]: `${shiftPx}px` } as React.CSSProperties)
+                  : undefined;
 
                 return (
                   <div
-                    key={`modal-${category.id}-${item.grp_id}-${item.rank}`}
+                    key={`modal-${category.id}-${item.grp_id}-${item.rank}-${move ? changeSeq : 0}`}
                     onClick={() => {
                       onClose();
                       if (onShowCard) onShowCard({ name: item.card_name, grp_id: item.grp_id }, false);
                     }}
-                    className={`flex items-center justify-between px-4 h-[60px] transition-colors cursor-pointer group shrink-0 ${
+                    style={rowStyle}
+                    className={`flex items-center justify-between px-4 h-[60px] transition-colors cursor-pointer group shrink-0 ${rowAnimClass} ${highlightClass} ${
                       isFirst
                         ? 'bg-amber-500/[0.04] hover:bg-amber-500/[0.08]'
                         : isSecond
@@ -130,19 +159,24 @@ export const LeaderboardDetailModal: React.FC<LeaderboardDetailModalProps> = ({
                     title="Click to inspect card details"
                   >
                     <div className="flex items-center gap-3.5 min-w-0 flex-1 mr-3">
-                      <div className="w-8 shrink-0 flex items-center justify-center">
-                        <span
-                          className={`text-xs font-mono font-bold ${
-                            isFirst
-                              ? 'text-amber-400'
-                              : isSecond
-                              ? 'text-slate-300'
-                              : isThird
-                              ? 'text-amber-500'
-                              : 'text-neutral-500'
-                          }`}
-                        >
-                          #{item.rank}
+                      <div className="w-14 shrink-0 flex items-center">
+                        <span className="w-8 shrink-0 flex items-center justify-center">
+                          <span
+                            className={`text-xs font-mono font-bold ${
+                              isFirst
+                                ? 'text-amber-400'
+                                : isSecond
+                                ? 'text-slate-300'
+                                : isThird
+                                ? 'text-amber-500'
+                                : 'text-neutral-500'
+                            }`}
+                          >
+                            #{item.rank}
+                          </span>
+                        </span>
+                        <span className="w-6 shrink-0 flex items-center justify-center">
+                          <LeaderboardMoveIndicator move={move} />
                         </span>
                       </div>
 
@@ -170,6 +204,15 @@ export const LeaderboardDetailModal: React.FC<LeaderboardDetailModalProps> = ({
                     </div>
 
                     <div className="shrink-0 flex items-center gap-2.5 text-right">
+                      {move && !move.is_new && valueDelta !== 0 && (
+                        <span
+                          className={`text-[10px] font-mono font-bold tabular-nums ${
+                            valueDelta > 0 ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          {valueDelta > 0 ? '+' : ''}{valueDelta}
+                        </span>
+                      )}
                       <span
                         className={`text-xs font-mono font-bold px-3 py-1 border tabular-nums ${
                           isFirst
@@ -191,7 +234,7 @@ export const LeaderboardDetailModal: React.FC<LeaderboardDetailModalProps> = ({
               /* Search View: Always display Top 3 Podium Benchmark + Search Matches */
               <div className="divide-y divide-white/5">
                 {/* Top 3 Podium Benchmark Header */}
-                <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-400 px-4 py-2 bg-white/[0.02] flex items-center justify-between border-b border-white/5">
+                <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-400 px-4 py-2 rt-panel-inset flex items-center justify-between border-b border-white/5">
                   <span>Top 3 Podium Benchmark</span>
                   <span className="text-[10px] text-neutral-500 font-normal">Baseline for comparison</span>
                 </div>

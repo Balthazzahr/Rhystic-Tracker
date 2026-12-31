@@ -138,9 +138,25 @@ pub struct CosmeticEquippedRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct CosmeticChangeRecord {
+    pub source: String,
+    #[serde(default)]
+    pub source_id: Option<String>,
+    #[serde(default)]
+    pub items: Vec<CosmeticEntryRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct CosmeticsUpdateRecord {
     pub items: Vec<CosmeticEntryRecord>,
     pub equipped: Option<CosmeticEquippedRecord>,
+    /// Individual reward/inventory changes reported in `InventoryInfo.Changes`,
+    /// including the source and event id for reward attribution.
+    #[serde(default)]
+    pub changes: Vec<CosmeticChangeRecord>,
+    /// `InventoryInfo.SeqId` used to deduplicate replayed log lines.
+    #[serde(default)]
+    pub seq_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -1623,8 +1639,7 @@ pub fn extract_cosmetics_update(v: &serde_json::Value) -> Option<CosmeticsUpdate
     let cos = inv
         .and_then(|i| i.get("Cosmetics").or_else(|| i.get("cosmetics")))
         .or_else(|| v.get("Cosmetics").or_else(|| v.get("cosmetics")))
-        .or_else(|| payload.get("Cosmetics").or_else(|| payload.get("cosmetics")))?;
-    let obj = cos.as_object()?;
+        .or_else(|| payload.get("Cosmetics").or_else(|| payload.get("cosmetics")));
     let clean = |raw: Option<&serde_json::Value>, max: usize| -> Option<String> {
         raw.and_then(|v| v.as_str())
             .map(|s| s.trim().to_string())
@@ -1638,67 +1653,167 @@ pub fn extract_cosmetics_update(v: &serde_json::Value) -> Option<CosmeticsUpdate
             .unwrap_or(0)
             .clamp(0, 1_000_000) as i32
     };
-    let mut items = Vec::new();
-    let mut add = |kind: &str, id: Option<String>, item: &serde_json::Value, art_id: Option<u32>, variant: Option<String>, name: Option<String>, category: Option<String>, loc_key: Option<String>| {
-        let Some(item_id) = id else { return };
-        let mut explicit_grp_ids = Vec::new();
-        if let Some(arr) = item.get("ExplicitGrpIds").and_then(|v| v.as_array()) {
-            for g in arr {
-                if let Some(gid) = g.as_u64() {
-                    if gid > 0 && gid < 10_000_000 {
-                        explicit_grp_ids.push(gid as u32);
+    let parse_container = |container: &serde_json::Value, out: &mut Vec<CosmeticEntryRecord>| {
+        let Some(map) = container.as_object() else { return };
+        for (list_key, kind) in [
+            ("ArtStyles", "style"),
+            ("Avatars", "avatar"),
+            ("Pets", "pet"),
+            ("Sleeves", "sleeve"),
+            ("Emotes", "emote"),
+            ("Titles", "title"),
+        ] {
+            let Some(arr) = map.get(list_key).and_then(|v| v.as_array()) else { continue };
+            for item in arr {
+                let id = clean(item.get("Id").or_else(|| item.get("id")), 160);
+                let Some(item_id) = id else { continue };
+                let art_id = if kind == "style" {
+                    item.get("ArtId").and_then(|v| v.as_u64()).filter(|n| *n <= 10_000_000).map(|n| n as u32)
+                } else {
+                    None
+                };
+                let variant = match kind {
+                    "style" | "pet" => clean(item.get("Variant"), 40),
+                    _ => None,
+                };
+                let name = match kind {
+                    "pet" => clean(item.get("Name"), 160),
+                    "title" => clean(item.get("InternalName"), 160),
+                    _ => None,
+                };
+                let category = if kind == "emote" { clean(item.get("Category"), 120) } else { None };
+                let loc_key = if kind == "title" { clean(item.get("LocKey"), 200) } else { None };
+                let mut explicit_grp_ids = Vec::new();
+                if let Some(arr) = item.get("ExplicitGrpIds").and_then(|v| v.as_array()) {
+                    for g in arr {
+                        if let Some(gid) = g.as_u64() {
+                            if gid > 0 && gid < 10_000_000 {
+                                explicit_grp_ids.push(gid as u32);
+                            }
+                        }
                     }
                 }
+                out.push(CosmeticEntryRecord {
+                    kind: kind.to_string(),
+                    item_id,
+                    art_id,
+                    variant,
+                    name,
+                    category,
+                    loc_key,
+                    explicit_grp_ids,
+                    acquisition_flags: flags(item),
+                });
             }
         }
-        items.push(CosmeticEntryRecord {
-            kind: kind.to_string(),
-            item_id,
-            art_id,
-            variant,
-            name,
-            category,
-            loc_key,
-            explicit_grp_ids,
-            acquisition_flags: flags(item),
-        });
     };
 
-    for (list_key, kind) in [
-        ("ArtStyles", "style"),
-        ("Avatars", "avatar"),
-        ("Pets", "pet"),
-        ("Sleeves", "sleeve"),
-        ("Emotes", "emote"),
-        ("Titles", "title"),
-    ] {
-        let Some(arr) = obj.get(list_key).and_then(|v| v.as_array()) else { continue };
-        for item in arr {
-            let id = clean(item.get("Id").or_else(|| item.get("id")), 160);
-            let art_id = if kind == "style" {
-                item.get("ArtId").and_then(|v| v.as_u64()).filter(|n| *n <= 10_000_000).map(|n| n as u32)
-            } else {
-                None
-            };
-            let variant = match kind {
-                "style" | "pet" => clean(item.get("Variant"), 40),
-                _ => None,
-            };
-            let name = match kind {
-                "pet" => clean(item.get("Name"), 160),
-                "title" => clean(item.get("InternalName"), 160),
-                _ => None,
-            };
-            let category = if kind == "emote" { clean(item.get("Category"), 120) } else { None };
-            let loc_key = if kind == "title" { clean(item.get("LocKey"), 200) } else { None };
-            add(kind, id, item, art_id, variant, name, category, loc_key);
+    let mut items = Vec::new();
+    if let Some(cos) = cos {
+        parse_container(cos, &mut items);
+    }
+
+    let mut changes = Vec::new();
+    let changes_val = inv
+        .and_then(|i| i.get("Changes").or_else(|| i.get("changes")))
+        .or_else(|| payload.get("Changes").or_else(|| payload.get("changes")))
+        .or_else(|| v.get("Changes").or_else(|| v.get("changes")));
+    if let Some(arr) = changes_val.and_then(|c| c.as_array()) {
+        for change in arr {
+            let Some(change_obj) = change.as_object() else { continue };
+            let source = clean(
+                change_obj.get("Source").or_else(|| change_obj.get("source")),
+                120,
+            )
+            .unwrap_or_else(|| "Unknown".to_string());
+            let source_id = clean(
+                change_obj.get("SourceId").or_else(|| change_obj.get("sourceId")),
+                160,
+            );
+            let mut change_items = Vec::new();
+            parse_container(change, &mut change_items);
+            if !change_items.is_empty() {
+                change_items.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.item_id.cmp(&b.item_id)));
+                changes.push(CosmeticChangeRecord {
+                    source,
+                    source_id,
+                    items: change_items,
+                });
+            }
         }
     }
-    if items.is_empty() {
+
+    let seq_id = inv
+        .and_then(|i| i.get("SeqId").or_else(|| i.get("seqId")))
+        .or_else(|| payload.get("SeqId").or_else(|| payload.get("seqId")))
+        .and_then(|v| v.as_i64());
+
+    if items.is_empty() && changes.is_empty() {
         return None;
     }
     items.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.item_id.cmp(&b.item_id)));
-    Some(CosmeticsUpdateRecord { items, equipped: None })
+    Some(CosmeticsUpdateRecord {
+        items,
+        equipped: None,
+        changes,
+        seq_id,
+    })
+}
+
+/// Map an `InventoryInfo.Changes[].Source` value to a human-readable reward
+/// label. Returns `None` for purchases/redemptions and unrecognised sources.
+pub fn cosmetic_change_reward_label(source: &str) -> Option<&'static str> {
+    let s = source.trim().to_ascii_lowercase();
+    if s.is_empty() {
+        return None;
+    }
+    if s.contains("purchase")
+        || s.contains("store")
+        || s.contains("redeem")
+        || s.contains("voucher")
+        || s.contains("code")
+    {
+        return None;
+    }
+    if s.contains("daily") && (s.contains("win") || s.contains("reward")) {
+        return Some("Daily Win");
+    }
+    if s.contains("weekly") && (s.contains("win") || s.contains("reward")) {
+        return Some("Weekly Win");
+    }
+    if s.contains("mastery") && (s.contains("reward") || s.contains("level")) {
+        return Some("Mastery Reward");
+    }
+    if s.contains("ranked") && s.contains("reward") {
+        return Some("Ranked Season Reward");
+    }
+    if s.contains("achievement") && s.contains("reward") {
+        return Some("Achievement Reward");
+    }
+    if s.contains("event") && s.contains("reward") {
+        return Some("In-Game Reward");
+    }
+    if s.contains("reward") && !s.contains("entry") {
+        return Some("In-Game Reward");
+    }
+    None
+}
+
+/// Stable dedupe key for a log-derived cosmetic reward change.
+pub fn cosmetic_change_reward_key(seq_id: Option<i64>, change: &CosmeticChangeRecord) -> String {
+    let items_fp = change
+        .items
+        .iter()
+        .map(|c| format!("{}:{}", c.kind, c.item_id))
+        .collect::<Vec<_>>()
+        .join("|");
+    format!(
+        "igr:log:{}:{}:{}:{}",
+        seq_id.map(|v| v.to_string()).unwrap_or_else(|| "0".to_string()),
+        change.source.trim(),
+        change.source_id.as_deref().unwrap_or("").trim(),
+        items_fp
+    )
 }
 
 pub fn extract_booster_opening(v: &serde_json::Value) -> Option<BoosterOpeningRecord> {
@@ -2700,6 +2815,32 @@ mod tests {
             }
             other => panic!("expected compound inventory+cosmetics, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn test_extract_cosmetics_changes_reward() {
+        let line = r#"{"Course":{"InternalEventName":"MWM_SlowStartBrawl_20261229"},"InventoryInfo":{"SeqId":12,"Changes":[{"Source":"EventReward","SourceId":"71ce18c3-5567-4973-9d54-83c1ca37e0e2","ArtStyles":[{"Type":"ArtStyle","Id":"460004.DA","ArtId":460004,"Variant":"DA"}],"Avatars":[],"Sleeves":[],"Pets":[],"Emotes":[],"Titles":[],"GrantedCards":[]}],"Gold":90110,"Cosmetics":{"ArtStyles":[{"Type":"ArtStyle","Id":"460004.DA","ArtId":460004,"Variant":"DA","ExplicitGrpIds":[]}]}}}"#;
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        let cos = extract_cosmetics_update(&v).expect("cosmetics update");
+        assert_eq!(cos.seq_id, Some(12));
+        assert_eq!(cos.items.len(), 1);
+        assert_eq!(cos.changes.len(), 1);
+        let change = &cos.changes[0];
+        assert_eq!(change.source, "EventReward");
+        assert_eq!(change.source_id.as_deref(), Some("71ce18c3-5567-4973-9d54-83c1ca37e0e2"));
+        assert_eq!(change.items.len(), 1);
+        assert_eq!(change.items[0].kind, "style");
+        assert_eq!(change.items[0].item_id, "460004.DA");
+        assert_eq!(change.items[0].art_id, Some(460004));
+        assert_eq!(change.items[0].variant.as_deref(), Some("DA"));
+        assert_eq!(cosmetic_change_reward_label("EventReward"), Some("In-Game Reward"));
+        assert_eq!(cosmetic_change_reward_label("DailyReward"), Some("Daily Win"));
+        assert_eq!(cosmetic_change_reward_label("StorePurchase"), None);
+        assert_eq!(cosmetic_change_reward_label("CosmeticPurchase"), None);
+        assert_eq!(
+            cosmetic_change_reward_key(Some(12), change),
+            "igr:log:12:EventReward:71ce18c3-5567-4973-9d54-83c1ca37e0e2:style:460004.DA"
+        );
     }
 
 }

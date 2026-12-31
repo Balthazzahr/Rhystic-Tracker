@@ -85,9 +85,9 @@ export function CustomDropdown({ options, value, onChange, palette }: CustomDrop
         ref={triggerRef}
         type="button"
         onClick={open}
-        className="w-full mt-1 px-3 py-1.5 text-xs font-semibold rounded-none border flex items-center justify-between transition-all hover:bg-white/5"
+        className="w-full mt-1 px-3 py-1.5 text-sm font-semibold rounded-none border flex items-center justify-between transition-all hover:bg-white/5"
         style={{
-          backgroundColor: palette?.mantle || '#12141A',
+          backgroundColor: 'var(--rt-panel)',
           color: palette?.text || '#F8FAFC',
           borderColor: palette?.border || '#2A2F3D',
         }}
@@ -99,13 +99,13 @@ export function CustomDropdown({ options, value, onChange, palette }: CustomDrop
       {isOpen && pos && createPortal(
         <div
           data-rt-dropdown-menu
-          className="fixed z-[200] rounded-none border shadow-2xl py-1 max-h-64 overflow-y-auto custom-scrollbar bg-neutral-950 border-white/20"
+          className="fixed z-[200] rounded-none border shadow-2xl py-1 max-h-64 overflow-y-auto custom-scrollbar rt-panel-solid border-white/20"
           style={{
             top: pos.top,
             left: pos.left,
             width: pos.width,
             maxWidth: Math.min(pos.width, window.innerWidth - 16),
-            backgroundColor: palette?.surface || '#1A1D24',
+            backgroundColor: 'var(--rt-panel-solid)',
             borderColor: palette?.border || '#2A2F3D',
             boxShadow: '0 12px 32px rgba(0,0,0,0.6)',
           }}
@@ -120,14 +120,14 @@ export function CustomDropdown({ options, value, onChange, palette }: CustomDrop
                   onChange(opt.value);
                   setIsOpen(false);
                 }}
-                className="w-full text-left px-3 py-2 text-xs font-medium transition-colors hover:bg-white/10 flex items-center justify-between"
+                className="w-full text-left px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 flex items-center justify-between"
                 style={{
                   color: isSelected ? (palette?.accent || '#38BDF8') : (palette?.text || '#F8FAFC'),
                   backgroundColor: isSelected ? `${palette?.accent || '#38BDF8'}15` : 'transparent',
                 }}
               >
                 <span>{opt.label}</span>
-                {isSelected && <span className="text-[10px] font-mono">✓</span>}
+                {isSelected && <span className="text-[12px] font-mono">✓</span>}
               </button>
             );
           })}

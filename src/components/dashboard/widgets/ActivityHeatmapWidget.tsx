@@ -108,7 +108,7 @@ export const ActivityHeatmapWidget: React.FC<WidgetProps> = React.memo(({
               </span>
 
               {/* Intensity Pillar / Height Bar */}
-              <div className="w-full flex-1 my-1.5 bg-black/40 flex flex-col justify-end p-0.5 border border-white/5 min-h-[50px]">
+              <div className="w-full flex-1 my-1.5 rt-panel-inset flex flex-col justify-end p-0.5 border border-white/5 min-h-[50px]">
                 <div
                   className="w-full transition-all duration-500"
                   style={{

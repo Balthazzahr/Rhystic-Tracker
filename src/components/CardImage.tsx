@@ -272,7 +272,7 @@ export const CardImage = React.memo(function CardImage({ name, version = 'art_cr
           onError={retry}
         />
       ) : failed ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center bg-neutral-950 border border-white/10 select-none">
+        <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center rt-panel-inset border border-white/10 select-none">
           <div className={`${version === 'normal' ? 'w-10 h-10 mb-2' : 'w-4 h-4'} text-neutral-500/70 flex items-center justify-center`}>
             <RhysticIcon className="w-full h-full" />
           </div>

@@ -839,7 +839,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
         <div className="flex items-center gap-2 flex-wrap">
           <div
-            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-neutral-950/85 border border-white/10 rounded-none"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rt-panel border border-white/10 rounded-none"
             title="Cached 17Lands Public Dataset (CC BY 4.0)"
           >
             {activeDataset ? (
@@ -904,7 +904,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
         <div className="w-full space-y-2.5 pb-4">
           {/* Contextual notification banner (only shown when there is a status/error message) */}
           {(ratingsMessage || errorMsg) && (
-            <div className="flex items-center justify-between gap-3 px-3 py-1.5 bg-neutral-950/90 border border-white/15 rounded-none text-xs font-mono">
+            <div className="flex items-center justify-between gap-3 px-3 py-1.5 rt-panel border border-white/15 rounded-none text-xs font-mono">
               <div className="flex items-center gap-3 flex-wrap">
                 {ratingsMessage && <span className="text-teal-300">{ratingsMessage}</span>}
                 {errorMsg && <span className="text-rose-400">{errorMsg}</span>}
@@ -925,7 +925,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
           {/* 1. Compact Test Controls — STRICTLY Test Environment Only, auto-tucks to 1-line bar on Start */}
           {isTestEnv && (
-            <section className="bg-neutral-950/90 border border-purple-500/35 rounded-none px-3.5 py-2 space-y-2">
+            <section className="rt-panel border border-purple-500/35 rounded-none px-3.5 py-2 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
@@ -997,7 +997,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setTestControlsExpanded((v) => !v)}
-                    className="ml-1 px-2 py-0.5 rounded-none border border-white/15 bg-white/[0.02] hover:bg-white/[0.07] text-[11px] font-mono uppercase tracking-wider text-neutral-300 hover:text-white cursor-pointer"
+                    className="ml-1 px-2 py-0.5 rounded-none border border-white/15 rt-panel-elevated hover:bg-white/[0.08] text-[11px] font-mono uppercase tracking-wider text-neutral-300 hover:text-white cursor-pointer"
                   >
                     {testControlsExpanded ? 'Hide Options' : 'Options ▾'}
                   </button>
@@ -1022,8 +1022,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                             title={sc.summary}
                             className={`px-2.5 py-0.5 rounded-none border text-xs font-mono transition-colors cursor-pointer ${
                               active
-                                ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
-                                : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200'
+                                ? 'rt-tab-selected shadow-sm'
+                                : 'rt-tab-unselected'
                             }`}
                           >
                             {sc.label}
@@ -1059,8 +1059,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                             title={m.detail}
                             className={`px-2.5 py-0.5 rounded-none border text-xs font-mono transition-colors cursor-pointer ${
                               active
-                                ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
-                                : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200'
+                                ? 'rt-tab-selected shadow-sm'
+                                : 'rt-tab-unselected'
                             }`}
                           >
                             {m.label}
@@ -1093,7 +1093,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
           )}
 
           {/* 3. Current Draft Section */}
-          <section className="bg-neutral-950/85 border border-white/10 rounded-none px-4 py-3 space-y-3">
+          <section className="rt-panel border border-white/10 rounded-none px-4 py-3 space-y-3">
             <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/10 flex-wrap">
               <div className="flex items-center gap-4 flex-wrap">
                 <h2 className="text-xs font-sans font-bold uppercase tracking-wider text-neutral-200">
@@ -1134,8 +1134,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     onClick={() => setCompletedTab('builder')}
                     className={`px-3 py-1 rounded-none border text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer ${
                       completedTab === 'builder'
-                        ? 'border-teal-400/70 bg-teal-500/15 text-teal-200'
-                        : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-white'
+                        ? 'border-teal-400/70 bg-teal-500/25 text-teal-100 font-bold shadow-sm'
+                        : 'rt-tab-unselected'
                     }`}
                   >
                     40-Card Deck Builder
@@ -1145,8 +1145,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     onClick={() => setCompletedTab('pool')}
                     className={`px-3 py-1 rounded-none border text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer ${
                       completedTab === 'pool'
-                        ? 'border-white/50 bg-white/[0.12] text-white'
-                        : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-white'
+                        ? 'rt-tab-selected shadow-sm'
+                        : 'rt-tab-unselected'
                     }`}
                   >
                     Full Pool ({pool.length})
@@ -1170,8 +1170,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   title="Rate cards using All Decks win rates across every archetype"
                   className={`px-2.5 py-0.5 rounded-none border text-xs font-mono cursor-pointer ${
                     effectiveColorFilter === 'ALL'
-                      ? 'border-white/50 bg-white/[0.12] text-white font-semibold'
-                      : 'border-white/15 bg-white/[0.02] text-neutral-400 hover:text-neutral-200'
+                      ? 'rt-tab-selected shadow-sm'
+                      : 'rt-tab-unselected'
                   }`}
                 >
                   All Decks
@@ -1190,8 +1190,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       title={`Detected from your pool (${ep.pool_matches} cards). Click to rate this pack specifically for ${ep.pair} decks.`}
                       className={`px-2.5 py-0.5 rounded-none border text-xs font-mono inline-flex items-center gap-1 cursor-pointer ${
                         active
-                          ? 'border-teal-400/60 bg-teal-500/15 text-teal-200 font-semibold'
-                          : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
+                          ? 'border-teal-400/70 bg-teal-500/25 text-teal-100 font-bold shadow-sm'
+                          : 'rt-tab-unselected'
                       }`}
                     >
                       <ManaPip symbol={ep.pair[0]} size={13} />
@@ -1217,7 +1217,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   type="button"
                   onClick={() => setShowAllPairsPicker((v) => !v)}
                   title="Manually pick any colour pair to rate this pack for (useful when pivoting colours)"
-                  className="px-2.5 py-0.5 rounded-none border border-white/15 bg-white/[0.02] hover:bg-white/[0.06] text-neutral-300 text-[11px] font-mono uppercase cursor-pointer"
+                  className="px-2.5 py-0.5 rounded-none border border-white/15 rt-panel-elevated hover:bg-white/[0.08] text-neutral-300 text-[11px] font-mono uppercase cursor-pointer"
                 >
                   {showAllPairsPicker ? 'Close Pairs' : 'Choose Pair ▾'}
                 </button>
@@ -1250,8 +1250,8 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       }}
                       className={`px-2 py-0.5 rounded-none border text-xs font-mono inline-flex items-center gap-1 cursor-pointer ${
                         isPinned
-                          ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
-                          : 'border-white/15 bg-white/[0.02] text-neutral-300 hover:bg-white/[0.06]'
+                          ? 'border-amber-400/70 bg-amber-500/25 text-amber-100 font-bold shadow-sm'
+                          : 'rt-tab-unselected'
                       }`}
                     >
                       <ManaPip symbol={pair[0]} size={13} />
@@ -1400,7 +1400,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                             className={`border ${st.box} rounded-none overflow-hidden flex items-stretch min-w-0 cursor-pointer transition-colors`}
                           >
                             {/* Left: Landscape Cropped Card Art */}
-                            <div className="w-[116px] sm:w-[132px] min-h-[86px] shrink-0 border-r border-white/10 bg-neutral-900 overflow-hidden">
+                            <div className="w-[116px] sm:w-[132px] min-h-[86px] shrink-0 border-r border-white/10 rt-panel-inset overflow-hidden">
                               <CardImage
                                 name={sp.cardName}
                                 version="art_crop"
@@ -1479,7 +1479,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   );
                 })()
               ) : (
-                <div className="px-3 py-2 bg-white/[0.02] border border-white/10 rounded-none flex items-center justify-between gap-3 flex-wrap text-xs">
+                <div className="px-3 py-2 rt-panel-elevated border border-white/10 rounded-none flex items-center justify-between gap-3 flex-wrap text-xs">
                   <span className="font-sans text-neutral-300">
                     <strong className="font-mono text-amber-300">No 17Lands public data yet</strong>{' '}
                     for {draftState?.set_code || 'this set'}. Click{' '}
@@ -1893,7 +1893,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                   className={`px-1.5 py-0 font-mono text-[10px] uppercase border ${
                                     t.has_anchor
                                       ? 'border-teal-400/50 bg-teal-500/15 text-teal-200'
-                                      : 'border-white/20 bg-white/[0.05] text-neutral-200'
+                                      : 'rt-tab-selected shadow-sm'
                                   }`}
                                 >
                                   {t.name}
@@ -2007,7 +2007,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
           </section>
 
           {/* 4. Past Drafts & Pick-by-Pick Replay (auto-collapses during active draft to maximize vertical space) */}
-          <section className="bg-neutral-950/85 border border-white/10 rounded-none">
+          <section className="rt-panel border border-white/10 rounded-none">
             <button
               type="button"
               onClick={() => setPastDraftsExpanded((v) => !v)}
@@ -2121,7 +2121,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                 ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
                                 : item.match_wins < item.match_losses
                                 ? 'border-rose-400/50 bg-rose-500/15 text-rose-300'
-                                : 'border-white/20 bg-white/[0.05] text-neutral-200'
+                                : 'rt-tab-selected shadow-sm'
                             }`}
                           >
                             {item.match_wins}–{item.match_losses}
@@ -2188,7 +2188,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
           {/* 5. Collapsible Event Trace — STRICTLY Test Environment Only, at bottom of page */}
           {isTestEnv && (
-            <section className="bg-neutral-950/90 border border-purple-500/35 rounded-none">
+            <section className="rt-panel border border-purple-500/35 rounded-none">
               <button
                 type="button"
                 onClick={() => setTraceExpanded((v) => !v)}
