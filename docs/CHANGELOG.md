@@ -15,7 +15,7 @@ All notable changes to Rhystic Tracker are documented here.
 
 ### 🛠️ Quality
 - Added regression tests for repeated identical pack capture, fresh-update filtering, and completed-quest updates without panic.
-- **464 tests passing** (`193` library + `8` helper + `263` app); version metadata and AUR recipes updated to `2.4.1`.
+- **464 tests passing** (`193` library + `8` helper + `263` app); version metadata updated to `2.4.1`.
 
 ## [2.4.0] - 2027-01-01 — 🃏 Card Inspector Overhaul & Community Feedback
 
@@ -58,7 +58,7 @@ All notable changes to Rhystic Tracker are documented here.
 - Allowed Scryfall links in the external URL allowlist.
 - Updated test-environment tray icon to use the test icon variant.
 - **461 tests passing** (192 lib + 8 helper + 261 app); new regression coverage for Card Inspector stats, DB indexes, pack repair, latest standard expansions and draft rating fallback.
-- Added production 1920×1080 **Card Inspector** screenshot; updated README, User Manual, Changelog, AUR recipes and one-time v2.4.0 What's New modal.
+- Added production 1920×1080 **Card Inspector** screenshot; updated README, User Manual, Changelog and one-time v2.4.0 What's New modal.
 
 ## [2.3.0] - 2026-12-31 — ✨ A New Look & Live Leaderboards
 
@@ -223,7 +223,7 @@ All notable changes to Rhystic Tracker are documented here.
 - **Deck Tracker Overlay Usability (Linux)**: Dedicated overlay capability permissions, reliable drag handle, resize grips, clamped persisted position/size, always-on-top reassertion, and GTK `Utility` hint so Hyprland/tiling WMs float the overlay.
 
 ### 📦 Packaging & Documentation
-- Linux release tarball, `install.sh`, and both AUR PKGBUILDs now include `rhystic-memread`.
+- Linux release tarball and `install.sh` now include `rhystic-memread`.
 - Updated **User Manual & Setup Guide** with Live Library Sync setup, safety, privacy, snapshot rollback, and alternate-printing behavior.
 - Updated **README**, **Project Specification**, **Architecture**, and **Roadmap** for v1.10.0.
 
@@ -818,9 +818,6 @@ All notable changes to Rhystic Tracker are documented here.
   - Updated the GitHub Actions Linux release build step to compile via `npx @tauri-apps/cli build --no-bundle --features production-env`.
   - Fixes the `Could not connect to localhost: Connection refused` error by ensuring the Vite frontend bundle is embedded directly into the binary.
   - Standardized environment variables (`GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 RHYSTIC_ENV=production`) in the `.desktop` launcher created by `install.sh`.
-- **Arch Linux AUR Packaging (Resolves #12)**:
-  - Added official `PKGBUILD` and `.SRCINFO` recipes in `packaging/aur/` for both `rhystic-tracker-bin` and `rhystic-tracker-git`.
-  - Added an automated AUR deployment step to the release workflow.
 
 ---
 

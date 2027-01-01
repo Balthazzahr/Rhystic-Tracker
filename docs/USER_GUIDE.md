@@ -144,12 +144,8 @@ curl -sSL https://raw.githubusercontent.com/Balthazzahr/Rhystic-Tracker/main/ins
 
 The installer copies `rhystic-tracker` (and `rhystic-memread` on Linux) to `~/.local/bin/`, installs icons into `~/.local/share/icons/hicolor/512x512/apps/`, creates an XDG desktop entry with `GDK_BACKEND=x11` and `WEBKIT_DISABLE_COMPOSITING_MODE=1`, and refreshes desktop/icon caches.
 
-### Arch Linux (AUR)
-```bash
-yay -S rhystic-tracker-bin      # pre-compiled release binary
-# or
-yay -S rhystic-tracker-git      # build from latest git
-```
+### Arch Linux / Omarchy
+Rhystic Tracker is **not currently published on the AUR**. Use the one-line installer above, download the Linux archive from GitHub Releases below, or build from source.
 
 ### Manual GitHub Release Downloads
 - **Linux (`x86_64`)**: download `rhystic-tracker-linux-x86_64.tar.gz`, extract, and run `./install.sh`.
