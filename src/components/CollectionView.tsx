@@ -33,7 +33,11 @@ import { CollectionCompletionPanel } from './CollectionCompletionPanel';
 
 interface CollectionViewProps {
   palette: any;
-  onShowCard: (card: { name: string; grp_id?: number }, isCommander: boolean) => void;
+  onShowCard: (
+    card: { name: string; grp_id?: number },
+    isCommander: boolean,
+    list?: any[]
+  ) => void;
   refreshTrigger?: number;
 }
 
@@ -360,6 +364,10 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
   const totalPages = Math.max(1, Math.ceil(cards.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const displayedCards = cards.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const cardNavList = displayedCards.map((c) => ({
+    name: c.name || `Unknown Card (#${c.grp_id})`,
+    grp_id: c.grp_id,
+  }));
 
   useEffect(() => {
     // In table view, pageSize is fixed at 100 so we can fetch immediately.
@@ -578,7 +586,7 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
     return (
       <button
         key={`${card.grp_id}-${styleRev}-${activePrinting?.setCode || ''}-${activePrinting?.collectorNumber || ''}`}
-        onClick={() => onShowCard({ name: cardName, grp_id: card.grp_id }, false)}
+        onClick={() => onShowCard({ name: cardName, grp_id: card.grp_id }, false, cardNavList)}
         className="group relative rounded-[6px] overflow-hidden text-left transition-shadow hover:shadow-xl hover:ring-2 theme-ring shrink-0"
         style={{ width: cardW, height: cardH }}
         title={cardName}
@@ -589,6 +597,7 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
               name={card.name}
               version={isOwned ? 'normal' : 'small'}
               printing={activePrinting}
+              placeholder={card}
               alt={cardName}
               className="absolute inset-0 w-full h-full object-contain"
             />
@@ -631,13 +640,14 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
             <div
               onClick={(e) => {
                 e.stopPropagation();
-                onShowCard({ name: cardName, grp_id: card.grp_id }, false);
+                onShowCard({ name: cardName, grp_id: card.grp_id }, false, cardNavList);
               }}
               className="w-7 h-7 border border-white/10 overflow-hidden shrink-0 cursor-zoom-in transition-all duration-150 hover:scale-125 hover:brightness-110 hover:border-white/50 z-10 bg-neutral-900 shadow-sm"
             >
               <CardImage
                 name={cardName}
                 version="art_crop"
+                placeholder={card}
                 alt={cardName}
                 className="w-full h-full object-cover"
               />
@@ -1220,7 +1230,7 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
           renderRow={(card) => (
             <div
               key={card.grp_id}
-              onClick={() => onShowCard({ name: card.name || `Unknown Card (#${card.grp_id})`, grp_id: card.grp_id }, false)}
+              onClick={() => onShowCard({ name: card.name || `Unknown Card (#${card.grp_id})`, grp_id: card.grp_id }, false, cardNavList)}
               className="flex items-center py-2 px-4 transition-colors cursor-pointer group hover:bg-white/[0.04]"
             >
               {visibleColumns.map((col) => {
@@ -1271,7 +1281,10 @@ function CollectionView({ palette, onShowCard, refreshTrigger }: CollectionViewP
         </>
       )}
       {collectionTab === 'completion' && (
-        <CollectionCompletionPanel palette={palette} onShowCard={(card) => onShowCard(card, false)} />
+        <CollectionCompletionPanel
+          palette={palette}
+          onShowCard={(card, isCommander, list) => onShowCard(card, false, list)}
+        />
       )}
 
       {/* 3. ADVANCED FILTERS MODAL */}

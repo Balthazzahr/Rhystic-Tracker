@@ -87,7 +87,11 @@ interface PackOpening {
 
 interface PackOpeningsViewProps {
   palette: any;
-  onShowCard?: (card: { name: string; grp_id?: number }) => void;
+  onShowCard?: (
+    card: { name: string; grp_id?: number },
+    isCommander?: boolean,
+    list?: any[]
+  ) => void;
   onOpenCosmetic?: (target: CosmeticRewardFocusTarget) => void;
 }
 
@@ -112,6 +116,18 @@ const RARITY: Record<number, { label: string; color: string }> = {
   4: { label: 'Rare', color: '#D4AF37' },
   5: { label: 'Mythic', color: '#F97316' },
 };
+
+// Subtle rarity borders for history card tiles; commons/lands keep the default.
+const rarityCardBorderClass = (rarity?: number): string => {
+  if (rarity === 5) return 'border-orange-500/35';
+  if (rarity === 4) return 'border-amber-400/35';
+  if (rarity === 3) return 'border-sky-400/35';
+  return 'border-white/10';
+};
+
+// History card strips read left-to-right: mythics, rares, uncommons, then commons.
+const sortCardsByRarity = (cards: PackCard[]): PackCard[] =>
+  [...cards].sort((a, b) => (b.rarity || 0) - (a.rarity || 0));
 
 const WHEEL_REWARD_LABELS: Record<string, string> = {
   uncommon_wildcard: 'Uncommon Wildcard',
@@ -2074,16 +2090,23 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                               key={`${card.grp_id}-${idx}`}
                               type="button"
                               onClick={() =>
-                                onShowCard?.({
-                                  name: card.name || `Card #${card.grp_id}`,
-                                  grp_id: card.grp_id,
-                                })
+                                onShowCard?.(
+                                  {
+                                    name: card.name || `Card #${card.grp_id}`,
+                                    grp_id: card.grp_id,
+                                  },
+                                  false,
+                                  stats.topPulls.slice(0, 12).map(({ card: tc }: any) => ({
+                                    name: tc.name || `Card #${tc.grp_id}`,
+                                    grp_id: tc.grp_id,
+                                  }))
+                                )
                               }
                               title={`Open ${card.name || `Card #${card.grp_id}`} in Card Inspector${wrPct != null ? ` · 17Lands GIH WR: ${wrPct.toFixed(1)}%` : ''}`}
                               className={`flex items-center gap-2 min-w-0 border p-1.5 text-left cursor-pointer transition-colors rounded-none ${rarityBoxClass}`}
                             >
                               <div className="w-9 h-12 overflow-hidden shrink-0 border border-white/15">
-                                <CardImage name={card.name || `Card #${card.grp_id}`} version="art_crop" alt={card.name || ''} className="w-full h-full object-cover" />
+                                <CardImage name={card.name || `Card #${card.grp_id}`} version="art_crop" placeholder={card} alt={card.name || ''} className="w-full h-full object-cover" />
                               </div>
                               <div className="min-w-0 flex-1">
                                 <span className="block text-[11px] font-sans font-semibold truncate" style={{ color: r.color }} title={card.name || ''}>
@@ -2231,14 +2254,15 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                     ) : null;
                   if (entry.kind === 'pack') {
                     const o = entry.opening;
-                    const rareMythicCards = o.cards.filter((c) => (c.rarity || 0) >= 4);
-                    const duplicateCards = o.cards.filter((c) => !c.added_to_inventory);
+                    const sortedCards = sortCardsByRarity(o.cards);
+                    const rareMythicCards = sortedCards.filter((c) => (c.rarity || 0) >= 4);
+                    const duplicateCards = sortedCards.filter((c) => !c.added_to_inventory);
                     const top =
                       filter === 'hits'
                         ? rareMythicCards
                         : filter === 'duplicates'
                           ? duplicateCards
-                          : o.cards;
+                          : sortedCards;
                     const firstCount = o.cards.filter((c) => c.is_first).length;
                     const code = openingSetCode(o) || rareMythicCards.find((c) => c.set_code || c.card_set_code)?.set_code || rareMythicCards.find((c) => c.card_set_code)?.card_set_code || o.cards.find((c) => c.set_code || c.card_set_code)?.set_code || o.cards.find((c) => c.card_set_code)?.card_set_code || '';
                     const duplicateCount = duplicateCountOf(o);
@@ -2333,12 +2357,13 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                               return (
                                 <div
                                   key={`${c.grp_id}-${idx}`}
-                                  className="flex items-center gap-1.5 border border-white/10 rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[170px]"
+                                  className={`flex items-center gap-1.5 border ${rarityCardBorderClass(c.rarity)} rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[170px]`}
                                 >
                                   <div className="w-8 h-11 overflow-hidden shrink-0 border border-white/10">
                                     <CardImage
                                       name={c.name || `Card #${c.grp_id}`}
                                       version="art_crop"
+                                      placeholder={c}
                                       alt={c.name || ''}
                                       className="w-full h-full object-cover"
                                     />
@@ -2417,14 +2442,15 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                       <div className="mt-2.5 flex items-center gap-2 flex-wrap">
                         {rewards.map((r) => {
                           const sourceLabel = r.pack_id || 'In-Game Reward';
-                          const rareMythicCards = r.cards.filter((c) => (c.rarity || 0) >= 4);
-                          const duplicateCards = r.cards.filter((c) => !c.added_to_inventory);
+                          const sortedCards = sortCardsByRarity(r.cards);
+                          const rareMythicCards = sortedCards.filter((c) => (c.rarity || 0) >= 4);
+                          const duplicateCards = sortedCards.filter((c) => !c.added_to_inventory);
                           const top =
                             filter === 'hits'
                               ? rareMythicCards
                               : filter === 'duplicates'
                                 ? duplicateCards
-                                : r.cards;
+                                : sortedCards;
                           const allWc = normalizeWildcards(r.wildcards);
                           const wcEntries = WILDCARD_ORDER.filter((rr) => allWc[rr] > 0).map((rr) => ({
                             rarity: rr,
@@ -2458,12 +2484,14 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                               ))}
                               {top.map((c, idx) => {
                                 const rarity = RARITY[c.rarity || 0] || { color: '#9CA3AF', label: '—' };
+                                const rarityBorder = rarityCardBorderClass(c.rarity);
                                 const cardContent = (
                                   <>
                                     <div className="w-8 h-11 overflow-hidden shrink-0 border border-white/10">
                                       <CardImage
                                         name={c.name || `Card #${c.grp_id}`}
                                         version="art_crop"
+                                        placeholder={c}
                                         alt={c.name || ''}
                                         className="w-full h-full object-cover"
                                       />
@@ -2493,16 +2521,23 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                                     key={`${r.id}-${c.grp_id}-${idx}`}
                                     type="button"
                                     onClick={() =>
-                                      onShowCard({ name: c.name || `Card #${c.grp_id}`, grp_id: c.grp_id })
+                                      onShowCard(
+                                        { name: c.name || `Card #${c.grp_id}`, grp_id: c.grp_id },
+                                        false,
+                                        top.map((tc: any) => ({
+                                          name: tc.name || `Card #${tc.grp_id}`,
+                                          grp_id: tc.grp_id,
+                                        }))
+                                      )
                                     }
-                                    className="flex items-center gap-1.5 border border-white/10 hover:border-purple-400/50 rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[220px] text-left cursor-pointer rounded-none transition-colors"
+                                    className={`flex items-center gap-1.5 border ${rarityBorder} hover:border-purple-400/50 rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[220px] text-left cursor-pointer rounded-none transition-colors`}
                                   >
                                     {cardContent}
                                   </button>
                                 ) : (
                                   <div
                                     key={`${r.id}-${c.grp_id}-${idx}`}
-                                    className="flex items-center gap-1.5 border border-white/10 rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[220px]"
+                                    className={`flex items-center gap-1.5 border ${rarityBorder} rt-panel-elevated pl-1 pr-2 py-1 shrink-0 max-w-[220px]`}
                                   >
                                     {cardContent}
                                   </div>
@@ -2702,21 +2737,30 @@ export const PackOpeningsView: React.FC<PackOpeningsViewProps> = ({ palette, onS
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1">
-                  {selected.cards.map((c, idx) => {
+                  {sortCardsByRarity(selected.cards).map((c, idx) => {
                     const r = RARITY[c.rarity || 0] || { label: '—', color: '#9CA3AF' };
                     return (
                       <button
                         key={`${c.grp_id}-${idx}`}
                         type="button"
                         onClick={() => {
-                          if (c.name && onShowCard) onShowCard({ name: c.name, grp_id: c.grp_id });
+                          if (c.name && onShowCard) {
+                            onShowCard(
+                              { name: c.name, grp_id: c.grp_id },
+                              false,
+                              sortCardsByRarity(selected.cards).map((sc: any) => ({
+                                name: sc.name || `Card #${sc.grp_id}`,
+                                grp_id: sc.grp_id,
+                              }))
+                            );
+                          }
                         }}
                         className="flex items-center justify-between gap-2 py-1.5 border-b border-white/[0.06] hover:bg-white/[0.05] text-left cursor-pointer"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <div className="w-8 h-11 overflow-hidden shrink-0 border border-white/10 rt-panel-inset">
                             {c.grp_id > 0 && (
-                              <CardImage name={c.name || `Card #${c.grp_id}`} version="art_crop" alt={c.name || ''} className="w-full h-full object-cover" />
+                              <CardImage name={c.name || `Card #${c.grp_id}`} version="art_crop" placeholder={c} alt={c.name || ''} className="w-full h-full object-cover" />
                             )}
                           </div>
                           <div className="min-w-0">

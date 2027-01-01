@@ -8,7 +8,11 @@ interface DeckCardListProps {
   deckName: string;
   palette?: any;
   searchTerm?: string;
-  onShowCard?: (card: { name: string; grp_id?: number }, isCommander?: boolean) => void;
+  onShowCard?: (
+    card: { name: string; grp_id?: number },
+    isCommander?: boolean,
+    list?: any[]
+  ) => void;
 }
 
 interface LoggedCard {
@@ -153,6 +157,25 @@ export function DeckCardList({ deckName, palette, searchTerm = '', onShowCard }:
     }
   }
 
+  const commanderNavEntry =
+    data.is_brawl && data.commander_name
+      ? {
+          card: { grp_id: data.commander_grp_id || 0, name: data.commander_name },
+          isCommander: true,
+        }
+      : null;
+  const navColumns = numCols === 3 ? [colA, colB, colC] : [colA, colB];
+  const orderedMainCards: LoggedCard[] = [];
+  for (const col of navColumns) {
+    for (const cat of col) {
+      orderedMainCards.push(...(groups.get(cat) || []));
+    }
+  }
+  const cardNavList: any[] = [
+    ...(commanderNavEntry ? [commanderNavEntry] : []),
+    ...orderedMainCards,
+  ];
+
   const renderRow = (card: LoggedCard) => {
     const symbols = parseMtgaManaCost(card.mana_cost || '');
     const isMatch = Boolean(cleanQuery && card.name && card.name.toLowerCase().includes(cleanQuery));
@@ -168,7 +191,7 @@ export function DeckCardList({ deckName, palette, searchTerm = '', onShowCard }:
             ? 'opacity-30'
             : 'hover:bg-white/[0.05]'
         }`}
-        onClick={() => onShowCard?.(card, false)}
+        onClick={() => onShowCard?.(card, false, cardNavList)}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1 mr-2">
           <span className="font-mono text-xs font-bold text-neutral-400 shrink-0 tabular-nums w-5 text-right">
@@ -237,7 +260,7 @@ export function DeckCardList({ deckName, palette, searchTerm = '', onShowCard }:
               onShowCard?.({
                 grp_id: data.commander_grp_id || 0,
                 name: data.commander_name!,
-              }, true);
+              }, true, cardNavList);
             }}
           >
             <div className="flex items-center gap-2 min-w-0 flex-1 mr-2">

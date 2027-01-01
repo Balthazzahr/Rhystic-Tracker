@@ -16,6 +16,11 @@ import { APP_VERSION } from '../version';
 import mtgaAvatarCatalog from '../data/mtgaAvatars.json';
 import { GeneralTab, AppearanceTab, ConnectionTab, StorageTab, AboutTab, MTG_COLORS, BG_WINDOWS, SettingsTab } from './settings';
 import { useModalEscape } from '../utils/modalStack';
+import {
+  InspectorAccordionMode,
+  readInspectorAccordionMode,
+  writeInspectorAccordionMode,
+} from '../utils/cardInspectorDefaults';
 
 interface SettingsViewProps {
   palette: any;
@@ -85,6 +90,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [persistDashboardPage, setPersistDashboardPage] = useState(() => {
     return localStorage.getItem('persistDashboardPage') === 'true';
   });
+  const [cardInspectorDefaultView, setCardInspectorDefaultView] = useState<'card' | 'details' | 'full'>(() => {
+    const saved = localStorage.getItem('rhystic_inspector_default_view');
+    return saved === 'card' || saved === 'details' || saved === 'full' ? saved : 'full';
+  });
+  const [cardInspectorDraftMode, setCardInspectorDraftMode] = useState<InspectorAccordionMode>(() =>
+    readInspectorAccordionMode('draft')
+  );
+  const [cardInspectorStatsMode, setCardInspectorStatsMode] = useState<InspectorAccordionMode>(() =>
+    readInspectorAccordionMode('stats')
+  );
   const [defaultCollectionSort, setDefaultCollectionSort] = useState(() => {
     return localStorage.getItem('defaultCollectionSort') || 'released';
   });
@@ -387,6 +402,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleChangeDefaultStartupTab = (val: string) => {
     setDefaultStartupTab(val);
     localStorage.setItem('defaultStartupTab', val);
+  };
+
+  const handleChangeCardInspectorDefaultView = (val: 'card' | 'details' | 'full') => {
+    setCardInspectorDefaultView(val);
+    localStorage.setItem('rhystic_inspector_default_view', val);
+    window.dispatchEvent(new Event('rhystic_settings_changed'));
+  };
+
+  const handleChangeCardInspectorDraftMode = (val: InspectorAccordionMode) => {
+    setCardInspectorDraftMode(val);
+    writeInspectorAccordionMode('draft', val);
+    window.dispatchEvent(new Event('rhystic_settings_changed'));
+  };
+
+  const handleChangeCardInspectorStatsMode = (val: InspectorAccordionMode) => {
+    setCardInspectorStatsMode(val);
+    writeInspectorAccordionMode('stats', val);
+    window.dispatchEvent(new Event('rhystic_settings_changed'));
   };
 
   const handleTogglePersistDashboardPage = (val: boolean) => {
@@ -845,6 +878,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const matchAllowDelete = matchesSearch(['delete matches', 'delete match', 'match deletion', 'trash', 'remove match', 'bin', 'purge match', 'history']);
   const matchStartupTab = matchesSearch(['startup', 'tab', 'default startup', 'navigation', 'dashboard', 'live hud', 'initial view']);
   const matchPersistDashboardPage = matchesSearch(['persist', 'remember dashboard', 'remember page', 'active page', 'dashboard page', 'default dashboard', 'switch page']);
+  const matchCardInspectorView = matchesSearch(['card inspector', 'inspector', 'default view', 'single column', 'double column', 'triple column', 'card view', 'draft analytics', 'combat', 'play stats', 'accordion', 'expanded', 'collapsed', 'smart', 'automatic']);
   const matchSetupWizard = matchesSearch(['setup', 'wizard', 'assistant', 're-run', 'first-time', 'first time', 'scan', 'index', 'onboarding']);
 
   const matchThemes = matchesSearch(['theme', 'mana', 'color', 'identity', 'white', 'blue', 'black', 'red', 'green', 'accent', 'appearance', 'palette']);
@@ -883,6 +917,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (matchAllowDelete) count++;
     if (matchStartupTab) count++;
     if (matchPersistDashboardPage) count++;
+    if (matchCardInspectorView) count++;
     if (matchSetupWizard) count++;
     if (matchThemes) count++;
     if (matchGlassOpacity) count++;
@@ -906,7 +941,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return count;
   }, [
     q, matchMinimize, matchAutoSwitch, matchAlwaysOnTop, matchAudioCues, matchExcludeSparky, matchAutoExport,
-    matchConfirmDelete, matchAllowDelete, matchStartupTab, matchPersistDashboardPage, matchSetupWizard, matchThemes, matchGlassOpacity,
+    matchConfirmDelete, matchAllowDelete, matchStartupTab, matchPersistDashboardPage, matchCardInspectorView, matchSetupWizard, matchThemes, matchGlassOpacity,
     matchManaPipStyle, matchCollectionSort, matchCompactMode, matchDeckFlair, matchBackground,
     matchLogPath, matchLiveSync, matchBo3Sideboard, matchInstallLocations, matchDbStats, matchAutoBackup, matchImageCache,
     matchCacheQuota, matchCardDbSync, matchSetCatalog, matchAboutSummary, matchLegal
@@ -1005,7 +1040,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* ========================================================================= */}
           {/* SECTION: GENERAL & BEHAVIOR                                              */}
           {/* ========================================================================= */}
-          {(!isSearching ? activeTab === 'general' : (matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAutoOpenDeckTracker || matchAutoOpenDraftOverlay || matchAudioCues || matchExcludeSparky || matchAutoExport || matchConfirmDelete || matchAllowDelete || matchStartupTab || matchPersistDashboardPage || matchSetupWizard)) && (
+          {(!isSearching ? activeTab === 'general' : (matchMinimize || matchAutoSwitch || matchAlwaysOnTop || matchAutoOpenDeckTracker || matchAutoOpenDraftOverlay || matchAudioCues || matchExcludeSparky || matchAutoExport || matchConfirmDelete || matchAllowDelete || matchStartupTab || matchPersistDashboardPage || matchCardInspectorView || matchSetupWizard)) && (
             <GeneralTab
               palette={palette}
               isSearching={isSearching}
@@ -1021,6 +1056,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               matchAutoExport={matchAutoExport}
               matchStartupTab={matchStartupTab}
               matchPersistDashboardPage={matchPersistDashboardPage}
+              matchCardInspectorView={matchCardInspectorView}
               matchSetupWizard={matchSetupWizard}
               minimizeToTray={minimizeToTray}
               autoSwitchLiveHud={autoSwitchLiveHud}
@@ -1036,6 +1072,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               autoExportFormat={autoExportFormat}
               defaultStartupTab={defaultStartupTab}
               persistDashboardPage={persistDashboardPage}
+              cardInspectorDefaultView={cardInspectorDefaultView}
+              cardInspectorDraftMode={cardInspectorDraftMode}
+              cardInspectorStatsMode={cardInspectorStatsMode}
               autoExportFormatOptions={autoExportFormatOptions}
               startupTabOptions={startupTabOptions}
               onToggleMinimizeToTray={handleToggleMinimizeToTray}
@@ -1052,6 +1091,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onChangeAutoExportFormat={handleChangeAutoExportFormat}
               onChangeDefaultStartupTab={handleChangeDefaultStartupTab}
               onTogglePersistDashboardPage={handleTogglePersistDashboardPage}
+              onChangeCardInspectorDefaultView={handleChangeCardInspectorDefaultView}
+              onChangeCardInspectorDraftMode={handleChangeCardInspectorDraftMode}
+              onChangeCardInspectorStatsMode={handleChangeCardInspectorStatsMode}
               onOpenResetWizardModal={() => setShowResetWizardModal(true)}
             />
           )}

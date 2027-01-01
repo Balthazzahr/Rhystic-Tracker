@@ -37,47 +37,31 @@ export interface RefreshDatasetsResult {
 }
 
 /**
- * Fetch compact preprocessed CC BY 4.0 17Lands datasets from the repository's
- * `datasets` branch (avoids Release-asset CORS issues and never hits 17Lands
- * directly from user clients).
+ * Fetch the published 17Lands dataset manifest from the `datasets` branch.
+ * Returns null when the branch/manifest has not been published yet.
  */
-export async function refreshDraftRatingsFromDatasetsBranch(
-  preferredSet?: string | null,
+export async function fetchDraftDatasetsManifest(
   baseUrl: string = DEFAULT_DATASETS_BASE_URL
-): Promise<RefreshDatasetsResult> {
+): Promise<DatasetManifest | null> {
   const cleanBase = baseUrl.replace(/\/+$/, '');
   const manifestResp = await fetch(`${cleanBase}/manifest.json`, { cache: 'no-store' });
-  if (manifestResp.status === 404) {
-    return {
-      loaded: [],
-      message: 'No preprocessed 17Lands datasets published on the datasets branch yet.',
-    };
-  }
+  if (manifestResp.status === 404) return null;
   if (!manifestResp.ok) {
     throw new Error(`Failed to fetch datasets manifest (HTTP ${manifestResp.status})`);
   }
+  return (await manifestResp.json()) as DatasetManifest;
+}
 
-  const manifest: DatasetManifest = await manifestResp.json();
-  const entries = manifest.datasets || [];
-  if (entries.length === 0) {
-    return {
-      loaded: [],
-      message: 'Datasets manifest is empty — no sets available yet.',
-    };
-  }
-
-  const targetSet = preferredSet?.trim().toUpperCase();
-  const newestFirst = [...entries].sort((a, b) =>
-    (b.dataset_date || '').localeCompare(a.dataset_date || '') ||
-    a.expansion.localeCompare(b.expansion)
-  );
-  const selected = targetSet
-    ? newestFirst.filter((e) => e.expansion.toUpperCase() === targetSet)
-    : newestFirst.slice(0, 3);
-  const toFetch = selected.length > 0 ? selected : newestFirst.slice(0, 2);
-
+/**
+ * Download specific manifest entries and cache them locally via the backend.
+ */
+export async function downloadDraftDatasetsFromManifest(
+  entries: DatasetManifestEntry[],
+  baseUrl: string = DEFAULT_DATASETS_BASE_URL
+): Promise<RefreshDatasetsResult> {
+  const cleanBase = baseUrl.replace(/\/+$/, '');
   const loaded: DraftRatingsDatasetSummary[] = [];
-  for (const entry of toFetch) {
+  for (const entry of entries) {
     const resp = await fetch(`${cleanBase}/${entry.file}`, { cache: 'no-store' });
     if (!resp.ok) {
       throw new Error(`Failed to fetch ${entry.file} (HTTP ${resp.status})`);
@@ -92,10 +76,59 @@ export async function refreshDraftRatingsFromDatasetsBranch(
 
   return {
     loaded,
-    message: `Loaded ${loaded.length} dataset(s) from 17Lands CC BY 4.0 (${loaded
-      .map((d) => `${d.expansion} ${d.format}`)
-      .join(', ')}).`,
+    message:
+      loaded.length > 0
+        ? `Loaded ${loaded.length} dataset(s) from 17Lands CC BY 4.0 (${loaded
+            .map((d) => `${d.expansion} ${d.format}`)
+            .join(', ')}).`
+        : 'No datasets selected.',
   };
+}
+
+/**
+ * Fetch compact preprocessed CC BY 4.0 17Lands datasets from the repository's
+ * `datasets` branch (avoids Release-asset CORS issues and never hits 17Lands
+ * directly from user clients).
+ */
+export async function refreshDraftRatingsFromDatasetsBranch(
+  preferredSet?: string | null,
+  baseUrl: string = DEFAULT_DATASETS_BASE_URL
+): Promise<RefreshDatasetsResult> {
+  const manifest = await fetchDraftDatasetsManifest(baseUrl);
+  if (!manifest) {
+    return {
+      loaded: [],
+      message: 'No preprocessed 17Lands datasets published on the datasets branch yet.',
+    };
+  }
+
+  const entries = manifest.datasets || [];
+  if (entries.length === 0) {
+    return {
+      loaded: [],
+      message: 'Datasets manifest is empty — no sets available yet.',
+    };
+  }
+
+  const targetSet = preferredSet?.trim().toUpperCase();
+  const newestFirst = [...entries].sort((a, b) =>
+    (b.dataset_date || '').localeCompare(a.dataset_date || '') ||
+    a.expansion.localeCompare(b.expansion)
+  );
+  let selected: DatasetManifestEntry[];
+  if (targetSet) {
+    selected = newestFirst.filter((e) => e.expansion.toUpperCase() === targetSet);
+    if (selected.length === 0) {
+      return {
+        loaded: [],
+        message: `No published 17Lands dataset for ${targetSet} yet. Open Browse Datasets to see what is available.`,
+      };
+    }
+  } else {
+    selected = newestFirst.slice(0, 3);
+  }
+
+  return downloadDraftDatasetsFromManifest(selected, baseUrl);
 }
 
 const AUTO_CHECK_COOLDOWN_MS = 15 * 60 * 1000; // 15 min per-set session cooldown

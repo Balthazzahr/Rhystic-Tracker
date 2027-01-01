@@ -84,6 +84,7 @@ export function CustomDropdown({ options, value, onChange, palette }: CustomDrop
       <button
         ref={triggerRef}
         type="button"
+        data-rt-dropdown-trigger
         onClick={open}
         className="w-full mt-1 px-3 py-1.5 text-sm font-semibold rounded-none border flex items-center justify-between transition-all hover:bg-white/5"
         style={{

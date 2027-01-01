@@ -21,7 +21,7 @@ interface FullMatchInfoModalProps {
   impactfulCards?: any[];
   onSelectDeck?: (deckName: string) => void;
   onSelectOpponent?: (opponentName: string) => void;
-  onShowCard?: (card: any, isCommander?: boolean) => void;
+  onShowCard?: (card: any, isCommander?: boolean, list?: any[]) => void;
 }
 
 const formatChipColor = (formatStr?: string) => {
@@ -163,6 +163,15 @@ export function FullMatchInfoModal({
   const fmtChip = formatChipColor(selectedMatch.format_name);
 
   // Partition impactful cards into MVPs and Achievement Earners (Hero non-tokens only)
+  const commanderNavList = [
+    commanderInfo?.player_commander
+      ? { card: commanderInfo.player_commander, isCommander: true }
+      : null,
+    commanderInfo?.opponent_commander
+      ? { card: commanderInfo.opponent_commander, isCommander: true }
+      : null,
+  ].filter(Boolean) as any[];
+
   const mvpCards = (impactfulCards || []).filter((c) => (c.total_damage && c.total_damage > 0));
   const achievementCards = (impactfulCards || []).filter(
     (c) =>
@@ -249,12 +258,13 @@ export function FullMatchInfoModal({
       {commanderInfo?.player_commander ? (
         <>
           <div
-            onClick={() => onShowCard?.(commanderInfo.player_commander, true)}
+            onClick={() => onShowCard?.(commanderInfo.player_commander, true, commanderNavList)}
             className="h-16 w-full border border-white/15 overflow-hidden bg-neutral-900 shadow cursor-pointer hover:border-white/30 transition-colors"
           >
             <CardImage
               name={commanderInfo.player_commander.name}
               version="art_crop"
+              placeholder={commanderInfo.player_commander}
               alt={commanderInfo.player_commander.name}
               className="w-full h-full object-cover"
             />
@@ -277,12 +287,13 @@ export function FullMatchInfoModal({
       {commanderInfo?.opponent_commander ? (
         <>
           <div
-            onClick={() => onShowCard?.(commanderInfo.opponent_commander, true)}
+            onClick={() => onShowCard?.(commanderInfo.opponent_commander, true, commanderNavList)}
             className="h-16 w-full border border-white/15 overflow-hidden bg-neutral-900 shadow cursor-pointer hover:border-white/30 transition-colors"
           >
             <CardImage
               name={commanderInfo.opponent_commander.name}
               version="art_crop"
+              placeholder={commanderInfo.opponent_commander}
               alt={commanderInfo.opponent_commander.name}
               className="w-full h-full object-cover"
             />
@@ -530,7 +541,7 @@ export function FullMatchInfoModal({
                         {mvpCards.map((c, i) => (
                           <div
                             key={`mvp-${i}`}
-                            onClick={() => onShowCard?.(c)}
+                            onClick={() => onShowCard?.(c, false, mvpCards)}
                             className="flex items-center gap-2.5 p-1.5 border border-white/10 bg-white/[0.02] hover:bg-white/[0.06] transition-colors cursor-pointer group"
                             title="Click to view card details"
                           >
@@ -538,6 +549,7 @@ export function FullMatchInfoModal({
                               <CardImage
                                 name={c.name}
                                 version="art_crop"
+                                placeholder={c}
                                 alt={c.name}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                               />
@@ -566,7 +578,7 @@ export function FullMatchInfoModal({
                         {achievementCards.map((c, i) => (
                           <div
                             key={`ach-${i}`}
-                            onClick={() => onShowCard?.(c)}
+                            onClick={() => onShowCard?.(c, false, achievementCards)}
                             className="flex items-center gap-2.5 p-1.5 border border-white/10 bg-white/[0.02] hover:bg-white/[0.06] transition-colors cursor-pointer group"
                             title="Click to view card details"
                           >
@@ -574,6 +586,7 @@ export function FullMatchInfoModal({
                               <CardImage
                                 name={c.name}
                                 version="art_crop"
+                                placeholder={c}
                                 alt={c.name}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                               />
@@ -664,7 +677,7 @@ export function FullMatchInfoModal({
                       impactfulGrpIds={impactfulGrpIds}
                       searchTerm={searchQuery}
                       onCardClick={(card) => {
-                        onShowCard?.(card);
+                        onShowCard?.(card, false, cards);
                       }}
                     />
                   </div>
@@ -681,7 +694,7 @@ export function FullMatchInfoModal({
                       formatName={selectedMatch.format_name || selectedMatch.format}
                       searchTerm={searchQuery}
                       onCardClick={(card) => {
-                        onShowCard?.(card);
+                        onShowCard?.(card, false, cards);
                       }}
                     />
                   </div>

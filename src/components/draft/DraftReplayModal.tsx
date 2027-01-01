@@ -108,7 +108,7 @@ interface DraftReplayDetail {
 interface DraftReplayModalProps {
   draftId: string | null;
   onClose: () => void;
-  onShowCard?: (card: any) => void;
+  onShowCard?: (card: any, isCommander?: boolean, list?: any[]) => void;
 }
 
 type ColorGroupKey = 'W' | 'U' | 'B' | 'R' | 'G' | 'M' | 'C' | 'L' | 'X';
@@ -400,14 +400,23 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
 
   if (!isOpen) return null;
 
-  const inspectCard = (card: ReplayCardInfo) => {
+  const inspectCard = (card: ReplayCardInfo, list?: ReplayCardInfo[]) => {
     if (card.known && onShowCard) {
-      onShowCard({
-        name: card.name,
-        grp_id: card.grp_id,
-        set_code: card.set_code,
-        owned_count: card.owned_count,
-      });
+      onShowCard(
+        {
+          name: card.name,
+          grp_id: card.grp_id,
+          set_code: card.set_code,
+          owned_count: card.owned_count,
+        },
+        false,
+        list?.map((c) => ({
+          name: c.name,
+          grp_id: c.grp_id,
+          set_code: c.set_code,
+          owned_count: c.owned_count,
+        }))
+      );
     }
   };
 
@@ -736,7 +745,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                         {activePick.picked_cards.map((c) => (
                           <div
                             key={c.grp_id}
-                            onClick={() => inspectCard(c)}
+                            onClick={() => inspectCard(c, activePick.picked_cards)}
                             onMouseEnter={(e) => showPreview(c, e)}
                             onMouseLeave={() => setHoveredCard(null)}
                             className="flex items-center justify-between gap-2 px-2 py-1 border border-purple-400/60 bg-purple-500/15 cursor-pointer hover:bg-purple-500/25"
@@ -798,7 +807,12 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                           <div
                             key={`${card.grp_id}-${card.name}`}
                             style={dualRecStyle}
-                            onClick={() => inspectCard(card)}
+                            onClick={() =>
+                              inspectCard(
+                                card,
+                                sortedPackCards.map((pe) => pe.card)
+                              )
+                            }
                             onMouseEnter={(e) => showPreview(card, e)}
                             onMouseLeave={() => setHoveredCard(null)}
                             className={`flex items-center gap-2 px-1.5 py-1.5 text-[13px] transition-colors cursor-pointer ${rowClass}`}
@@ -1053,7 +1067,7 @@ export const DraftReplayModal: React.FC<DraftReplayModalProps> = ({
                           {group.items.map(({ card, qty }) => (
                             <div
                               key={card.grp_id}
-                              onClick={() => inspectCard(card)}
+                              onClick={() => inspectCard(card, displayPool)}
                               onMouseEnter={(e) => showPreview(card, e)}
                               onMouseLeave={() => setHoveredCard(null)}
                               className="flex items-center justify-between gap-2 py-1.5 px-1 text-[13px] cursor-pointer hover:bg-white/[0.05]"

@@ -1051,6 +1051,7 @@ pub fn is_allowed_external_url(url: &str) -> bool {
         "https://github.com/Balthazzahr/Rhystic-Tracker",
         "https://www.17lands.com",
         "https://creativecommons.org/licenses/by/4.0",
+        "https://scryfall.com",
     ];
     ALLOWED_PREFIXES.iter().any(|prefix| {
         trimmed == *prefix
@@ -1095,9 +1096,11 @@ mod external_url_tests {
         assert!(is_allowed_external_url("https://github.com/Balthazzahr/Rhystic-Tracker/pulls"));
         assert!(is_allowed_external_url("https://www.17lands.com/public_datasets"));
         assert!(is_allowed_external_url("https://creativecommons.org/licenses/by/4.0/"));
+        assert!(is_allowed_external_url("https://scryfall.com/card/trk/1/xindri-surveyors"));
 
         assert!(!is_allowed_external_url("http://github.com/Balthazzahr/Rhystic-Tracker/issues"));
         assert!(!is_allowed_external_url("https://github.com/Balthazzahr/Rhystic-Tracker.evil.com"));
+        assert!(!is_allowed_external_url("https://scryfall.com.evil.com/card/trk/1"));
         assert!(!is_allowed_external_url("file:///etc/passwd"));
         assert!(!is_allowed_external_url("https://example.com"));
     }

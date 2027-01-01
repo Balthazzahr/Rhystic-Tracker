@@ -16,7 +16,7 @@ interface AchievementBadgeProps {
   title: string;
   count?: number;
   tier?: AchievementTier;
-  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | 'hero';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | 'hero' | 'card';
   showTitle?: boolean;
   showCount?: boolean;
   showTooltip?: boolean;
@@ -218,6 +218,12 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({
       count: 'text-lg font-mono px-4 py-1.5',
       padding: 'px-8 py-4',
     },
+    card: {
+      icon: 'w-full max-w-[60px] aspect-[765/928]',
+      text: 'text-xs font-sans font-bold uppercase tracking-wider',
+      count: 'text-[10px] font-mono px-1.5 py-0.2',
+      padding: 'px-2.5 py-1',
+    },
   }[size];
 
   const handleMouseEnter = () => {
@@ -255,7 +261,11 @@ export const AchievementBadge: React.FC<AchievementBadgeProps> = ({
         onClick={onClick}
       >
         {isStandaloneLarge ? (
-          <div className="inline-flex items-center justify-center transition-transform hover:scale-110 cursor-pointer">
+          <div
+            className={`inline-flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
+              size === 'card' ? 'w-full' : ''
+            }`}
+          >
             <div className={`shrink-0 flex items-center justify-center ${sizeMap.icon}`}>
               <AchievementShieldArtBadge tier={activeTier} achievementId={meta.id} artCard={meta.artCard} fallbackTitle={displayTitle} />
             </div>

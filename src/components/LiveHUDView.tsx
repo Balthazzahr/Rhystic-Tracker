@@ -14,7 +14,11 @@ import { invoke } from '@tauri-apps/api/core';
 interface LiveHUDViewProps {
   palette?: any;
   liveMatchState?: any;
-  onShowCard?: (card: { name: string; grp_id?: number }, isCommander?: boolean) => void;
+  onShowCard?: (
+    card: { name: string; grp_id?: number },
+    isCommander?: boolean,
+    list?: any[]
+  ) => void;
   formatChipColor?: (format?: string) => { text: string; bg: string; border: string };
   onCloseMatch?: () => void;
   onSelectMatch?: (matchId: string) => void;
@@ -764,6 +768,7 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
               <CardImage
                 name={liveMatchState?.player_commander?.name || ''}
                 version="art_crop"
+                placeholder={liveMatchState?.player_commander}
                 alt=""
                 className="w-full h-full object-cover"
               />
@@ -866,6 +871,7 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
               <CardImage
                 name={liveMatchState?.opponent_commander?.name || ''}
                 version="art_crop"
+                placeholder={liveMatchState?.opponent_commander}
                 alt=""
                 className="w-full h-full object-cover"
               />
@@ -1125,7 +1131,13 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
                             {mvpCards.map((card: any, idx: number) => (
                               <div
                                 key={`mvp-${idx}`}
-                                onClick={() => onShowCard?.({ name: card.name, grp_id: card.grp_id }, false)}
+                                onClick={() =>
+                                  onShowCard?.(
+                                    { name: card.name, grp_id: card.grp_id },
+                                    false,
+                                    mvpCards.map((mc: any) => ({ name: mc.name, grp_id: mc.grp_id }))
+                                  )
+                                }
                                 className="border border-white/20 rt-panel-elevated flex items-center p-2 gap-2 shadow-md min-w-[170px] max-w-[220px] cursor-pointer hover:border-white/50 transition-colors group"
                                 title="Click to view card details"
                               >
@@ -1133,6 +1145,7 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
                                   <CardImage
                                     name={card.name}
                                     version="art_crop"
+                                    placeholder={card}
                                     alt={card.name}
                                     className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                                   />
@@ -1161,7 +1174,16 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
                             {achievementCards.map((card: any, idx: number) => (
                               <div
                                 key={`ach-${idx}`}
-                                onClick={() => onShowCard?.({ name: card.name, grp_id: card.grp_id }, false)}
+                                onClick={() =>
+                                  onShowCard?.(
+                                    { name: card.name, grp_id: card.grp_id },
+                                    false,
+                                    achievementCards.map((ac: any) => ({
+                                      name: ac.name,
+                                      grp_id: ac.grp_id,
+                                    }))
+                                  )
+                                }
                                 className="border border-white/20 rt-panel-elevated flex items-center p-2 gap-2.5 shadow-md cursor-pointer hover:border-white/50 transition-colors group"
                                 title="Click to view card details"
                               >
@@ -1169,6 +1191,7 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
                                   <CardImage
                                     name={card.name}
                                     version="art_crop"
+                                    placeholder={card}
                                     alt={card.name}
                                     className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                                   />
@@ -1200,13 +1223,23 @@ export const LiveHUDView: React.FC<LiveHUDViewProps> = ({
                           {liveMatchState.impactful_cards.map((card: any, idx: number) => (
                             <div
                               key={idx}
-                              onClick={() => onShowCard?.({ name: card.name, grp_id: card.grp_id }, false)}
+                              onClick={() =>
+                                onShowCard?.(
+                                  { name: card.name, grp_id: card.grp_id },
+                                  false,
+                                  (liveMatchState.impactful_cards || []).map((ic: any) => ({
+                                    name: ic.name,
+                                    grp_id: ic.grp_id,
+                                  }))
+                                )
+                              }
                               className="border border-white/20 rt-panel-elevated flex items-center p-2 gap-2 shadow-md min-w-[190px] max-w-[240px] cursor-pointer hover:border-white/50 transition-colors group"
                             >
                               <div className="w-8 h-8 shrink-0 border border-white/25 overflow-hidden bg-neutral-900 shadow">
                                 <CardImage
                                   name={card.name}
                                   version="art_crop"
+                                  placeholder={card}
                                   alt={card.name}
                                   className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                                 />

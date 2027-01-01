@@ -5,6 +5,7 @@ interface CardNameTooltipProps {
   name: string;
   children: React.ReactNode;
   position?: 'top' | 'bottom';
+  className?: string;
 }
 
 /**
@@ -13,7 +14,7 @@ interface CardNameTooltipProps {
  * on the top-most layer and is never clipped by overflow-hidden parents
  * (Deck Spotlight cell, Fun Facts cells, Deck Library table, etc.).
  */
-export function CardNameTooltip({ name, children, position = 'top' }: CardNameTooltipProps) {
+export function CardNameTooltip({ name, children, position = 'top', className = '' }: CardNameTooltipProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
@@ -41,7 +42,7 @@ export function CardNameTooltip({ name, children, position = 'top' }: CardNameTo
   }, [anchor]);
 
   return (
-    <div ref={wrapRef} onMouseEnter={show} onMouseLeave={hide} className="relative">
+    <div ref={wrapRef} onMouseEnter={show} onMouseLeave={hide} className={`relative ${className}`}>
       {children}
       {anchor &&
         createPortal(

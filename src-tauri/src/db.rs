@@ -99,7 +99,9 @@ CREATE INDEX IF NOT EXISTS idx_match_impactful_cards_match_id ON match_impactful
 CREATE INDEX IF NOT EXISTS idx_match_impactful_cards_hero ON match_impactful_cards(seat_id, grp_id);
 CREATE INDEX IF NOT EXISTS idx_match_turn_events_match_id ON match_turn_events(match_id);
 CREATE INDEX IF NOT EXISTS idx_match_turn_events_seat_type ON match_turn_events(seat_id, event_type, grp_id);
+CREATE INDEX IF NOT EXISTS idx_match_turn_events_match_seat_type ON match_turn_events(match_id, seat_id, event_type, grp_id);
 CREATE INDEX IF NOT EXISTS idx_match_cards_match_id ON match_cards(match_id);
+CREATE INDEX IF NOT EXISTS idx_match_cards_grp_is_opponent ON match_cards(grp_id, is_opponent);
 CREATE INDEX IF NOT EXISTS idx_matches_timestamp ON matches(timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_matches_hero_deck_name ON matches(hero_deck_name);
 CREATE INDEX IF NOT EXISTS idx_matches_opponent_name ON matches(opponent_name);
@@ -653,6 +655,7 @@ pub struct PlayerRankSnapshotDbRecord {
     pub limited_percentile: f32,
     pub limited_leaderboard_place: i32,
     pub season_end_time: Option<String>,
+    pub season_start_time: Option<String>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -2030,6 +2033,10 @@ impl DatabaseManager {
         let _ = sqlx::query("CREATE INDEX IF NOT EXISTS idx_matches_opponent_name ON matches(opponent_name)").execute(&pool).await;
         let _ = sqlx::query("CREATE INDEX IF NOT EXISTS idx_match_impactful_cards_hero ON match_impactful_cards(seat_id, grp_id)").execute(&pool).await;
         let _ = sqlx::query("CREATE INDEX IF NOT EXISTS idx_match_turn_events_seat_type ON match_turn_events(seat_id, event_type, grp_id)").execute(&pool).await;
+        // Card Inspector "not cast" / per-match checks filter turn events by
+        // match_id + hero seat + event type + card; the covering index avoids
+        // the old seat_id-only scan that took ~16s per card on large histories.
+        let _ = sqlx::query("CREATE INDEX IF NOT EXISTS idx_match_turn_events_match_seat_type ON match_turn_events(match_id, seat_id, event_type, grp_id)").execute(&pool).await;
 
         // Migration: Add daily_wins and weekly_wins columns to player_reward_tracks if missing
         let daily_wins_check: Option<String> = sqlx::query_scalar(
@@ -2191,6 +2198,10 @@ impl DatabaseManager {
         )
         .execute(&pool)
         .await;
+
+        // Migration: repair memory-captured booster openings whose pack_count
+        // included already-recorded updates still present in the memory feed.
+        Self::repair_overcounted_memory_booster_openings(&pool).await;
 
         // Migration: Ensure collection snapshot history table exists on old DBs.
         let _ = sqlx::query(
@@ -3911,6 +3922,125 @@ impl DatabaseManager {
         Ok(list)
     }
 
+    /// Repair historical memory-captured booster rows whose `pack_count` included
+    /// already-recorded inventory updates from the persistent memory feed.
+    /// Idempotent; returns the number of rows corrected.
+    pub(crate) async fn repair_overcounted_memory_booster_openings(
+        pool: &Pool<Sqlite>,
+    ) -> usize {
+        let rows = match sqlx::query(
+            "SELECT id, pack_count, memory_update_key, wheel_rewards_json, cards_detail_json \
+             FROM player_booster_openings \
+             WHERE capture_source = 'memory' \
+               AND COALESCE(pack_kind, 'booster') != 'reward' \
+               AND pack_count > 1 \
+               AND memory_update_key IS NOT NULL AND memory_update_key != ''",
+        )
+        .fetch_all(pool)
+        .await
+        {
+            Ok(rows) => rows,
+            Err(_) => return 0,
+        };
+        let mut repaired = 0usize;
+        for row in rows {
+            let id: i64 = row.get("id");
+            let current_pack_count: i64 = row.get("pack_count");
+            let raw_key: String = row.get("memory_update_key");
+            let keys: Vec<&str> = raw_key
+                .split(',')
+                .map(str::trim)
+                .filter(|k| !k.is_empty())
+                .collect();
+            if keys.is_empty() {
+                continue;
+            }
+            let mut expected: i64 = 0;
+            let mut all_found = true;
+            for key in keys {
+                let changes: Option<String> = match sqlx::query_scalar(
+                    "SELECT booster_changes_json FROM inventory_updates WHERE update_key = ? LIMIT 1",
+                )
+                .bind(key)
+                .fetch_optional(pool)
+                .await
+                {
+                    Ok(v) => v,
+                    Err(_) => {
+                        all_found = false;
+                        break;
+                    }
+                };
+                let Some(raw) = changes else {
+                    all_found = false;
+                    break;
+                };
+                let Ok(changes) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                    all_found = false;
+                    break;
+                };
+                if let Some(list) = changes.as_array() {
+                    for change in list {
+                        if let Some(count) = change.get("count").and_then(|v| v.as_i64()) {
+                            if count < 0 {
+                                expected += -count;
+                            }
+                        }
+                    }
+                }
+            }
+            if !all_found || expected <= 0 || expected >= current_pack_count {
+                continue;
+            }
+            let details_raw: String = row
+                .try_get("cards_detail_json")
+                .unwrap_or_else(|_| "[]".to_string());
+            let detail_len = serde_json::from_str::<Vec<serde_json::Value>>(&details_raw)
+                .map(|d| d.len() as i64)
+                .unwrap_or(0);
+            let opened = (expected * 8).max(detail_len);
+            let wheel_raw: String = row
+                .try_get("wheel_rewards_json")
+                .unwrap_or_else(|_| "[]".to_string());
+            let wheels: Vec<serde_json::Value> =
+                serde_json::from_str(&wheel_raw).unwrap_or_default();
+            let filtered: Vec<serde_json::Value> = wheels
+                .into_iter()
+                .filter(|w| match (
+                    w.get("position_before").and_then(|v| v.as_i64()),
+                    w.get("position_after").and_then(|v| v.as_i64()),
+                ) {
+                    (Some(before), Some(after)) => after > before && after <= before + expected,
+                    _ => true,
+                })
+                .collect();
+            let wheels_json =
+                serde_json::to_string(&filtered).unwrap_or_else(|_| "[]".to_string());
+            let updated = sqlx::query(
+                "UPDATE player_booster_openings \
+                 SET pack_count = ?, cards_opened_count = ?, wheel_rewards_json = ? \
+                 WHERE id = ?",
+            )
+            .bind(expected)
+            .bind(opened)
+            .bind(&wheels_json)
+            .bind(id)
+            .execute(pool)
+            .await
+            .is_ok();
+            if updated {
+                repaired += 1;
+            }
+        }
+        if repaired > 0 {
+            println!(
+                "[DB MIGRATION] Repaired {} over-counted memory booster opening(s)",
+                repaired
+            );
+        }
+        repaired
+    }
+
     /// Record a booster opening event and register cards into collection_cards.
     pub async fn record_booster_opening(&self, booster: &parser::BoosterOpeningRecord) -> Result<i64, Box<dyn std::error::Error + Send + Sync>> {
         Ok(self.insert_booster_opening(booster, "log", None, None, true).await?.unwrap_or(0))
@@ -5529,14 +5659,17 @@ impl DatabaseManager {
         let limit = if limit <= 0 { 50 } else { limit.min(500) };
         let rows = sqlx::query(
             r#"
-            SELECT id, timestamp, season_ordinal, constructed_tier, constructed_level,
-                   constructed_step, constructed_wins, constructed_losses,
-                   constructed_draws, constructed_percentile, constructed_leaderboard_place,
-                   limited_tier, limited_level, limited_step, limited_wins,
-                   limited_losses, limited_draws, limited_percentile,
-                   limited_leaderboard_place, season_end_time
-            FROM player_rank_snapshots
-            ORDER BY id DESC LIMIT ?
+            SELECT s.id, s.timestamp, s.season_ordinal, s.constructed_tier, s.constructed_level,
+                   s.constructed_step, s.constructed_wins, s.constructed_losses,
+                   s.constructed_draws, s.constructed_percentile, s.constructed_leaderboard_place,
+                   s.limited_tier, s.limited_level, s.limited_step, s.limited_wins,
+                   s.limited_losses, s.limited_draws, s.limited_percentile,
+                   s.limited_leaderboard_place,
+                   COALESCE(s.season_end_time, info.season_end_time) as season_end_time,
+                   info.season_start_time
+            FROM player_rank_snapshots s
+            LEFT JOIN player_season_info info ON s.season_ordinal = info.season_ordinal
+            ORDER BY s.id DESC LIMIT ?
             "#
         )
         .bind(limit)
@@ -5566,6 +5699,7 @@ impl DatabaseManager {
                 limited_percentile: r.get::<f64, _>("limited_percentile") as f32,
                 limited_leaderboard_place: r.get("limited_leaderboard_place"),
                 season_end_time: r.get("season_end_time"),
+                season_start_time: r.get("season_start_time"),
             });
         }
         Ok(list)
@@ -8322,6 +8456,14 @@ mod tests {
         let history2 = db.get_rank_history(50).await.unwrap();
         assert_eq!(history2.len(), 2);
         assert_eq!(history2[0].constructed_step, 5); // Newest first
+        assert_eq!(
+            history2[0].season_start_time.as_deref(),
+            Some("2026-08-31T19:05:00")
+        );
+        assert_eq!(
+            history2[0].season_end_time.as_deref(),
+            Some("2026-09-30T19:00:00")
+        );
     }
 
     #[tokio::test]
@@ -8984,6 +9126,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_repair_overcounted_memory_booster_openings() {
+        let db = in_memory_db().await;
+        sqlx::query(
+            "INSERT INTO inventory_updates (update_key, source, source_label, booster_changes_json, channel, first_seen_at) \
+             VALUES ('key-2', 23, 'Booster Open', '[{\"collation_id\":100064,\"count\":-1}]', 'memory', '2027-01-01T00:00:00Z')"
+        ).execute(db.pool()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO player_booster_openings \
+             (timestamp, cards_json, cards_detail_json, set_code, pack_kind, pack_count, cards_opened_count, capture_source, collation_id, wheel_rewards_json, memory_update_key) \
+             VALUES ('2027-01-01T00:00:00Z', '[1,2]', '[{\"grp_id\":1},{\"grp_id\":2}]', 'TRK', 'booster', 2, 16, 'memory', 100064, \
+             '[{\"wheel\":\"uncommon\",\"reward\":\"uncommon_wildcard\",\"count\":1,\"position_before\":6,\"position_after\":8,\"completed\":true}]', 'key-2')"
+        ).execute(db.pool()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO inventory_updates (update_key, source, source_label, booster_changes_json, channel, first_seen_at) \
+             VALUES ('key-multi', 23, 'Booster Open', '[{\"collation_id\":100064,\"count\":-2}]', 'memory', '2027-01-01T00:01:00Z')"
+        ).execute(db.pool()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO player_booster_openings \
+             (timestamp, cards_json, cards_detail_json, set_code, pack_kind, pack_count, cards_opened_count, capture_source, collation_id, wheel_rewards_json, memory_update_key) \
+             VALUES ('2027-01-01T00:01:00Z', '[]', '[]', 'TRK', 'booster', 2, 16, 'memory', 100064, \
+             '[{\"wheel\":\"rare_mythic\",\"reward\":\"rare_wildcard\",\"count\":1,\"position_before\":4,\"position_after\":5,\"completed\":true}]', 'key-multi')"
+        ).execute(db.pool()).await.unwrap();
+
+        assert_eq!(
+            DatabaseManager::repair_overcounted_memory_booster_openings(db.pool()).await,
+            1
+        );
+        assert_eq!(
+            DatabaseManager::repair_overcounted_memory_booster_openings(db.pool()).await,
+            0
+        );
+
+        let rows = db.get_recent_booster_openings(10).await.unwrap();
+        let fixed = rows
+            .iter()
+            .find(|r| r.memory_update_key.as_deref() == Some("key-2"))
+            .unwrap();
+        assert_eq!(fixed.pack_count, 1);
+        assert_eq!(fixed.cards_opened_count, 8);
+        assert!(fixed.wheel_rewards.is_empty());
+        assert_eq!(fixed.cards, vec![1, 2]);
+        let multi = rows
+            .iter()
+            .find(|r| r.memory_update_key.as_deref() == Some("key-multi"))
+            .unwrap();
+        assert_eq!(multi.pack_count, 2);
+        assert_eq!(multi.cards_opened_count, 16);
+        assert_eq!(multi.wheel_rewards.len(), 1);
+    }
+
+    #[tokio::test]
     async fn test_log_cosmetic_reward_recording_and_dedupe() {
         let db = in_memory_db().await;
         let rec = vec![parser::CosmeticRewardRecord {
@@ -9013,6 +9206,41 @@ mod tests {
         assert_eq!(rows[0].cosmetic_rewards[0].art_id, Some(460004));
         assert_eq!(rows[0].memory_update_key.as_deref(), Some(key));
         assert_eq!(rows[0].capture_source, "log");
+    }
+
+    #[tokio::test]
+    async fn test_match_turn_events_match_seat_type_index_used_for_card_inspector_exists() {
+        let db = in_memory_db().await;
+        let index: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_match_turn_events_match_seat_type'",
+        )
+        .fetch_optional(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(index.as_deref(), Some("idx_match_turn_events_match_seat_type"));
+
+        // The Card Inspector not-cast query correlates turn-events by
+        // match_id + hero seat. It must use the covering index rather than
+        // scanning every event for the seat (which caused multi-second freezes).
+        let rows = sqlx::query(
+            "EXPLAIN QUERY PLAN \
+             SELECT 1 FROM matches m \
+             WHERE EXISTS ( \
+                 SELECT 1 FROM match_turn_events t \
+                 WHERE t.match_id = m.id AND t.seat_id = m.hero_seat_id \
+             )",
+        )
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        let plan: Vec<String> = rows
+            .iter()
+            .map(|row| row.get::<String, _>(3))
+            .collect();
+        assert!(
+            plan.iter().any(|row| row.contains("idx_match_turn_events_match_seat_type")),
+            "expected covering match_id/seat index in query plan, got: {plan:?}"
+        );
     }
 
 }

@@ -9,7 +9,11 @@ interface TrueDeckListViewProps {
   status?: any; // from get_deck_list_status: { missing_count, logged_count }
   palette?: any;
   searchTerm?: string;
-  onShowCard?: (card: { name: string; grp_id?: number }, isCommander?: boolean) => void;
+  onShowCard?: (
+    card: { name: string; grp_id?: number },
+    isCommander?: boolean,
+    list?: any[]
+  ) => void;
 }
 
 interface CardEntry {
@@ -124,7 +128,23 @@ function TrueDeckListView({ data, totalMatches, status, palette, searchTerm = ''
     }
   }
 
-  const renderRow = (card: CardEntry) => {
+  const commanderNavEntry = commanderCard
+    ? { card: commanderCard, isCommander: true }
+    : null;
+  const navColumns = numCols === 3 ? [colA, colB, colC] : [colA, colB];
+  const orderedMainCards: CardEntry[] = [];
+  for (const col of navColumns) {
+    for (const cat of col) {
+      orderedMainCards.push(...(groups.get(cat) || []));
+    }
+  }
+  const cardNavList: any[] = [
+    ...(commanderNavEntry ? [commanderNavEntry] : []),
+    ...orderedMainCards,
+    ...sideboard,
+  ];
+
+  const renderRow = (card: CardEntry, isCommander = false) => {
     const symbols = parseMtgaManaCost(card.mana_cost || '');
     const isMatch = Boolean(cleanQuery && card.name && card.name.toLowerCase().includes(cleanQuery));
     const isDeemphasized = Boolean(cleanQuery && !isMatch);
@@ -139,7 +159,7 @@ function TrueDeckListView({ data, totalMatches, status, palette, searchTerm = ''
             ? 'opacity-30'
             : 'hover:bg-white/[0.05]'
         }`}
-        onClick={() => onShowCard?.(card, false)}
+        onClick={() => onShowCard?.(card, isCommander, cardNavList)}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1 mr-2">
           <span className="font-mono text-xs font-bold text-neutral-400 shrink-0 tabular-nums w-5 text-right">
@@ -174,7 +194,7 @@ function TrueDeckListView({ data, totalMatches, status, palette, searchTerm = ''
         <span className="text-[10.5px] font-mono text-neutral-500 shrink-0">({groups.get(cat)!.length})</span>
       </div>
       <div className="divide-y divide-white/[0.04]">
-        {groups.get(cat)!.map(renderRow)}
+        {groups.get(cat)!.map((c) => renderRow(c, false))}
       </div>
     </div>
   );
@@ -193,7 +213,7 @@ function TrueDeckListView({ data, totalMatches, status, palette, searchTerm = ''
           <span className="text-[10.5px] font-mono text-amber-400/60 shrink-0">(1)</span>
         </div>
         <div className="divide-y divide-white/[0.04]">
-          {renderRow(commanderCard)}
+          {renderRow(commanderCard, true)}
         </div>
       </div>
     );
@@ -237,7 +257,7 @@ function TrueDeckListView({ data, totalMatches, status, palette, searchTerm = ''
               <span className="text-[12px] font-mono opacity-40 shrink-0">({sideboard.length})</span>
             </div>
             <div className="space-y-0.5">
-              {sideboard.map(renderRow)}
+              {sideboard.map((c) => renderRow(c, false))}
             </div>
           </div>
         )}

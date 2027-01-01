@@ -2292,6 +2292,33 @@ pub(crate) async fn load_archetype_win_rates_from_db(
     archetype_wrs
 }
 
+async fn fetch_card_draft_rating_rows_by_name(
+    db: &DatabaseManager,
+    name: &str,
+) -> Vec<sqlx::sqlite::SqliteRow> {
+    sqlx::query(
+        "SELECT s.expansion, s.format, s.dataset_date, s.is_test_fixture, \
+         r.letter_grade, r.gih_wr, r.gih_games, r.oh_wr, r.alsa, r.ata, r.iwd, r.rank_method \
+         FROM draft_card_ratings r \
+         JOIN draft_ratings_snapshots s ON s.id = r.snapshot_id \
+         WHERE s.color_filter = 'ALL' AND LOWER(r.card_name) = LOWER(?) \
+         ORDER BY s.is_test_fixture ASC, s.dataset_date DESC,
+             CASE s.format
+               WHEN 'PremierDraftCombined' THEN 0
+               WHEN 'PremierDraft' THEN 1
+               WHEN 'PickTwoDraft' THEN 2
+               WHEN 'TradDraft' THEN 3
+               WHEN 'QuickDraft' THEN 4
+               ELSE 5
+             END ASC,
+             s.expansion ASC",
+    )
+    .bind(name)
+    .fetch_all(db.pool())
+    .await
+    .unwrap_or_default()
+}
+
 /// Fetch cached 17Lands Limited ratings for a card (for `CardInspectorModal`).
 pub async fn get_card_draft_ratings(
     db: &DatabaseManager,
@@ -2299,31 +2326,36 @@ pub async fn get_card_draft_ratings(
     card_name: Option<&str>,
 ) -> Vec<CardInspectorDraftRating> {
     let rows = if let Some(gid) = grp_id {
-        sqlx::query(
+        let by_id = sqlx::query(
             "SELECT s.expansion, s.format, s.dataset_date, s.is_test_fixture, \
              r.letter_grade, r.gih_wr, r.gih_games, r.oh_wr, r.alsa, r.ata, r.iwd, r.rank_method \
              FROM draft_card_ratings r \
              JOIN draft_ratings_snapshots s ON s.id = r.snapshot_id \
              WHERE s.color_filter = 'ALL' AND r.grp_id = ? \
-             ORDER BY s.is_test_fixture ASC, s.dataset_date DESC",
+             ORDER BY s.is_test_fixture ASC, s.dataset_date DESC,
+             CASE s.format
+               WHEN 'PremierDraftCombined' THEN 0
+               WHEN 'PremierDraft' THEN 1
+               WHEN 'PickTwoDraft' THEN 2
+               WHEN 'TradDraft' THEN 3
+               WHEN 'QuickDraft' THEN 4
+               ELSE 5
+             END ASC,
+             s.expansion ASC",
         )
         .bind(gid as i64)
         .fetch_all(db.pool())
         .await
-        .unwrap_or_default()
+        .unwrap_or_default();
+        if !by_id.is_empty() {
+            by_id
+        } else if let Some(name) = card_name {
+            fetch_card_draft_rating_rows_by_name(db, name).await
+        } else {
+            Vec::new()
+        }
     } else if let Some(name) = card_name {
-        sqlx::query(
-            "SELECT s.expansion, s.format, s.dataset_date, s.is_test_fixture, \
-             r.letter_grade, r.gih_wr, r.gih_games, r.oh_wr, r.alsa, r.ata, r.iwd, r.rank_method \
-             FROM draft_card_ratings r \
-             JOIN draft_ratings_snapshots s ON s.id = r.snapshot_id \
-             WHERE s.color_filter = 'ALL' AND LOWER(r.card_name) = LOWER(?) \
-             ORDER BY s.is_test_fixture ASC, s.dataset_date DESC",
-        )
-        .bind(name)
-        .fetch_all(db.pool())
-        .await
-        .unwrap_or_default()
+        fetch_card_draft_rating_rows_by_name(db, name).await
     } else {
         Vec::new()
     };
@@ -2762,5 +2794,51 @@ mod tests {
             "past pool.len() > 18 in Pack 2 must not suggest switching colours: {:?}",
             eval.pivot_flag
         );
+    }
+
+    #[tokio::test]
+    async fn card_draft_ratings_falls_back_to_name_when_grp_id_has_no_rows() {
+        let db = DatabaseManager::init().await.expect("db init");
+        let snap = sqlx::query(
+            "INSERT INTO draft_ratings_snapshots \
+             (expansion, format, color_filter, dataset_date, fetched_at, mean_gih_wr, std_gih_wr, card_count, is_test_fixture) \
+             VALUES ('TRK', 'PremierDraftCombined', 'ALL', '2026-12-25', '2026-12-25T00:00:00Z', 0.55, 0.05, 2, 0)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let snap_id = snap.last_insert_rowid();
+        for (grp_id, name, wr) in [(777i64, "Fallback Card", 0.55f64), (888, "Other Name", 0.60)] {
+            sqlx::query(
+                "INSERT INTO draft_card_ratings \
+                 (snapshot_id, grp_id, card_name, gih_wr, gih_games, oh_wr, alsa, ata, iwd, letter_grade, rank_score, rank_method) \
+                 VALUES (?, ?, ?, ?, 1200, ?, 5.0, 5.5, ?, 'C+', 0.2, 'all_decks_gih_wr')",
+            )
+            .bind(snap_id)
+            .bind(grp_id)
+            .bind(name)
+            .bind(wr)
+            .bind(wr)
+            .bind(wr - 0.54)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        }
+
+        // Missing grp_id falls back to the name match.
+        let fallback = get_card_draft_ratings(&db, Some(999_999), Some("Fallback Card")).await;
+        assert_eq!(fallback.len(), 1);
+        assert_eq!(fallback[0].expansion, "TRK");
+        assert_eq!(fallback[0].gih_wr, Some(0.55));
+
+        // Existing grp_id takes precedence even if a different name is passed.
+        let by_grp = get_card_draft_ratings(&db, Some(888), Some("Fallback Card")).await;
+        assert_eq!(by_grp.len(), 1);
+        assert_eq!(by_grp[0].gih_wr, Some(0.60));
+
+        // No grp_id still uses the name query.
+        let by_name = get_card_draft_ratings(&db, None, Some("Other Name")).await;
+        assert_eq!(by_name.len(), 1);
+        assert_eq!(by_name[0].gih_wr, Some(0.60));
     }
 }

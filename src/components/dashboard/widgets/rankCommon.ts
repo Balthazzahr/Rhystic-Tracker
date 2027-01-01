@@ -45,6 +45,7 @@ export interface PlayerRankSnapshot {
   limited_percentile: number;
   limited_leaderboard_place: number;
   season_end_time?: string;
+  season_start_time?: string;
 }
 
 export function formatRomanLevel(level: number): string {

@@ -1,6 +1,6 @@
 pkgbase = rhystic-tracker-git
 	pkgdesc = Real-time MTGA match tracking and deck analysis companion for Magic: The Gathering Arena (Git master version)
-	pkgver = 2.1.0.r0
+	pkgver = 2.4.0.r0
 	pkgrel = 1
 	url = https://github.com/Balthazzahr/Rhystic-Tracker
 	arch = x86_64

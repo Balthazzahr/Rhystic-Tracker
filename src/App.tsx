@@ -51,6 +51,51 @@ import symbolIcon from './assets/RhysticTrackerICON.svg';
 import { APP_VERSION } from './version';
 import { useModalEscape } from './utils/modalStack';
 
+type CardNavItem = { card: any; isCommander: boolean };
+
+const normalizeCardNavItems = (list: any[]): CardNavItem[] => {
+  const items: CardNavItem[] = [];
+  for (const raw of list || []) {
+    if (!raw) continue;
+    const isWrapper =
+      raw.card &&
+      typeof raw.card === 'object' &&
+      raw.name === undefined &&
+      raw.card_name === undefined &&
+      raw.grp_id === undefined &&
+      raw.primary_name === undefined;
+    const card = isWrapper ? raw.card : raw;
+    if (!card) continue;
+    const name = card.name || card.card_name || card.primary_name;
+    if (!name && !card.grp_id) continue;
+    items.push({ card, isCommander: Boolean(raw.isCommander) });
+  }
+  return items;
+};
+
+const findCardNavIndex = (items: CardNavItem[], card: any): number => {
+  if (!card) return -1;
+  const grpId = Number(card.grp_id || 0);
+  if (grpId > 0) {
+    const byId = items.findIndex((e) => Number(e.card?.grp_id || 0) === grpId);
+    if (byId >= 0) return byId;
+  }
+  const rawName = card.name || card.card_name || card.primary_name || '';
+  const nameKey = cleanCardName(rawName).trim().toLowerCase();
+  if (nameKey) {
+    const byName = items.findIndex((e) => {
+      const en = cleanCardName(
+        e.card?.name || e.card?.card_name || e.card?.primary_name || ''
+      )
+        .trim()
+        .toLowerCase();
+      return en === nameKey;
+    });
+    if (byName >= 0) return byName;
+  }
+  return items.findIndex((e) => e.card === card);
+};
+
 // Renders a Nerd Font glyph (from the bundled NerdFontSymbols font) as an
 // inline icon. `glyph` is one of the `.nf-*` classes defined in index.css.
 const NerdIcon = ({ glyph, className = '', style }: { glyph: string; className?: string; style?: React.CSSProperties }) => (
@@ -418,23 +463,23 @@ export default function App() {
     setActiveTab('settings');
   };
 
-  // One-time What's New Splash Modal for v2.3.0 (Frame backgrounds, surfaces, live leaderboards)
+  // One-time What's New Splash Modal for v2.4.0 (Card Inspector overhaul, smart defaults, Draft datasets)
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   useEffect(() => {
-    const seen = localStorage.getItem('rhystic_whats_new_2_3_0_seen');
+    const seen = localStorage.getItem('rhystic_whats_new_2_4_0_seen');
     if (!seen) {
       setShowWhatsNew(true);
     }
   }, []);
 
   const handleDismissWhatsNew = () => {
-    localStorage.setItem('rhystic_whats_new_2_3_0_seen', 'true');
+    localStorage.setItem('rhystic_whats_new_2_4_0_seen', 'true');
     setShowWhatsNew(false);
   };
 
-  const handleOpenPacksFromWhatsNew = () => {
+  const handleOpenCardLibraryFromWhatsNew = () => {
     handleDismissWhatsNew();
-    setActiveTab('pack_openings');
+    setActiveTab('collection');
   };
 
   const handleOpenGitHubIssues = () => {
@@ -463,6 +508,7 @@ export default function App() {
       }
       setActiveTab('achievements');
       setDeckCardOverlay(null);
+      setCardNav(null);
       setCardTrophyModalOpen(false);
     };
     window.addEventListener('rhystic-open-achievement', handleOpenAch);
@@ -512,6 +558,11 @@ export default function App() {
   const [deckToDelete, setDeckToDelete] = useState<string | null>(null);
   const [deckDetail, setDeckDetail] = useState<any>(null);
   const [deckCardOverlay, setDeckCardOverlay] = useState<any>(null);
+  const [cardNav, setCardNav] = useState<{ items: CardNavItem[]; index: number } | null>(null);
+  const [deckReturnToCard, setDeckReturnToCard] = useState<{
+    overlay: any;
+    nav: { items: CardNavItem[]; index: number } | null;
+  } | null>(null);
   const [cardTrophyModalOpen, setCardTrophyModalOpen] = useState(false);
   const [overlayPrintings, setOverlayPrintings] = useState<any[]>([]);
   const [overlayPrintingsLoading, setOverlayPrintingsLoading] = useState(false);
@@ -657,9 +708,9 @@ export default function App() {
     };
   }, [collectionRefreshTrigger]);
 
-  // Open the card overlay immediately on click, then enrich lightweight card
-  // refs ({name}/{grp_id}) with full metadata asynchronously to ensure 0ms click latency.
-  const openCardOverlay = useCallback((card: any, isCommander: boolean) => {
+  // Show a card immediately, then enrich lightweight card refs ({name}/{grp_id})
+  // with full metadata asynchronously to ensure 0ms click latency.
+  const showCardOverlayNow = useCallback((card: any, isCommander: boolean) => {
     setOverlayImgFailed(false);
     setOverlayImgTriedNamed(false);
     setDeckCardOverlay({ card, isCommander });
@@ -679,13 +730,65 @@ export default function App() {
             meta = await invoke('get_card_info_by_name', { name: card.name });
           }
           if (meta) {
-            setDeckCardOverlay((prev) => (prev ? { ...prev, card: { ...prev.card, ...meta } } : null));
+            setDeckCardOverlay((prev) => {
+              if (!prev) return prev;
+              const prevCard = prev.card;
+              const sameCard =
+                card.grp_id && prevCard?.grp_id
+                  ? Number(card.grp_id) === Number(prevCard.grp_id)
+                  : cleanCardName(card.name) === cleanCardName(prevCard?.name);
+              return sameCard ? { ...prev, card: { ...prev.card, ...meta } } : prev;
+            });
           }
         } catch (e) {
           console.error('Failed to enrich card metadata:', e);
         }
       })();
     }
+  }, []);
+
+  // Open the card overlay; optional list enables previous/next navigation.
+  const openCardOverlay = useCallback(
+    (card: any, isCommander: boolean, list?: any[]) => {
+      setDeckReturnToCard(null);
+      let nav: { items: CardNavItem[]; index: number } | null = null;
+      if (Array.isArray(list) && list.length > 0) {
+        const items = normalizeCardNavItems(list);
+        if (items.length > 0) {
+          let idx = findCardNavIndex(items, card);
+          if (idx < 0) {
+            const name = card?.name || card?.card_name || card?.primary_name;
+            if (name || card?.grp_id) {
+              items.unshift({ card, isCommander });
+              idx = 0;
+            }
+          }
+          if (idx >= 0) nav = { items, index: idx };
+        }
+      }
+      setCardNav(nav);
+      showCardOverlayNow(card, isCommander);
+    },
+    [showCardOverlayNow]
+  );
+
+  const navigateCardOverlay = useCallback(
+    (direction: -1 | 1) => {
+      setDeckReturnToCard(null);
+      if (!cardNav || cardNav.index < 0) return;
+      const nextIndex = cardNav.index + direction;
+      if (nextIndex < 0 || nextIndex >= cardNav.items.length) return;
+      const next = cardNav.items[nextIndex];
+      setCardNav({ ...cardNav, index: nextIndex });
+      showCardOverlayNow(next.card, next.isCommander);
+    },
+    [cardNav, showCardOverlayNow]
+  );
+
+  const closeCardOverlay = useCallback(() => {
+    setDeckReturnToCard(null);
+    setDeckCardOverlay(null);
+    setCardNav(null);
   }, []);
 
   // Dashboard view mode: '2.0' (default) or 'legacy', persisted locally.
@@ -783,7 +886,10 @@ export default function App() {
       await invoke('delete_deck', { deckName: deckToDelete, deleteMatches });
       // Close the (possibly open) deck detail, refresh the deck overview, and
       // refresh match history (matches may have been removed for this deck).
-      if (selectedDeckName === deckToDelete) setSelectedDeckName(null);
+      if (selectedDeckName === deckToDelete) {
+        setSelectedDeckName(null);
+        setDeckReturnToCard(null);
+      }
       setDeckToDelete(null);
       await loadDeckOverview();
       await loadData();
@@ -875,19 +981,22 @@ export default function App() {
     setOverlayScryfall(null);
     setOverlayScryfallLoading(false);
     setOverlaySelected(null);
+    setOverlayFlavors({});
     const name = deckCardOverlay?.card?.name as string | undefined;
     if (!name) return;
     let cancelled = false;
 
     setOverlayPrintingsLoading(true);
+    setOverlayScryfallLoading(true);
     (async () => {
+      let printings: any[] = [];
+      let initialKey: string | null = null;
       try {
         const res = await invoke<any>('get_card_printings', { name });
         if (cancelled) return;
-        const printings = res?.printings || [];
+        printings = res?.printings || [];
         setOverlayPrintings(printings);
         setOverlayStats(res?.stats || null);
-        let initialKey: string | null = null;
         if (printings.length > 0) {
           const openedName = (cleanCardName(deckCardOverlay?.card?.name) || '').toLowerCase();
           const openedGrpId = Number(deckCardOverlay?.card?.grp_id || 0);
@@ -928,72 +1037,67 @@ export default function App() {
           initialKey = chosen ? printingKey(chosen) : null;
           setOverlaySelected(initialKey);
         }
-
-        // Fetch flavor text for the active printing (targeted single request, no multi-request lag)
-        const isTokenCard =
-          deckCardOverlay?.card?.card_type?.toLowerCase().includes('token') ||
-          deckCardOverlay?.card?.name?.toLowerCase().includes('token') ||
-          printings[0]?.card_type?.toLowerCase().includes('token') ||
-          printings[0]?.rarity === 0;
-
-        const activePrinting = printings.find((p) => printingKey(p) === initialKey) || printings[0];
-        if (activePrinting) {
-          const key = printingKey(activePrinting);
-          try {
-            const rawSet = String(activePrinting.set_code).toLowerCase();
-            const tokenSet = isTokenCard && !rawSet.startsWith('t') ? `t${rawSet}` : rawSet;
-            const url = activePrinting.set_code && activePrinting.collector_number
-              ? `https://api.scryfall.com/cards/${tokenSet}/${encodeURIComponent(cleanCollectorNumber(activePrinting.collector_number))}?format=json`
-              : `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}&format=json`;
-            const resp = await fetch(url);
-            if (resp.ok) {
-              const data = await resp.json();
-              const face = data.card_faces?.find((f: any) =>
-                f.name?.toLowerCase().trim() === name.toLowerCase().trim() ||
-                f.name?.toLowerCase().includes(name.toLowerCase()) ||
-                name.toLowerCase().includes(f.name?.toLowerCase())
-              ) || data.card_faces?.[0] || null;
-              const ft = data.flavor_text || face?.flavor_text || '';
-              if (ft && !cancelled) setOverlayFlavors({ [key]: ft });
-            }
-          } catch (e) {
-            // ignore
-          }
-        }
       } catch (e) {
         console.error('Failed to fetch card printings:', e);
       } finally {
         if (!cancelled) setOverlayPrintingsLoading(false);
       }
-    })();
+      if (cancelled) return;
 
-    setOverlayScryfallLoading(true);
-    (async () => {
-      try {
-        let data = scryfallCardCache.get(name);
-        if (!data) {
-          const isTokenCard =
-            deckCardOverlay?.card?.card_type?.toLowerCase().includes('token') ||
-            deckCardOverlay?.card?.name?.toLowerCase().includes('token');
+      const activePrinting =
+        printings.find((p) => printingKey(p) === initialKey) || printings[0] || null;
+      const openedCard = deckCardOverlay?.card || {};
+      const isTokenCard =
+        /token/i.test(String(activePrinting?.card_type || openedCard.card_type || '')) ||
+        /token/i.test(String(name || '')) ||
+        Number(activePrinting?.rarity ?? openedCard.rarity) === 0;
 
-          let url = `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}&format=json`;
-          if (isTokenCard && deckCardOverlay?.card?.set_code && deckCardOverlay?.card?.collector_number) {
-            const rawSet = String(deckCardOverlay.card.set_code).toLowerCase();
-            const tokenSet = !rawSet.startsWith('t') ? `t${rawSet}` : rawSet;
-            url = `https://api.scryfall.com/cards/${tokenSet}/${encodeURIComponent(cleanCollectorNumber(deckCardOverlay.card.collector_number))}?format=json`;
+      if (activePrinting) {
+        const key = printingKey(activePrinting);
+        try {
+          const rawSet = normalizeScryfallSetCode(activePrinting.set_code);
+          const tokenSet = isTokenCard && !rawSet.startsWith('t') ? `t${rawSet}` : rawSet;
+          const url = activePrinting.set_code && activePrinting.collector_number
+            ? `https://api.scryfall.com/cards/${tokenSet}/${encodeURIComponent(cleanCollectorNumber(activePrinting.collector_number))}?format=json`
+            : `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}&format=json`;
+          const resp = await fetch(url);
+          if (resp.ok && !cancelled) {
+            const data = await resp.json();
+            const face = data.card_faces?.find((f: any) =>
+              f.name?.toLowerCase().trim() === name.toLowerCase().trim() ||
+              f.name?.toLowerCase().includes(name.toLowerCase()) ||
+              name.toLowerCase().includes(f.name?.toLowerCase())
+            ) || data.card_faces?.[0] || null;
+            const ft = data.flavor_text || face?.flavor_text || '';
+            if (ft) setOverlayFlavors({ [key]: ft });
           }
+        } catch (e) {
+          // ignore
+        }
+      }
 
+      try {
+        const cacheKey = `${name}|${activePrinting?.set_code || ''}|${activePrinting?.collector_number || ''}|${isTokenCard ? 'token' : 'card'}`;
+        let data = scryfallCardCache.get(cacheKey);
+        if (!data) {
+          let url = `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}&format=json`;
+          if (isTokenCard && activePrinting?.set_code && activePrinting?.collector_number) {
+            const rawSet = normalizeScryfallSetCode(activePrinting.set_code);
+            const tokenSet = rawSet.startsWith('t') ? rawSet : `t${rawSet}`;
+            url = `https://api.scryfall.com/cards/${tokenSet}/${encodeURIComponent(cleanCollectorNumber(activePrinting.collector_number))}?format=json`;
+          }
           let resp = await fetch(url);
           if (!resp.ok && isTokenCard) {
             resp = await fetch(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}&format=json`);
           }
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           data = await resp.json();
-          scryfallCardCache.set(name, data);
+          scryfallCardCache.set(cacheKey, data);
         }
         if (!cancelled) setOverlayScryfall(data);
       } catch (e) {
         console.error('Failed to fetch Scryfall card:', e);
+        if (!cancelled) setOverlayScryfall(null);
       } finally {
         if (!cancelled) setOverlayScryfallLoading(false);
       }
@@ -1389,8 +1493,8 @@ export default function App() {
       );
     }
     return (
-      <CardNameTooltip name={artName}>
-        <div className={`${size} shrink-0 overflow-hidden border border-white/10 shadow-sm bg-neutral-900`}>
+      <CardNameTooltip name={artName} className={`${size} shrink-0`}>
+        <div className="w-full h-full overflow-hidden border border-white/10 shadow-sm bg-neutral-900">
           <CardImage
             name={artName}
             version="art_crop"
@@ -1794,12 +1898,21 @@ export default function App() {
         deckName={selectedDeckName || ''}
         detail={deckDetail}
         palette={palette}
-        onBack={() => setSelectedDeckName(null)}
+        onBack={() => {
+          setSelectedDeckName(null);
+          if (deckReturnToCard) {
+            const restore = deckReturnToCard;
+            setDeckReturnToCard(null);
+            setDeckCardOverlay(restore.overlay);
+            setCardNav(restore.nav);
+          }
+        }}
         onSelectMatch={(matchId) => {
           setSelectedMatchId(matchId);
           setIsFullInfoOpen(true);
         }}
         onViewAll={() => {
+          setDeckReturnToCard(null);
           setMatchHistorySearch(deckDetail?.deck_name || '');
           setSelectedDeckName(null);
           setActiveTab('matches');
@@ -1817,7 +1930,7 @@ export default function App() {
           }
         }}
         formatDateShort={formatDateShort}
-        onShowCard={(card, isCommander) => openCardOverlay(card, isCommander)}
+        onShowCard={(card, isCommander, list) => openCardOverlay(card, isCommander, list)}
         onDeleteDeck={(name) => setDeckToDelete(name)}
       />
 
@@ -1840,7 +1953,7 @@ export default function App() {
           setTargetOpponentName(oppName);
           setIsH2HOpen(true);
         }}
-        onShowCard={(card, isCommander) => openCardOverlay(card, isCommander)}
+        onShowCard={(card, isCommander, list) => openCardOverlay(card, isCommander, list)}
       />
 
       {/* Stage 5D: Opponent Head-to-Head Statistics Modal */}
@@ -1857,7 +1970,7 @@ export default function App() {
       {/* Card Inspector Modal */}
       <CardInspectorModal
         isOpen={!!deckCardOverlay}
-        onClose={() => setDeckCardOverlay(null)}
+        onClose={closeCardOverlay}
         deckCardOverlay={deckCardOverlay}
         palette={palette}
         overlayPrintings={overlayPrintings}
@@ -1870,9 +1983,18 @@ export default function App() {
         overlayStats={overlayStats}
         setOverlayStats={setOverlayStats}
         setDeckCardOverlay={setDeckCardOverlay}
-        onSelectDeck={(deckName) => setSelectedDeckName(deckName)}
+        onSelectDeck={(deckName) => {
+          setDeckReturnToCard(
+            deckCardOverlay ? { overlay: deckCardOverlay, nav: cardNav } : null
+          );
+          setDeckCardOverlay(null);
+          setCardNav(null);
+          setSelectedDeckName(deckName);
+        }}
         onOpenTrophyCase={() => setCardTrophyModalOpen(true)}
         onStyleChanged={() => setCollectionRefreshTrigger((t) => t + 1)}
+        navInfo={cardNav ? { index: cardNav.index, total: cardNav.items.length } : null}
+        onNavigateCard={navigateCardOverlay}
       />
 
       {/* Individual Card Trophy Case Modal */}
@@ -1884,7 +2006,7 @@ export default function App() {
         palette={palette}
         onSelectMatch={(matchId) => {
           setCardTrophyModalOpen(false);
-          setDeckCardOverlay(null);
+          closeCardOverlay();
           setSelectedMatchId(matchId);
           setIsFullInfoOpen(true);
         }}
@@ -1965,12 +2087,12 @@ export default function App() {
         <AvatarOnboardingModal onClose={() => setShowAvatarOnboarding(false)} />
       )}
 
-      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.3.0) */}
+      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.4.0) */}
       {setupStatusChecked && showWhatsNew && !showSplash && !showSetupWizard && !showAvatarOnboarding && !showLiveSyncWelcome && (
         <WhatsNewModal
           isOpen={showWhatsNew}
           onClose={handleDismissWhatsNew}
-          onOpenPacks={handleOpenPacksFromWhatsNew}
+          onOpenCardLibrary={handleOpenCardLibraryFromWhatsNew}
           onOpenGitHubIssues={handleOpenGitHubIssues}
         />
       )}

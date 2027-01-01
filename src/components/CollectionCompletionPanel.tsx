@@ -245,7 +245,11 @@ function ProgressRing({
 
 export const CollectionCompletionPanel: React.FC<{
   palette: any;
-  onShowCard?: (card: { name: string; grp_id?: number }) => void;
+  onShowCard?: (
+    card: { name: string; grp_id?: number },
+    isCommander?: boolean,
+    list?: any[]
+  ) => void;
 }> = ({ palette, onShowCard }) => {
   const [data, setData] = useState<CompletionResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -423,6 +427,15 @@ export const CollectionCompletionPanel: React.FC<{
       return true;
     });
   }, [detail, detailSearch, missingOnly, rarityFilter, colorFilter, cardTypeFilter, mode]);
+
+  const detailNavList = useMemo(
+    () =>
+      detailCards.map((c) => ({
+        name: c.name || `Card #${c.grp_id}`,
+        grp_id: c.grp_id,
+      })),
+    [detailCards]
+  );
 
   const accent = palette?.accent || '#A855F7';
   const summary = data?.summary;
@@ -773,6 +786,7 @@ export const CollectionCompletionPanel: React.FC<{
                       name={selectedSet.featured_card.name}
                       version="art_crop"
                       printing={{ setCode: selectedSet.set_code }}
+                      placeholder={selectedSet.featured_card}
                       alt={selectedSet.featured_card.name}
                       className="w-full h-full object-cover"
                     />
@@ -945,7 +959,9 @@ export const CollectionCompletionPanel: React.FC<{
                         key={c.grp_id}
                         type="button"
                         onClick={() => {
-                          if (c.name && onShowCard) onShowCard({ name: c.name, grp_id: c.grp_id });
+                          if (c.name && onShowCard) {
+                            onShowCard({ name: c.name, grp_id: c.grp_id }, false, detailNavList);
+                          }
                         }}
                         className="flex items-center justify-between gap-2 py-1.5 px-1 border-b border-white/[0.06] hover:bg-white/[0.05] text-left cursor-pointer min-w-0"
                       >

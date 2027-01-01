@@ -109,7 +109,7 @@ interface DraftDeckBuildView {
 interface DraftDeckBuilderProps {
   /** Optional saved draft_id (for Replay); omit to build from the active/completed live draft. */
   draftId?: string | null;
-  onShowCard?: (card: any) => void;
+  onShowCard?: (card: any, isCommander?: boolean, list?: any[]) => void;
   compact?: boolean;
 }
 
@@ -582,15 +582,24 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
     }
   };
 
-  const inspectCard = (card: BuilderCardInfo, e: React.MouseEvent) => {
+  const inspectCard = (card: BuilderCardInfo, e: React.MouseEvent, list?: BuilderCardInfo[]) => {
     e.stopPropagation();
     if (card.known && onShowCard) {
-      onShowCard({
-        name: card.name,
-        grp_id: card.grp_id,
-        set_code: card.set_code,
-        owned_count: card.owned_count,
-      });
+      onShowCard(
+        {
+          name: card.name,
+          grp_id: card.grp_id,
+          set_code: card.set_code,
+          owned_count: card.owned_count,
+        },
+        false,
+        list?.map((c) => ({
+          name: c.name,
+          grp_id: c.grp_id,
+          set_code: c.set_code,
+          owned_count: c.owned_count,
+        }))
+      );
     }
   };
 
@@ -1061,7 +1070,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
                           {onShowCard && (
                             <button
                               type="button"
-                              onClick={(e) => inspectCard(entry.card, e)}
+                              onClick={(e) => inspectCard(entry.card, e, cards.map((c) => c.card))}
                               title="Inspect card & 17Lands stats"
                               className="p-0.5 text-neutral-500 hover:text-white opacity-60 group-hover:opacity-100 cursor-pointer"
                             >
@@ -1205,7 +1214,7 @@ export const DraftDeckBuilder: React.FC<DraftDeckBuilderProps> = ({
                       {onShowCard && (
                         <button
                           type="button"
-                          onClick={(e) => inspectCard(entry.card, e)}
+                          onClick={(e) => inspectCard(entry.card, e, cards.map((c) => c.card))}
                           title="Inspect card & 17Lands stats"
                           className="p-0.5 text-neutral-500 hover:text-white opacity-60 group-hover:opacity-100 cursor-pointer"
                         >

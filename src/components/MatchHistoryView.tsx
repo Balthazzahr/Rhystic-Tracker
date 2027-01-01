@@ -162,7 +162,11 @@ interface MatchHistoryViewProps {
   formatOptions?: Array<{ label: string; value: string }>;
   onSelectMatch: (matchId: string) => void;
   onSelectDeck?: (deckName: string) => void;
-  onShowCard?: (card: { name: string; grp_id?: number }, isCommander: boolean) => void;
+  onShowCard?: (
+    card: { name: string; grp_id?: number },
+    isCommander: boolean,
+    list?: any[]
+  ) => void;
   initialSearch?: string;
   onSearchChange?: (search: string) => void;
   onDeleteMatch?: (matchId: string) => void;
@@ -928,7 +932,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                       onClick={(e) => {
                         if (onShowCard) {
                           e.stopPropagation();
-                          onShowCard({ name: k.name, grp_id: k.grp_id }, false);
+                          onShowCard({ name: k.name, grp_id: k.grp_id }, false, keyCards);
                         }
                       }}
                     >

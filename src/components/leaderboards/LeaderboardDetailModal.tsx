@@ -12,7 +12,11 @@ import { useModalEscape } from '../../utils/modalStack';
 interface LeaderboardDetailModalProps {
   category: LeaderboardCategory | null;
   onClose: () => void;
-  onShowCard?: (card: { name: string; grp_id?: number }, isCommander?: boolean) => void;
+  onShowCard?: (
+    card: { name: string; grp_id?: number },
+    isCommander?: boolean,
+    list?: any[]
+  ) => void;
   categoryChanges?: LeaderboardCategoryChanges | null;
   changeSeq?: number;
 }
@@ -38,6 +42,10 @@ export const LeaderboardDetailModal: React.FC<LeaderboardDetailModalProps> = ({
   if (!category) return null;
 
   const allItems = category.data || [];
+  const cardNavList = allItems.map((item) => ({
+    name: item.card_name,
+    grp_id: item.grp_id,
+  }));
   const movesByCard = new Map<string, LeaderboardMove>();
   (categoryChanges?.moves || []).forEach((move) => {
     if (move.dropped) return;
@@ -144,7 +152,7 @@ export const LeaderboardDetailModal: React.FC<LeaderboardDetailModalProps> = ({
                     key={`modal-${category.id}-${item.grp_id}-${item.rank}-${move ? changeSeq : 0}`}
                     onClick={() => {
                       onClose();
-                      if (onShowCard) onShowCard({ name: item.card_name, grp_id: item.grp_id }, false);
+                      if (onShowCard) onShowCard({ name: item.card_name, grp_id: item.grp_id }, false, cardNavList);
                     }}
                     style={rowStyle}
                     className={`flex items-center justify-between px-4 h-[60px] transition-colors cursor-pointer group shrink-0 ${rowAnimClass} ${highlightClass} ${
@@ -251,7 +259,7 @@ export const LeaderboardDetailModal: React.FC<LeaderboardDetailModalProps> = ({
                       key={`modal-top3-${category.id}-${item.grp_id}-${item.rank}`}
                       onClick={() => {
                         onClose();
-                        if (onShowCard) onShowCard({ name: item.card_name, grp_id: item.grp_id }, false);
+                        if (onShowCard) onShowCard({ name: item.card_name, grp_id: item.grp_id }, false, cardNavList);
                       }}
                       className={`flex items-center justify-between px-4 h-[60px] transition-colors cursor-pointer group shrink-0 ${
                         isMatch
@@ -345,7 +353,7 @@ export const LeaderboardDetailModal: React.FC<LeaderboardDetailModalProps> = ({
                           key={`modal-match-${category.id}-${item.grp_id}-${item.rank}`}
                           onClick={() => {
                             onClose();
-                            if (onShowCard) onShowCard({ name: item.card_name, grp_id: item.grp_id }, false);
+                            if (onShowCard) onShowCard({ name: item.card_name, grp_id: item.grp_id }, false, cardNavList);
                           }}
                           className="flex items-center justify-between px-4 h-[60px] bg-sky-500/10 hover:bg-sky-500/20 transition-colors cursor-pointer group shrink-0"
                           title="Click to inspect card details"

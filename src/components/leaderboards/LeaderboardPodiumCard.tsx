@@ -11,7 +11,11 @@ interface LeaderboardPodiumCardProps {
   isSearchActive: boolean;
   cleanQuery: string;
   onExpand: (category: LeaderboardCategory) => void;
-  onShowCard?: (card: { name: string; grp_id?: number }, isCommander?: boolean) => void;
+  onShowCard?: (
+    card: { name: string; grp_id?: number },
+    isCommander?: boolean,
+    list?: any[]
+  ) => void;
   categoryChanges?: LeaderboardCategoryChanges | null;
   changeSeq?: number;
 }
@@ -29,6 +33,10 @@ export const LeaderboardPodiumCard: React.FC<LeaderboardPodiumCardProps> = React
   changeSeq = 0,
 }) => {
   const allItems = category.data;
+  const cardNavList = React.useMemo(
+    () => allItems.map((item) => ({ name: item.card_name, grp_id: item.grp_id })),
+    [allItems]
+  );
   const top3 = allItems.slice(0, 3);
   const rank3Value = top3[2]?.value ?? (top3[0]?.value ?? 0);
 
@@ -103,7 +111,7 @@ export const LeaderboardPodiumCard: React.FC<LeaderboardPodiumCardProps> = React
               return (
                 <div
                   key={`${category.id}-${item.grp_id}-${item.rank}-${move ? changeSeq : 0}`}
-                  onClick={() => onShowCard && onShowCard({ name: item.card_name, grp_id: item.grp_id }, false)}
+                  onClick={() => onShowCard && onShowCard({ name: item.card_name, grp_id: item.grp_id }, false, cardNavList)}
                   className={`flex items-center justify-between px-2.5 h-[63px] transition-colors cursor-pointer group shrink-0 hover:bg-white/[0.04] ${rowAnimClass} ${highlightClass}`}
                   style={rowStyle}
                   title="Click to view card details"
@@ -193,7 +201,7 @@ export const LeaderboardPodiumCard: React.FC<LeaderboardPodiumCardProps> = React
                 return (
                   <div
                     key={`${category.id}-top3-${item.grp_id}-${item.rank}`}
-                    onClick={() => onShowCard && onShowCard({ name: item.card_name, grp_id: item.grp_id }, false)}
+                    onClick={() => onShowCard && onShowCard({ name: item.card_name, grp_id: item.grp_id }, false, cardNavList)}
                     className={`flex items-center justify-between px-2.5 h-[63px] transition-colors cursor-pointer group shrink-0 ${
                       isMatch ? 'bg-sky-500/15 hover:bg-sky-500/25' : 'hover:bg-white/[0.04]'
                     }`}
@@ -272,7 +280,7 @@ export const LeaderboardPodiumCard: React.FC<LeaderboardPodiumCardProps> = React
                     return (
                       <div
                         key={`${category.id}-match-${item.grp_id}-${item.rank}`}
-                        onClick={() => onShowCard && onShowCard({ name: item.card_name, grp_id: item.grp_id }, false)}
+                        onClick={() => onShowCard && onShowCard({ name: item.card_name, grp_id: item.grp_id }, false, cardNavList)}
                         className="flex items-center justify-between px-2.5 h-[63px] bg-sky-500/10 hover:bg-sky-500/20 transition-colors cursor-pointer group shrink-0"
                         title="Click to view card details"
                       >

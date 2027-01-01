@@ -1,7 +1,7 @@
 import React from "react";
 import { X, ExternalLink, Sparkles, ArrowRight } from "lucide-react";
 import symbolIcon from "../assets/RhysticTrackerICON.svg";
-import { BoosterPackGlyph, RewardHistoryGlyph } from "./common/SectionGlyphs";
+import { BoosterPackGlyph } from "./common/SectionGlyphs";
 import { useModalEscape } from "../utils/modalStack";
 
 export const RHYSTIC_GITHUB_ISSUES_URL =
@@ -12,45 +12,45 @@ export const RHYSTIC_GITHUB_PULLS_URL =
 interface WhatsNewModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onOpenPacks?: () => void;
+  onOpenCardLibrary?: () => void;
   onOpenGitHubIssues?: () => void;
 }
 
-const V230_FEATURES = [
+const V240_FEATURES = [
   {
-    title: "Classic & Modern Frame Backgrounds",
-    icon: <i className="ms ms-planeswalker text-amber-300 text-base" />,
-    desc: "New Classic Frame (1993 Alpha/Beta) and Modern Frame (M15) wallpaper modes with seamless high-resolution textures, per-color brightness normalization, and a dedicated Frame Darkness selector (0 / 25 / 50 / 75%).",
+    title: "Card Inspector Rebuilt",
+    icon: <i className="ms ms-ability-scry text-amber-300 text-base" />,
+    desc: "Single, double and triple-column layouts with a larger title bar, printing/style controls, mechanic chips with offline rules reminders, keyword-highlighted Oracle text, Legal In chips, deck rows and deck round-trip navigation.",
     badge: "New",
   },
   {
-    title: "Unified Translucent Surfaces",
-    icon: <Sparkles className="w-4 h-4 text-sky-400" />,
-    desc: "Every page, panel, modal, dropdown, and tab now shares the same theme-tinted translucent baseline as the sidebar, with brighter selected tabs, lighter/darker tiers, and a clearer Live Match HUD watermark.",
-    badge: "Redesigned",
-  },
-  {
-    title: "Live Leaderboards & Change Highlights",
+    title: "Draft Analytics & Play Stats",
     icon: <i className="ms ms-ability-constellation text-emerald-400 text-base" />,
-    desc: "Leaderboards now load instantly from a saved snapshot and review the database in the background. When records change, rows slide into place with green/red movement arrows left of the artwork, value-change pills, and a highlight that stays until you leave the page.",
+    desc: "17Lands format selector in the header, grade scale and pick advice, color-pair insights, Last Seen vs Taken, weighted Deck Win Rate / Card Impact, Last 10 Played, mulligans, turn heat and damage splits.",
     badge: "New",
   },
   {
-    title: "Reward History & Cosmetic Capture",
-    icon: <RewardHistoryGlyph className="w-4 h-4 text-amber-400" />,
-    desc: "In-game card, wildcard, and cosmetic rewards are tracked alongside pack openings in Pack & Card Reward History, with click-through focus into the Cosmetics previewer and more reliable reward capture.",
+    title: "Smart Accordion Defaults",
+    icon: <i className="ms ms-ability-prototype text-sky-400 text-base" />,
+    desc: "Choose Expanded, Collapsed or Smart independently for Draft Analytics and Combat & Play Stats. Smart opens Draft for the newest standard sets with ratings and Play Stats when Games Cast is at least one.",
+    badge: "New",
+  },
+  {
+    title: "17Lands Dataset Browser",
+    icon: <i className="ms ms-ability-adventure text-teal-300 text-base" />,
+    desc: "Browse every published set from the datasets branch, check cached/update/missing status, and download single sets or all missing/outdated datasets on demand for Draft and Card Inspector ratings.",
+    badge: "New",
+  },
+  {
+    title: "Ranked Ladder & Toughest Matchups",
+    icon: <i className="ms ms-planeswalker text-violet-300 text-base" />,
+    desc: "Ranked Ladder plots season progression on a true time axis from official season dates with fixed rolling windows. Fun Facts Toughest Matchups now uses art crops with commander names and rotates the top three every 5s.",
     badge: "Improved",
   },
   {
-    title: "Readable Settings",
-    icon: <i className="ms ms-ability-prototype text-amber-300 text-base" />,
-    desc: "Settings now centers its content column and uses larger, easier-to-read typography across every tab, dropdown, and dialog.",
-    badge: "Improved",
-  },
-  {
-    title: "Fixes & Polish",
+    title: "Packs Fixes & Visual Polish",
     icon: <BoosterPackGlyph className="w-4 h-4 text-amber-400" />,
-    desc: "Fixed the Achievements card-view resize crash, removed unnecessary card-view background layers in Card/Deck Library and Rhystic Achievements, and refined the Cosmetics overview layout.",
+    desc: "Fixed memory booster double-counting and phantom wheel rewards with a one-time database repair, sorted reward history cards by rarity with subtle borders, and added modern-frame card placeholders plus a new loading spinner.",
     badge: "Fixed",
   },
 ];
@@ -58,7 +58,7 @@ const V230_FEATURES = [
 export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   isOpen,
   onClose,
-  onOpenPacks,
+  onOpenCardLibrary,
   onOpenGitHubIssues,
 }) => {
   useModalEscape(isOpen, onClose, 20);
@@ -77,14 +77,14 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">
-                  Version 2.3.0 · Major Update
+                  Version 2.4.0 · Major Update
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 bg-emerald-400/10 text-emerald-300 border border-emerald-400/30 rounded-none uppercase">
                   Stable
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-display font-bold uppercase tracking-wider text-white">
-                A New Look &amp; Live Leaderboards
+                Card Inspector Overhaul &amp; Community Feedback
               </h2>
             </div>
           </div>
@@ -100,22 +100,26 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Content Body */}
         <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar">
           <p className="text-sm text-neutral-300 leading-relaxed font-sans">
-            Welcome to <strong className="text-white">Rhystic Tracker v2.3.0</strong>! This release brings new{" "}
-            <strong className="text-white">Classic &amp; Modern Frame backgrounds</strong>, a unified translucent visual
-            system, instant cached <strong className="text-white">Leaderboards</strong> with live change animations,
-            readable <strong className="text-white">Settings</strong>, and a round of reward and interface fixes.
+            Welcome to <strong className="text-white">Rhystic Tracker v2.4.0</strong>! The{" "}
+            <strong className="text-white">Card Inspector</strong> has been rebuilt from the ground up with three
+            responsive layouts, full <strong className="text-white">Draft Analytics</strong> and{" "}
+            <strong className="text-white">Combat &amp; Play Stats</strong>, mechanic reminders, previous/next
+            navigation and <strong className="text-white">Smart fold defaults</strong>. Draft adds a 17Lands{" "}
+            <strong className="text-white">Dataset Browser</strong>, Ranked Ladder moves to a true season time axis,
+            and Packs/Rewards get important reliability fixes.
           </p>
 
           {/* Frame backgrounds highlight */}
           <div className="p-3.5 bg-amber-500/10 border border-amber-400/40 rounded-none text-xs text-amber-100 leading-relaxed font-sans">
-            <strong className="text-amber-300 uppercase font-mono tracking-wider">New Backgrounds Tip:</strong>{" "}
-            Choose Classic Frame, Modern Frame, or one of the other wallpaper modes in Settings → Appearance &amp;
-            Themes, then dial in the separate Frame Darkness control.
+            <strong className="text-amber-300 uppercase font-mono tracking-wider">Card Inspector Tip:</strong>{" "}
+            Open any card, switch between Single / Double / Triple layouts from the title bar, click a mechanic chip
+            for its rules reminder, and set Expanded / Collapsed / Smart defaults in Settings → General → Card
+            Inspector.
           </div>
 
           {/* Feature Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {V230_FEATURES.map((feat) => (
+            {V240_FEATURES.map((feat) => (
               <div
                 key={feat.title}
                 className="p-3.5 bg-white/[0.02] border border-white/10 hover:border-white/20 transition-all flex flex-col gap-1.5 rounded-none"
@@ -141,8 +145,9 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
           <div className="p-3.5 bg-sky-950/20 border border-sky-500/30 flex items-start gap-3 rounded-none">
             <Sparkles className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
             <p className="text-xs text-neutral-300 leading-relaxed font-sans">
-              <strong className="text-white">The v2.0.0 Live Draft Helper is still here</strong> with 17Lands CC BY 4.0
-              ratings, pick spotlights, Live Draft Overlay, Multi-Build 40-Card Deck Builder, and Pick-by-Pick Replay.
+              <strong className="text-white">The Live Draft Helper is still here</strong> — now with an in-app 17Lands
+              Dataset Browser to download missing sets and historical ratings on demand, alongside pick spotlights,
+              Live Draft Overlay, Multi-Build 40-Card Deck Builder and Pick-by-Pick Replay.
             </p>
           </div>
         </div>
@@ -150,7 +155,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Footer Actions */}
         <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex items-center justify-between gap-3 flex-wrap">
           <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">
-            Shown once on v2.3.0 · 17Lands Data (CC BY 4.0)
+            Shown once on v2.4.0 · 17Lands Data (CC BY 4.0)
           </span>
           <div className="flex items-center gap-2.5 flex-wrap">
             <button
@@ -168,15 +173,15 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
                 GitHub Issues
               </button>
             )}
-            {onOpenPacks && (
+            {onOpenCardLibrary && (
               <button
                 onClick={() => {
                   onClose();
-                  onOpenPacks();
+                  onOpenCardLibrary();
                 }}
                 className="px-5 py-2 text-xs font-mono font-bold text-neutral-950 bg-amber-400 hover:bg-amber-300 transition-all cursor-pointer flex items-center gap-1.5 rounded-none uppercase tracking-wider"
               >
-                <span>Open Packs Tab</span>
+                <span>Open Card Library</span>
                 <ArrowRight className="w-3.5 h-3.5 text-neutral-950" />
               </button>
             )}

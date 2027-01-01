@@ -63,6 +63,14 @@ const getIconClass = (iconName: string): string => {
   return iconName.startsWith("ms ") ? iconName : `ms ${iconName}`;
 };
 
+interface ToughestCommander {
+  name: string;
+  count: number;
+  wins: number;
+  losses: number;
+  grp_id?: number;
+}
+
 interface FunFactCardData {
   id: string;
   title: string;
@@ -131,6 +139,54 @@ export const FunFactsWidget: React.FC<WidgetProps> = React.memo(({
       isMounted = false;
     };
   }, [longestMatchId]);
+
+  // Toughest matchup commanders (top 3, rotated through on the Fun Facts card).
+  const toughestCommanders = useMemo<ToughestCommander[]>(() => {
+    if (!winLossMatches || winLossMatches.length === 0) return [];
+    const cmdrMap = new Map<string, ToughestCommander>();
+    for (const m of winLossMatches) {
+      const name = m.opponent_commander_name;
+      if (!name || name === "Unknown Commander") continue;
+      const e = cmdrMap.get(name) || { name, count: 0, wins: 0, losses: 0 };
+      e.count++;
+      if (m.result === "win") e.wins++;
+      else if (m.result === "loss") e.losses++;
+      if (m.opponent_commander_id && !e.grp_id) e.grp_id = m.opponent_commander_id;
+      cmdrMap.set(name, e);
+    }
+
+    // Must be at least 10 games played against (fallback to >= 5 or >= 2 if smaller collection)
+    let eligible = Array.from(cmdrMap.values()).filter((c) => c.count >= 10);
+    if (eligible.length === 0) {
+      eligible = Array.from(cmdrMap.values()).filter((c) => c.count >= 5);
+    }
+    if (eligible.length === 0) {
+      eligible = Array.from(cmdrMap.values()).filter((c) => c.count >= 2);
+    }
+
+    // Sort by most losses, then lowest win rate
+    eligible.sort((a, b) => {
+      if (b.losses !== a.losses) return b.losses - a.losses;
+      return (a.wins / a.count) - (b.wins / b.count);
+    });
+    return eligible.slice(0, 3);
+  }, [winLossMatches]);
+
+  const toughestRotationKey = useMemo(
+    () => toughestCommanders.map((c) => c.name).join("|"),
+    [toughestCommanders]
+  );
+
+  const [toughestRotation, setToughestRotation] = useState(0);
+
+  useEffect(() => {
+    setToughestRotation(0);
+    if (toughestCommanders.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setToughestRotation((i) => (i + 1) % toughestCommanders.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [toughestRotationKey, toughestCommanders.length]);
 
   // Compute facts
   const factPool: FunFactCardData[] = useMemo(() => {
@@ -312,58 +368,35 @@ export const FunFactsWidget: React.FC<WidgetProps> = React.memo(({
       });
     }
 
-    // 7. TOUGHEST MATCHUP (Opponent commander with the most losses against, min 10 matches)
-    const cmdrMap = new Map<string, { name: string; count: number; wins: number; losses: number; grp_id?: number; colors: string[] }>();
-    for (const m of winLossMatches) {
-      const name = m.opponent_commander_name;
-      if (!name || name === "Unknown Commander") continue;
-      const e = cmdrMap.get(name) || { name, count: 0, wins: 0, losses: 0, colors: m.opponent_colors || [] };
-      e.count++;
-      if (m.result === "win") e.wins++;
-      else if (m.result === "loss") e.losses++;
-      if (m.opponent_commander_id && !e.grp_id) e.grp_id = m.opponent_commander_id;
-      cmdrMap.set(name, e);
-    }
-    
-    // Must be at least 10 games played against (fallback to >= 5 or >= 2 if smaller collection)
-    let eligibleCmdrs = Array.from(cmdrMap.values()).filter((c) => c.count >= 10);
-    if (eligibleCmdrs.length === 0) {
-      eligibleCmdrs = Array.from(cmdrMap.values()).filter((c) => c.count >= 5);
-    }
-    if (eligibleCmdrs.length === 0) {
-      eligibleCmdrs = Array.from(cmdrMap.values()).filter((c) => c.count >= 2);
-    }
-
-    // Sort by most losses, then lowest win rate
-    eligibleCmdrs.sort((a, b) => {
-      if (b.losses !== a.losses) return b.losses - a.losses;
-      return (a.wins / a.count) - (b.wins / b.count);
-    });
-
-    const toughestCmdr = eligibleCmdrs[0];
+    // 7. TOUGHEST MATCHUPS (Rotates through the top 3 opponents with the most losses against)
+    const toughestCmdr = toughestCommanders.length > 0
+      ? toughestCommanders[toughestRotation % toughestCommanders.length]
+      : undefined;
     if (toughestCmdr) {
       const wr = Math.round((toughestCmdr.wins / toughestCmdr.count) * 100);
       facts.push({
         id: "toughest_matchup",
-        title: "Toughest Matchup",
+        title: "Toughest Matchups",
         msIcon: "ms-chaos",
         iconColor: "#F43F5E",
         heroColor: "#FECDD3",
         bgIcon: "ms-chaos",
         customHero: (
           <div
-            className="flex-1 flex items-center justify-center my-auto z-10 w-full h-full min-h-0 py-0.5"
+            className="flex-1 flex flex-col items-center justify-center my-auto z-10 w-full min-h-0 py-0.5 gap-1"
             title={toughestCmdr.name}
           >
-            <div className="relative group/cmdr cursor-pointer h-full max-h-full flex items-center justify-center">
+            <div className="relative group/cmdr cursor-pointer flex items-center justify-center w-full">
               <CardImage
                 name={toughestCmdr.name}
-                grpId={toughestCmdr.grp_id}
-                version="normal"
-                className="h-full max-h-[135px] sm:max-h-[160px] md:max-h-[190px] w-auto max-w-full rounded-[4px] object-contain shadow-2xl group-hover/cmdr:scale-105 transition-all duration-200"
+                version="art_crop"
+                className="w-full max-w-[150px] sm:max-w-[175px] h-[74px] sm:h-[88px] md:h-[100px] rounded-[4px] shadow-lg group-hover/cmdr:scale-105 transition-all duration-200"
                 alt={toughestCmdr.name}
               />
             </div>
+            <span className="block max-w-full truncate px-1 text-[11px] sm:text-xs font-sans font-semibold text-neutral-100 leading-tight">
+              {toughestCmdr.name}
+            </span>
           </div>
         ),
         subText: `${wr}% WR (${toughestCmdr.losses} losses in ${toughestCmdr.count} matches)`,
@@ -615,7 +648,7 @@ export const FunFactsWidget: React.FC<WidgetProps> = React.memo(({
     }
 
     return facts;
-  }, [winLossMatches, deckOverview, onSelectDeck, onShowCard, onSelectMatch, longestMatchSpells]);
+  }, [winLossMatches, deckOverview, onSelectDeck, onShowCard, onSelectMatch, longestMatchSpells, toughestCommanders, toughestRotation]);
 
   // Dynamic grid configuration matching widget dimensions
   const { cols, rows, cardCount } = useMemo(() => {

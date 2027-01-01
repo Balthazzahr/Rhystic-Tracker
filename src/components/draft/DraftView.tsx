@@ -2,16 +2,21 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ChevronDown, ChevronRight, Pin, ExternalLink } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pin, ExternalLink, Download, X, RefreshCw } from 'lucide-react';
 import { RHYSTIC_GITHUB_ISSUES_URL } from '../WhatsNewModal';
 import { ManaPip } from '../ManaPip';
 import { DraftCardsGlyph } from '../common/SectionGlyphs';
 import { CardImage } from '../CardImage';
 import { RenderManaCost } from '../../utils/manaUtils';
+import { useModalEscape } from '../../utils/modalStack';
 import {
   refreshDraftRatingsFromDatasetsBranch,
   ensureFreshDraftRatings,
+  fetchDraftDatasetsManifest,
+  downloadDraftDatasetsFromManifest,
   DraftRatingsDatasetSummary,
+  DatasetManifest,
+  DatasetManifestEntry,
 } from '../../utils/draftDatasets';
 import { DraftReplayModal, DraftSessionSummary } from './DraftReplayModal';
 import { DraftManaCurve } from './DraftManaCurve';
@@ -38,7 +43,7 @@ interface DraftViewProps {
     surface?: string;
   } | null;
   isTestEnv?: boolean;
-  onShowCard?: (card: any) => void;
+  onShowCard?: (card: any, isCommander?: boolean, list?: any[]) => void;
 }
 
 type TestScenarioId =
@@ -50,6 +55,27 @@ type TestScenarioId =
   | 'unknown-grpid';
 
 type MemoryTestMode = 'match' | 'mismatch' | 'unavailable';
+
+const draftDatasetEntryKey = (entry: { expansion: string; format: string }) =>
+  `${entry.expansion.toUpperCase()}|${entry.format}`;
+
+const draftDatasetFormatLabel = (format: string): string => {
+  switch (format) {
+    case 'PremierDraftCombined':
+    case 'PremierDraft':
+      return 'Premier';
+    case 'QuickDraft':
+      return 'Quick';
+    case 'PickTwoDraft':
+      return 'Pick Two';
+    case 'TradDraft':
+      return 'Traditional';
+    case 'TestFixture':
+      return 'Test Fixture';
+    default:
+      return format;
+  }
+};
 
 interface DraftCardInfo {
   grp_id: number;
@@ -436,6 +462,16 @@ export const DraftView: React.FC<DraftViewProps> = ({
   const [refreshingRatings, setRefreshingRatings] = useState<boolean>(false);
   const [ratingsMessage, setRatingsMessage] = useState<string | null>(null);
 
+  // Browse & download additional 17Lands datasets (beyond the active draft set).
+  const [datasetBrowserOpen, setDatasetBrowserOpen] = useState(false);
+  const [datasetManifest, setDatasetManifest] = useState<DatasetManifest | null>(null);
+  const [datasetManifestLoading, setDatasetManifestLoading] = useState(false);
+  const [datasetManifestError, setDatasetManifestError] = useState<string | null>(null);
+  const [datasetBrowserMessage, setDatasetBrowserMessage] = useState<string | null>(null);
+  const [downloadingDatasetKey, setDownloadingDatasetKey] = useState<string | null>(null);
+
+  useModalEscape(datasetBrowserOpen, () => setDatasetBrowserOpen(false), 20);
+
   const [pendingPicks, setPendingPicks] = useState<number[]>([]);
   const [draftHistory, setDraftHistory] = useState<DraftSessionSummary[]>([]);
   const [replayDraftId, setReplayDraftId] = useState<string | null>(null);
@@ -553,6 +589,72 @@ export const DraftView: React.FC<DraftViewProps> = ({
     }
   };
 
+  const loadDatasetManifest = useCallback(async () => {
+    setDatasetManifestLoading(true);
+    setDatasetManifestError(null);
+    try {
+      const manifest = await fetchDraftDatasetsManifest();
+      setDatasetManifest(manifest);
+    } catch (err) {
+      setDatasetManifest(null);
+      setDatasetManifestError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDatasetManifestLoading(false);
+    }
+  }, []);
+
+  const openDatasetBrowser = () => {
+    setDatasetBrowserOpen(true);
+    setDatasetBrowserMessage(null);
+    setDatasetManifestError(null);
+    loadDatasetManifest();
+  };
+
+  const cachedRealDatasetMap = useMemo(() => {
+    const map = new Map<string, DraftRatingsDatasetSummary>();
+    for (const d of cachedDatasets) {
+      if (d.is_test_fixture) continue;
+      map.set(draftDatasetEntryKey(d), d);
+    }
+    return map;
+  }, [cachedDatasets]);
+
+  const sortedManifestEntries = useMemo(() => {
+    const entries = datasetManifest?.datasets || [];
+    return [...entries].sort(
+      (a, b) =>
+        (b.dataset_date || '').localeCompare(a.dataset_date || '') ||
+        a.expansion.localeCompare(b.expansion) ||
+        a.format.localeCompare(b.format)
+    );
+  }, [datasetManifest]);
+
+  const missingManifestEntries = useMemo(
+    () =>
+      sortedManifestEntries.filter((entry) => {
+        const cached = cachedRealDatasetMap.get(draftDatasetEntryKey(entry));
+        return !cached || (cached.dataset_date || '') < (entry.dataset_date || '');
+      }),
+    [sortedManifestEntries, cachedRealDatasetMap]
+  );
+
+  const handleDownloadDatasets = async (entries: DatasetManifestEntry[]) => {
+    if (entries.length === 0 || downloadingDatasetKey) return;
+    setDatasetManifestError(null);
+    setDatasetBrowserMessage(null);
+    setDownloadingDatasetKey(entries.length === 1 ? draftDatasetEntryKey(entries[0]) : '__ALL__');
+    try {
+      const res = await downloadDraftDatasetsFromManifest(entries);
+      setDatasetBrowserMessage(res.message);
+      setRatingsMessage(res.message);
+      await refresh();
+    } catch (err) {
+      setDatasetManifestError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDownloadingDatasetKey(null);
+    }
+  };
+
   const handleStart = async () => {
     setBusy(true);
     setErrorMsg(null);
@@ -591,7 +693,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
     }
   };
 
-  const handlePackCardClick = (card: DraftCardInfo) => {
+  const handlePackCardClick = (card: DraftCardInfo, list?: DraftCardInfo[]) => {
     // In Test Environment step mode, clicking a pack card picks it.
     if (isTestEnv && simStatus?.running && !simStatus.auto_playing && !busy) {
       const needed = Math.min(
@@ -616,23 +718,41 @@ export const DraftView: React.FC<DraftViewProps> = ({
     }
     // In a real live draft (or paused/idle), clicking a known card opens Card Inspector.
     if (card.known && onShowCard) {
-      onShowCard({
-        name: card.name,
-        grp_id: card.grp_id,
-        set_code: card.set_code,
-        owned_count: card.owned_count,
-      });
+      onShowCard(
+        {
+          name: card.name,
+          grp_id: card.grp_id,
+          set_code: card.set_code,
+          owned_count: card.owned_count,
+        },
+        false,
+        list?.map((c) => ({
+          name: c.name,
+          grp_id: c.grp_id,
+          set_code: c.set_code,
+          owned_count: c.owned_count,
+        }))
+      );
     }
   };
 
-  const handlePoolCardClick = (card: DraftCardInfo) => {
+  const handlePoolCardClick = (card: DraftCardInfo, list?: DraftCardInfo[]) => {
     if (card.known && onShowCard) {
-      onShowCard({
-        name: card.name,
-        grp_id: card.grp_id,
-        set_code: card.set_code,
-        owned_count: card.owned_count,
-      });
+      onShowCard(
+        {
+          name: card.name,
+          grp_id: card.grp_id,
+          set_code: card.set_code,
+          owned_count: card.owned_count,
+        },
+        false,
+        list?.map((c) => ({
+          name: c.name,
+          grp_id: c.grp_id,
+          set_code: c.set_code,
+          owned_count: c.owned_count,
+        }))
+      );
     }
   };
 
@@ -783,6 +903,15 @@ export const DraftView: React.FC<DraftViewProps> = ({
   const canClickPick = Boolean(isTestEnv && simStatus?.running && !simStatus.auto_playing && !busy);
 
   const activeDataset = evaluation?.dataset || cachedDatasets[0] || null;
+  const activeDraftSet = (draftState?.set_code || '').toUpperCase();
+  const activeSetMissingInManifest = Boolean(
+    activeDraftSet &&
+      datasetManifest &&
+      (datasetManifest.datasets || []).length > 0 &&
+      !(datasetManifest.datasets || []).some(
+        (e) => e.expansion.toUpperCase() === activeDraftSet
+      )
+  );
   const deckTarget = evaluation?.deck_target || null;
 
   const showCardPreview = (card: DraftCardInfo, e: React.MouseEvent) => {
@@ -872,6 +1001,16 @@ export const DraftView: React.FC<DraftViewProps> = ({
             className="flex items-center gap-2 px-3 py-1.5 rounded-none border border-teal-500/40 bg-teal-500/10 hover:bg-teal-500/20 text-teal-200 text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-40"
           >
             <span>{refreshingRatings ? 'Refreshing…' : 'Refresh Ratings'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openDatasetBrowser}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-none border border-white/20 bg-white/[0.04] hover:bg-white/[0.1] text-neutral-200 text-xs font-sans font-semibold uppercase tracking-wider cursor-pointer"
+            title="Browse and download additional 17Lands ratings datasets"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Browse Datasets</span>
           </button>
 
           <button
@@ -1394,7 +1533,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                         return (
                           <div
                             key={sp.key}
-                            onClick={() => cardInfo && handlePackCardClick(cardInfo)}
+                            onClick={() => cardInfo && handlePackCardClick(cardInfo, pack)}
                             onMouseEnter={(e) => cardInfo && showCardPreview(cardInfo, e)}
                             onMouseLeave={() => setHoveredCard(null)}
                             className={`border ${st.box} rounded-none overflow-hidden flex items-stretch min-w-0 cursor-pointer transition-colors`}
@@ -1409,6 +1548,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                                     ? { setCode: cardInfo.set_code }
                                     : undefined
                                 }
+                                placeholder={cardInfo}
                                 className="w-full h-full"
                               />
                             </div>
@@ -1483,6 +1623,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   <span className="font-sans text-neutral-300">
                     <strong className="font-mono text-amber-300">No 17Lands public data yet</strong>{' '}
                     for {draftState?.set_code || 'this set'}. Click{' '}
+                    <span className="font-mono text-teal-300">Browse Datasets</span> or{' '}
                     <span className="font-mono text-teal-300">Refresh Ratings</span> to check the{' '}
                     <span className="font-mono">datasets</span> branch
                     {isTestEnv ? ' or Load Test Ratings in Test Controls to test scoring offline.' : '.'}
@@ -1617,7 +1758,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       return (
                         <div
                           key={`${card.grp_id}-${idx}`}
-                          onClick={() => handlePackCardClick(card)}
+                          onClick={() => handlePackCardClick(card, pack)}
                           onMouseEnter={(e) => showCardPreview(card, e)}
                           onMouseLeave={() => setHoveredCard(null)}
                           style={highlightStyle}
@@ -1959,7 +2100,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                           {group.items.map(({ card, qty }) => (
                             <div
                               key={card.grp_id}
-                              onClick={() => handlePoolCardClick(card)}
+                              onClick={() => handlePoolCardClick(card, pool)}
                               onMouseEnter={(e) => showCardPreview(card, e)}
                               onMouseLeave={() => setHoveredCard(null)}
                               className="flex items-center justify-between gap-2 py-1.5 px-1 text-[13px] cursor-pointer hover:bg-white/[0.05] transition-colors"
@@ -2283,6 +2424,223 @@ export const DraftView: React.FC<DraftViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* 17Lands Dataset Browser Modal */}
+      {datasetBrowserOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[90] bg-black/85 flex items-center justify-center p-4 select-none"
+          onClick={() => setDatasetBrowserOpen(false)}
+        >
+          <div
+            className="rt-panel-solid border border-white/20 shadow-2xl rounded-none w-full max-w-4xl max-h-[86vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-white/10 shrink-0">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Download className="w-4 h-4 text-teal-300 shrink-0" />
+                  <h3 className="text-sm font-display font-bold uppercase tracking-[0.12em] text-white">
+                    17Lands Draft Datasets
+                  </h3>
+                </div>
+                <p className="text-[11px] font-sans text-neutral-400 mt-0.5">
+                  Download any published set from the datasets branch to review historical drafts and Card Inspector ratings.
+                </p>
+                <p className="text-[10px] font-mono text-neutral-500 mt-0.5">
+                  17Lands Public Data (CC BY 4.0)
+                  {datasetManifest?.updated_at
+                    ? ` · manifest updated ${datasetManifest.updated_at.slice(0, 10)}`
+                    : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDatasetBrowserOpen(false)}
+                className="p-1.5 border border-white/15 hover:bg-white/[0.08] text-neutral-300 hover:text-white cursor-pointer rounded-none shrink-0"
+                title="Close (Esc)"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4 py-3 space-y-2.5">
+              {activeSetMissingInManifest && (
+                <div className="border border-amber-400/30 bg-amber-500/[0.06] px-3 py-2 text-[11px] font-sans text-amber-200">
+                  No published dataset for{' '}
+                  <span className="font-mono font-bold">{activeDraftSet}</span> in the datasets
+                  branch yet. Other published sets below can still be downloaded and used by Card
+                  Inspector ratings.
+                </div>
+              )}
+
+              {datasetBrowserMessage && (
+                <div className="border border-teal-500/35 bg-teal-500/10 px-3 py-2 text-[11px] font-sans text-teal-200">
+                  {datasetBrowserMessage}
+                </div>
+              )}
+
+              {datasetManifestError && (
+                <div className="border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[11px] font-sans text-rose-200 flex items-center justify-between gap-3">
+                  <span className="min-w-0 break-words">{datasetManifestError}</span>
+                  <button
+                    type="button"
+                    onClick={() => loadDatasetManifest()}
+                    className="shrink-0 px-2 py-0.5 border border-rose-400/40 hover:bg-rose-500/20 text-rose-200 text-[10px] font-mono uppercase tracking-wider cursor-pointer rounded-none"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {datasetManifestLoading ? (
+                <div className="py-10 flex items-center justify-center gap-2 text-xs font-mono text-neutral-400">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>Loading datasets manifest…</span>
+                </div>
+              ) : !datasetManifest ? (
+                <div className="py-10 text-center text-xs font-sans text-neutral-400 border border-white/10 rt-panel-inset">
+                  No published 17Lands datasets found on the datasets branch yet.
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[11px] font-mono text-neutral-400">
+                      {sortedManifestEntries.length} published dataset
+                      {sortedManifestEntries.length === 1 ? '' : 's'} ·{' '}
+                      {cachedRealDatasetMap.size} cached
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {missingManifestEntries.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={!!downloadingDatasetKey}
+                          onClick={() => handleDownloadDatasets(missingManifestEntries)}
+                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-none border border-teal-500/45 bg-teal-500/10 hover:bg-teal-500/20 text-teal-200 text-[10px] font-sans font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-40"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>
+                            {downloadingDatasetKey === '__ALL__'
+                              ? 'Downloading…'
+                              : `Download Missing (${missingManifestEntries.length})`}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={datasetManifestLoading || !!downloadingDatasetKey}
+                        onClick={() => loadDatasetManifest()}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-none border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] text-neutral-300 text-[10px] font-sans font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-40"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Reload</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="border border-white/10 overflow-x-auto">
+                    <div className="min-w-[640px]">
+                      <div className="grid grid-cols-[60px_minmax(96px,1fr)_94px_82px_58px_88px_104px] gap-2 px-2.5 py-1.5 border-b border-white/10 text-[10px] font-sans font-bold uppercase tracking-wider text-neutral-400">
+                        <span>Set</span>
+                        <span>Format</span>
+                        <span>Updated</span>
+                        <span className="text-right">Games</span>
+                        <span className="text-right">Cards</span>
+                        <span>Status</span>
+                        <span className="text-right">Action</span>
+                      </div>
+                      <div className="divide-y divide-white/5">
+                        {sortedManifestEntries.map((entry) => {
+                          const key = draftDatasetEntryKey(entry);
+                          const cached = cachedRealDatasetMap.get(key);
+                          const upToDate =
+                            !!cached &&
+                            (cached.dataset_date || '') >= (entry.dataset_date || '');
+                          const isDownloading =
+                            downloadingDatasetKey === key || downloadingDatasetKey === '__ALL__';
+                          return (
+                            <div
+                              key={key}
+                              className="grid grid-cols-[60px_minmax(96px,1fr)_94px_82px_58px_88px_104px] gap-2 px-2.5 py-2 items-center text-[11px] font-mono"
+                            >
+                              <span className="font-bold text-white">{entry.expansion}</span>
+                              <span
+                                className="text-neutral-200 truncate"
+                                title={`${entry.expansion} · ${entry.format}`}
+                              >
+                                {draftDatasetFormatLabel(entry.format)}
+                              </span>
+                              <span className="text-neutral-400 tabular-nums">
+                                {entry.dataset_date || '—'}
+                              </span>
+                              <span className="text-neutral-400 tabular-nums text-right">
+                                {Number(entry.total_games || 0).toLocaleString()}
+                              </span>
+                              <span className="text-neutral-400 tabular-nums text-right">
+                                {entry.card_count ?? '—'}
+                              </span>
+                              <span>
+                                {cached ? (
+                                  upToDate ? (
+                                    <span className="inline-block px-1.5 py-0.5 border border-teal-500/40 bg-teal-500/10 text-teal-300 text-[9px] uppercase tracking-wider">
+                                      Cached
+                                    </span>
+                                  ) : (
+                                    <span className="inline-block px-1.5 py-0.5 border border-amber-400/35 bg-amber-500/10 text-amber-300 text-[9px] uppercase tracking-wider">
+                                      Update
+                                    </span>
+                                  )
+                                ) : (
+                                  <span className="inline-block px-1.5 py-0.5 border border-white/15 bg-white/[0.03] text-neutral-400 text-[9px] uppercase tracking-wider">
+                                    Not cached
+                                  </span>
+                                )}
+                              </span>
+                              <span className="text-right">
+                                <button
+                                  type="button"
+                                  disabled={!!downloadingDatasetKey}
+                                  onClick={() => handleDownloadDatasets([entry])}
+                                  className={`px-2 py-1 rounded-none border text-[10px] font-sans font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-40 ${
+                                    upToDate
+                                      ? 'border-white/15 bg-white/[0.03] hover:bg-white/[0.1] text-neutral-300'
+                                      : 'border-teal-500/45 bg-teal-500/10 hover:bg-teal-500/20 text-teal-200'
+                                  }`}
+                                >
+                                  {isDownloading
+                                    ? 'Downloading…'
+                                    : upToDate
+                                    ? 'Re-download'
+                                    : cached
+                                    ? 'Update'
+                                    : 'Download'}
+                                </button>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="shrink-0 px-4 py-2 border-t border-white/10 flex items-center justify-between gap-3">
+              <span className="text-[10px] font-sans text-neutral-500">
+                Datasets are cached locally in SQLite and available for Draft picks and Card Inspector ratings.
+              </span>
+              <button
+                type="button"
+                onClick={() => setDatasetBrowserOpen(false)}
+                className="px-3 py-1 border border-white/15 hover:bg-white/[0.08] text-xs font-mono uppercase tracking-wider text-neutral-200 cursor-pointer rounded-none"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* Pick-by-Pick Draft Replay Modal */}
       <DraftReplayModal

@@ -2,6 +2,7 @@ import React from 'react';
 import { Sliders } from 'lucide-react';
 import { CustomDropdown } from '../CustomDropdown';
 import { MTG_COLORS } from './types';
+import { InspectorAccordionMode } from '../../utils/cardInspectorDefaults';
 
 export interface GeneralTabProps {
   palette: any;
@@ -19,6 +20,7 @@ export interface GeneralTabProps {
   matchAutoExport: boolean;
   matchStartupTab: boolean;
   matchPersistDashboardPage: boolean;
+  matchCardInspectorView: boolean;
   matchSetupWizard: boolean;
 
   // State values
@@ -36,6 +38,9 @@ export interface GeneralTabProps {
   autoExportFormat: string;
   defaultStartupTab: string;
   persistDashboardPage: boolean;
+  cardInspectorDefaultView: 'card' | 'details' | 'full';
+  cardInspectorDraftMode: InspectorAccordionMode;
+  cardInspectorStatsMode: InspectorAccordionMode;
 
   // Options
   autoExportFormatOptions: { value: string; label: string }[];
@@ -56,6 +61,9 @@ export interface GeneralTabProps {
   onChangeAutoExportFormat: (val: string) => void;
   onChangeDefaultStartupTab: (val: string) => void;
   onTogglePersistDashboardPage: (val: boolean) => void;
+  onChangeCardInspectorDefaultView: (val: 'card' | 'details' | 'full') => void;
+  onChangeCardInspectorDraftMode: (val: InspectorAccordionMode) => void;
+  onChangeCardInspectorStatsMode: (val: InspectorAccordionMode) => void;
   onOpenResetWizardModal: () => void;
 }
 
@@ -74,6 +82,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   matchAutoExport,
   matchStartupTab,
   matchPersistDashboardPage,
+  matchCardInspectorView,
   matchSetupWizard,
   minimizeToTray,
   autoSwitchLiveHud,
@@ -89,6 +98,9 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   autoExportFormat,
   defaultStartupTab,
   persistDashboardPage,
+  cardInspectorDefaultView,
+  cardInspectorDraftMode,
+  cardInspectorStatsMode,
   autoExportFormatOptions,
   startupTabOptions,
   onToggleMinimizeToTray,
@@ -105,6 +117,9 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   onChangeAutoExportFormat,
   onChangeDefaultStartupTab,
   onTogglePersistDashboardPage,
+  onChangeCardInspectorDefaultView,
+  onChangeCardInspectorDraftMode,
+  onChangeCardInspectorStatsMode,
   onOpenResetWizardModal,
 }) => {
   return (
@@ -565,6 +580,118 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
                 </p>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Card Inspector Sub-section */}
+      {(matchCardInspectorView || !isSearching) && (
+        <div className="space-y-3 pt-2">
+          <div className="border-b border-white/10 pb-2 flex items-center justify-between">
+            <span className="text-[13px] font-semibold uppercase tracking-wider text-neutral-300 font-sans">
+              Card Inspector
+            </span>
+            <span className="text-[12px] font-mono text-neutral-500 uppercase tracking-wider">
+              Defaults
+            </span>
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-bold text-white font-sans">
+              Card inspector default view
+            </label>
+            <p className="text-[13px] font-sans text-neutral-400">
+              How the inspector opens. You can still switch views while it's open.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              {(
+                [
+                  { id: 'card' as const, label: 'Single column' },
+                  { id: 'details' as const, label: 'Double column' },
+                  { id: 'full' as const, label: 'Triple column' },
+                ]
+              ).map((opt) => {
+                const active = cardInspectorDefaultView === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeCardInspectorDefaultView(opt.id)}
+                    aria-pressed={active}
+                    className={`px-4 py-3 border text-sm font-sans font-bold cursor-pointer rounded-none transition-colors ${
+                      active ? 'text-white' : 'text-neutral-300 hover:text-white'
+                    }`}
+                    style={{
+                      borderColor: active
+                        ? palette?.accent || MTG_COLORS.blue.border
+                        : 'rgba(255,255,255,0.12)',
+                      backgroundColor: active
+                        ? 'rgba(74, 127, 163, 0.28)'
+                        : 'rgba(255,255,255,0.03)',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[
+              {
+                title: 'Draft Analytics default',
+                description:
+                  'Expanded always opens Draft Analytics. Collapsed always folds it. Smart opens it for cards with 17Lands data from the three newest standard expansion sets.',
+                value: cardInspectorDraftMode,
+                onChange: onChangeCardInspectorDraftMode,
+              },
+              {
+                title: 'Combat & Play Stats default',
+                description:
+                  'Expanded always opens Combat & Play Stats. Collapsed always folds it. Smart opens it only when the card has at least one Games Cast.',
+                value: cardInspectorStatsMode,
+                onChange: onChangeCardInspectorStatsMode,
+              },
+            ].map((setting) => (
+              <div key={setting.title} className="space-y-2">
+                <label className="text-sm font-bold text-white font-sans">
+                  {setting.title}
+                </label>
+                <p className="text-[13px] font-sans text-neutral-400">{setting.description}</p>
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  {(
+                    [
+                      { val: 'expanded' as const, label: 'Expanded' },
+                      { val: 'collapsed' as const, label: 'Collapsed' },
+                      { val: 'smart' as const, label: 'Smart' },
+                    ]
+                  ).map((opt) => {
+                    const active = setting.value === opt.val;
+                    return (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => setting.onChange(opt.val)}
+                        aria-pressed={active}
+                        className={`px-3 py-2 border text-xs font-sans font-bold cursor-pointer rounded-none transition-colors ${
+                          active ? 'text-white' : 'text-neutral-300 hover:text-white'
+                        }`}
+                        style={{
+                          borderColor: active
+                            ? palette?.accent || MTG_COLORS.blue.border
+                            : 'rgba(255,255,255,0.12)',
+                          backgroundColor: active
+                            ? 'rgba(74, 127, 163, 0.28)'
+                            : 'rgba(255,255,255,0.03)',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

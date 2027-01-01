@@ -84,7 +84,11 @@ interface DeckLibraryViewProps {
   showFlair?: boolean;
   onSelectDeck: (deckName: string) => void;
   onDeleteDeck: (deckName: string) => void;
-  onOpenCardOverlay: (card: any, isOpponent?: boolean) => void;
+  onOpenCardOverlay: (
+    card: any,
+    isOpponent?: boolean,
+    list?: any[]
+  ) => void;
   formatChipColor: (format: string) => { bg: string; fg: string; border: string };
   winRateColor: (wr: string) => string;
   renderDeckArt: (deck: any, sizeClass?: string) => React.ReactNode;
@@ -685,7 +689,14 @@ export const DeckLibraryView: React.FC<DeckLibraryViewProps> = ({
                                 <div
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    onOpenCardOverlay(k, false);
+                                    onOpenCardOverlay(
+                                      k,
+                                      false,
+                                      (d.key_cards || []).slice(0, 3).map((kc: any) => ({
+                                        name: kc.name,
+                                        grp_id: kc.grp_id,
+                                      }))
+                                    );
                                   }}
                                   className="w-7 h-7 border border-white/10 overflow-hidden shadow-sm bg-neutral-900 shrink-0 cursor-zoom-in hover:scale-125 transition-transform"
                                 >

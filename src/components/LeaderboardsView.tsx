@@ -22,7 +22,11 @@ function isTokenCard(card: any): boolean {
 
 interface LeaderboardsViewProps {
   palette: any;
-  onShowCard?: (card: { name: string; grp_id?: number }, isCommander?: boolean) => void;
+  onShowCard?: (
+    card: { name: string; grp_id?: number },
+    isCommander?: boolean,
+    list?: any[]
+  ) => void;
 }
 
 export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({ palette, onShowCard }) => {

@@ -165,6 +165,37 @@ pub async fn get_card_draft_ratings(
     Ok(ratings::get_card_draft_ratings(&db, grp_id, card_name.as_deref()).await)
 }
 
+/// Resolve the newest N released standard expansion set codes. Used by the
+/// Card Inspector "Smart" default for Draft Analytics.
+pub async fn latest_standard_expansions_for_pool(
+    pool: &sqlx::Pool<sqlx::Sqlite>,
+    limit: i64,
+) -> Result<Vec<String>, String> {
+    let safe_limit = limit.clamp(1, 20);
+    sqlx::query_scalar::<_, String>(
+        r#"
+        SELECT UPPER(set_code)
+        FROM sets_metadata
+        WHERE LOWER(COALESCE(set_type, '')) = 'expansion'
+          AND released_at IS NOT NULL
+          AND TRIM(released_at) != ''
+          AND date(released_at) <= date('now')
+        ORDER BY date(released_at) DESC, UPPER(set_code) ASC
+        LIMIT ?
+        "#,
+    )
+    .bind(safe_limit)
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_latest_standard_expansions(limit: Option<u32>) -> Result<Vec<String>, String> {
+    let db = init_db().await?;
+    latest_standard_expansions_for_pool(db.pool(), limit.unwrap_or(3) as i64).await
+}
+
 #[tauri::command]
 pub async fn draft_seed_test_ratings(
     app: AppHandle,
@@ -324,4 +355,39 @@ pub async fn save_built_draft_deck(
 ) -> Result<(), String> {
     let db = init_db().await?;
     deck_builder::save_built_deck_json(&db, &draft_id, &built_deck_json).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn latest_standard_expansions_filters_types_and_future_sets() {
+        let db = DatabaseManager::init().await.expect("db init");
+        for (code, name, offset_days, set_type) in [
+            ("NEW1", "Newest Standard", "-1 day", "expansion"),
+            ("NEW2", "Second Standard", "-2 days", "expansion"),
+            ("NEW3", "Third Standard", "-3 days", "expansion"),
+            ("OLD1", "Older Standard", "-9 days", "expansion"),
+            ("CMD1", "Commander Set", "0 days", "commander"),
+            ("SPG1", "Special Guest", "-0.5 days", "masterpiece"),
+            ("FUT1", "Future Standard", "+10 days", "expansion"),
+        ] {
+            sqlx::query(
+                "INSERT INTO sets_metadata (set_code, name, released_at, set_type, updated_at) \
+                 VALUES (?, ?, datetime('now', ?), ?, datetime('now'))",
+            )
+            .bind(code)
+            .bind(name)
+            .bind(offset_days)
+            .bind(set_type)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        }
+        let codes = latest_standard_expansions_for_pool(db.pool(), 3)
+            .await
+            .unwrap();
+        assert_eq!(codes, vec!["NEW1", "NEW2", "NEW3"]);
+    }
 }

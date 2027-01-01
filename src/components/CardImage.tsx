@@ -7,6 +7,11 @@ import {
   invalidateCardImageCache,
   srcCache,
 } from '../utils/cardImageCache';
+import {
+  getCardPlaceholder,
+  PLACEHOLDER_ART_WINDOW,
+  CardPlaceholderMeta,
+} from '../utils/cardPlaceholders';
 
 // Re-export shared utilities for backward compatibility
 export { normalizeScryfallSetCode, cleanCollectorNumber } from '../utils/cardImageCache';
@@ -27,134 +32,13 @@ export function RhysticIcon({ className = 'w-4 h-4', style }: { className?: stri
   );
 }
 
-export function OrbitSpinner({ className = 'w-full h-full max-w-[36px] max-h-[36px]' }: { className?: string }) {
+export function OrbitSpinner({ className = '' }: { className?: string }) {
   return (
-    <div className={`flex items-center justify-center p-0.5 pointer-events-none select-none ${className}`}>
-      <svg viewBox="0 0 100 100" className="w-full h-full block" role="img" aria-label="Loading...">
-        <defs>
-          <linearGradient id="orb-g1" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#C084FC" stopOpacity="0.95" />
-            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.7" />
-          </linearGradient>
-          <linearGradient id="orb-g2" x1="1" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.95" />
-            <stop offset="100%" stopColor="#C084FC" stopOpacity="0.65" />
-          </linearGradient>
-        </defs>
-
-        {/* Prominent guide rings */}
-        <g fill="none" stroke="#FFFFFF" strokeOpacity="0.22">
-          <circle cx="50" cy="50" r="38" strokeWidth="1.2" />
-          <circle cx="50" cy="50" r="26" strokeWidth="1" />
-          <circle cx="50" cy="50" r="14" strokeWidth="0.8" />
-        </g>
-
-        {/* Outer rotating arc */}
-        <g>
-          <circle
-            cx="50"
-            cy="50"
-            r="38"
-            fill="none"
-            stroke="url(#orb-g1)"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            strokeDasharray="80 160"
-          />
-          <animateTransform
-            attributeName="transform"
-            type="rotate"
-            from="0 50 50"
-            to="360 50 50"
-            dur="4s"
-            repeatCount="indefinite"
-          />
-        </g>
-
-        {/* Mid counter-rotating arc */}
-        <g>
-          <circle
-            cx="50"
-            cy="50"
-            r="26"
-            fill="none"
-            stroke="url(#orb-g2)"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeDasharray="55 110"
-          />
-          <animateTransform
-            attributeName="transform"
-            type="rotate"
-            from="360 50 50"
-            to="0 50 50"
-            dur="2.5s"
-            repeatCount="indefinite"
-          />
-        </g>
-
-        {/* Inner fast arc */}
-        <g>
-          <circle
-            cx="50"
-            cy="50"
-            r="14"
-            fill="none"
-            stroke="url(#orb-g1)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeDasharray="28 60"
-          />
-          <animateTransform
-            attributeName="transform"
-            type="rotate"
-            from="0 50 50"
-            to="360 50 50"
-            dur="1.4s"
-            repeatCount="indefinite"
-          />
-        </g>
-
-        {/* Bright shimmer dash on outer ring */}
-        <g>
-          <circle
-            cx="50"
-            cy="50"
-            r="38"
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeOpacity="0.85"
-            strokeDasharray="12 228"
-          />
-          <animateTransform
-            attributeName="transform"
-            type="rotate"
-            from="0 50 50"
-            to="360 50 50"
-            dur="1.8s"
-            repeatCount="indefinite"
-          />
-        </g>
-
-        {/* Core pulsing dot */}
-        <circle cx="50" cy="50" r="3" fill="#C084FC" fillOpacity="1">
-          <animate
-            attributeName="r"
-            values="2.2;3.8;2.2"
-            dur="1.6s"
-            repeatCount="indefinite"
-          />
-          <animate
-            attributeName="fill-opacity"
-            values="0.7;1;0.7"
-            dur="1.6s"
-            repeatCount="indefinite"
-          />
-        </circle>
-      </svg>
-    </div>
+    <span
+      className={`rt-loader ${className}`}
+      role="img"
+      aria-label="Loading..."
+    />
   );
 }
 
@@ -162,6 +46,7 @@ interface CardImageProps {
   name: string;
   version?: 'art_crop' | 'normal' | 'small';
   printing?: { setCode?: string | null; collectorNumber?: string | null };
+  placeholder?: CardPlaceholderMeta | null;
   className?: string;
   style?: React.CSSProperties;
   alt?: string;
@@ -172,13 +57,15 @@ interface CardImageProps {
  * Card image that downloads once, caches locally, and never re-fetches from
  * Scryfall. Shows an orbital spinner while loading.
  */
-export const CardImage = React.memo(function CardImage({ name, version = 'art_crop', printing, className, style, alt, onClick }: CardImageProps) {
+export const CardImage = React.memo(function CardImage({ name, version = 'art_crop', printing, placeholder, className, style, alt, onClick }: CardImageProps) {
   const normSet = normalizeScryfallSetCode(printing?.setCode);
   const cleanCn = cleanCollectorNumber(printing?.collectorNumber);
   const cacheName = normSet && cleanCn ? `${name}|${normSet}|${cleanCn}` : name;
   const cacheKey = `${version}:${cacheName}`;
   const [src, setSrc] = useState<string | null>(() => srcCache.get(cacheKey) || null);
+  const [imgLoaded, setImgLoaded] = useState<boolean>(() => srcCache.has(cacheKey));
   const [failed, setFailed] = useState(false);
+  const placeholderInfo = getCardPlaceholder(placeholder);
   const mountedRef = useRef(true);
   const attemptRef = useRef(0);
 
@@ -186,18 +73,18 @@ export const CardImage = React.memo(function CardImage({ name, version = 'art_cr
     mountedRef.current = true;
     attemptRef.current = 0;
 
+    setFailed(false);
     if (srcCache.has(cacheKey)) {
       // Already resolved in a previous mount — render immediately without triggering re-render if state matches.
       const cached = srcCache.get(cacheKey)!;
       if (src !== cached) {
         setSrc(cached);
       }
-      if (failed) {
-        setFailed(false);
-      }
+      setImgLoaded(true);
       return () => { mountedRef.current = false; };
     }
 
+    setImgLoaded(false);
     if (src !== null) {
       setSrc(null);
     }
@@ -226,6 +113,7 @@ export const CardImage = React.memo(function CardImage({ name, version = 'art_cr
         changedName &&
         cleanCardNameForScryfall(changedName) === cleanCardNameForScryfall(name)
       ) {
+        setImgLoaded(false);
         setSrc(null);
         setFailed(false);
         (async () => {
@@ -249,6 +137,7 @@ export const CardImage = React.memo(function CardImage({ name, version = 'art_cr
     if (attemptRef.current >= 2) return;
     attemptRef.current += 1;
     setFailed(false);
+    setImgLoaded(false);
     (async () => {
       const url = await ensureLocalImage(name, version, printing);
       if (mountedRef.current && url) {
@@ -264,14 +153,7 @@ export const CardImage = React.memo(function CardImage({ name, version = 'art_cr
       style={{ ...style, position: 'relative', overflow: 'hidden' }}
       onClick={onClick}
     >
-      {src ? (
-        <img
-          src={src}
-          alt={alt || name}
-          className="w-full h-full object-cover"
-          onError={retry}
-        />
-      ) : failed ? (
+      {failed ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center rt-panel-inset border border-white/10 select-none">
           <div className={`${version === 'normal' ? 'w-10 h-10 mb-2' : 'w-4 h-4'} text-neutral-500/70 flex items-center justify-center`}>
             <RhysticIcon className="w-full h-full" />
@@ -284,9 +166,56 @@ export const CardImage = React.memo(function CardImage({ name, version = 'art_cr
           )}
         </div>
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/60 p-2">
-          <OrbitSpinner className={`w-full h-full ${version === 'normal' ? 'max-w-[84px] max-h-[84px]' : 'max-w-[32px] max-h-[32px]'}`} />
-        </div>
+        <>
+          {(!src || !imgLoaded) && (
+            version === 'art_crop' ? (
+              <div
+                className="absolute inset-0 flex items-center justify-center rt-card-placeholder-crop pointer-events-none select-none"
+                style={{
+                  backgroundColor: placeholderInfo.artTint,
+                  border: `1px solid ${placeholderInfo.artTintBorder}`,
+                }}
+                aria-hidden="true"
+              >
+                <OrbitSpinner />
+              </div>
+            ) : (
+              <div
+                className="absolute inset-0 rt-card-placeholder-full pointer-events-none select-none"
+                aria-hidden="true"
+              >
+                <img
+                  src={placeholderInfo.frameImage}
+                  alt=""
+                  className="absolute inset-0 w-full h-full object-fill"
+                  draggable={false}
+                />
+                <div
+                  className="absolute flex items-center justify-center"
+                  style={{
+                    left: PLACEHOLDER_ART_WINDOW.left,
+                    top: PLACEHOLDER_ART_WINDOW.top,
+                    width: PLACEHOLDER_ART_WINDOW.width,
+                    height: PLACEHOLDER_ART_WINDOW.height,
+                  }}
+                >
+                  <OrbitSpinner />
+                </div>
+              </div>
+            )
+          )}
+          {src && (
+            <img
+              src={src}
+              alt={alt || name}
+              className="absolute inset-0 w-full h-full object-cover"
+              style={{ opacity: imgLoaded ? 1 : 0 }}
+              draggable={false}
+              onLoad={() => setImgLoaded(true)}
+              onError={retry}
+            />
+          )}
+        </>
       )}
     </div>
   );

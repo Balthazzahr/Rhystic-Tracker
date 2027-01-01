@@ -2,6 +2,49 @@
 
 All notable changes to Rhystic Tracker are documented here.
 
+## [2.4.0] - 2027-01-01 — 🃏 Card Inspector Overhaul & Community Feedback
+
+### 🃏 Card Inspector Rebuild
+- Rebuilt Card Inspector into modular components with **Single / Double / Triple-column** layouts and narrow-screen **Card / Draft / Your record** tabs.
+- **Card column:** artwork, print/style selector with Set as Default / Reset Art, owned-copy diamonds with wildcard tooltip, Card Achievements (max 4) and Trophy Case link.
+- **Details column:** metadata chips, clickable mechanic chips with bundled offline rules reminders, fixed-height Oracle box with Show more/Show less and theme-tinted italic keyword highlighting, floating P/T/loyalty/defense badge, Legal In chips, and Decks rows with color pips, `Games Played · Cast xN`, sorted by games then casts.
+- **Deck round-trip:** closing a deck opened from Card Inspector returns to the inspector; a second Escape closes it.
+- **Previous/next navigation:** title-bar arrows and ←/→ keys with list-aware navigation from Collection, Decks, Packs, Draft, Match History, Match Inspector, Live HUD, Timeline, Leaderboards and Collection Completion.
+- **Title bar scaled:** larger card name, mana minipips, nav arrows, layout switcher icons and close button, with a 5px color-identity strip.
+- **Draft Analytics panel:** format selector moved to the header, deduped Premier formats, max two buttons + More dropdown, newest/popularity ordering; enlarged grade badge/scale; grade advice mapping (A MAX PRIORITY, B PICK EARLY, C MID-PACK, D LATE PICK, F DON'T TOUCH); GIH/OH/IWD, set average, color/rarity rank, up to four Best Color Pairs, Last Seen vs Taken track (1–7 for Pick Two), and 4-tile collapsed mini-card.
+- **Combat & Play Stats panel:** compact header, 3-tile collapsed mini-card, Games Cast / WR When Cast / WR Not Cast / Damage KPI row, weighted Deck Win Rate / Card Impact / Deck WR When Cast row, Last 10 Played equal slots, Mulligan Profile, Turn Played On gradient, Damage Target Split and On the Play / On the Draw / inverted Opponent Win Rate.
+- **Telemetry & performance fixes:** distinct-match dedup for cast stats/damage/win rates; WR Not Cast excludes legacy matches without hero turn-event coverage and is clearly labelled; covering indexes `match_turn_events(match_id, seat_id, event_type, grp_id)` and `match_cards(grp_id, is_opponent)` reduce not-cast lookups from ~16.5s to ~20ms.
+
+### ⚙️ Card Inspector Defaults
+- Added independent **Draft Analytics** and **Combat & Play Stats** defaults in Settings → General → Card Inspector with **Expanded / Collapsed / Smart** (fresh installs default Smart; legacy binaries migrate).
+- Smart Draft opens only for cards with 17Lands ratings from one of the three newest released standard `expansion` sets (excluding commander, special guest/masterpiece, tokens, promos and future sets; currently TRK/FRA/HOB).
+- Smart Combat & Play Stats opens only when Games Cast ≥ 1. Manual toggles are per-card and do not overwrite saved defaults.
+- Added `get_latest_standard_expansions` command with tests.
+
+### 🎲 Draft & 17Lands Datasets
+- **17Lands Dataset Browser modal:** view set, format, updated date, games, card count, cache status and per-row Download / Update / Re-download actions; Download Missing for all missing/outdated datasets.
+- Better missing-dataset guidance for the active draft set and manifest/error handling.
+- Deterministic Card Inspector rating ordering and grp_id → card-name fallback with regression tests.
+- Draft card clicks pass navigation lists from pack, picked pool, deck builder and replay.
+
+### 📈 Ranked Ladder & Dashboard
+- **Season Progression time-axis redesign:** uses official season start/end metadata so seasons and x-axis ticks are evenly time-spaced; per-season series extend to official boundaries with transition gaps and new-season dot anchoring.
+- Fixed rolling 1D/7D/30D/60D windows (include all intersecting seasons), dynamic Current Season / Full Season filter, and historical season full-span mode.
+- **Fun Facts — Toughest Matchups:** renamed to plural, uses art crops with commander name and auto-rotates the top three every 5s.
+
+### 📦 Packs & Rewards Fixes
+- Fixed memory booster capture double-counting stale `inventory_updates` rows in the feed and phantom wheel rewards; added idempotent startup migration to repair over-counted memory rows.
+- Pack & Card Reward History cards now sort Mythic → Rare → Uncommon → Common/Land with subtle rarity borders.
+- Added card placeholders to pack/history/reward tiles.
+
+### 🎨 Visuals, Placeholders & Quality
+- Added 8 bundled modern-frame card placeholders (White, Blue, Black, Red, Green, Gold, Land, Artifact) and a new lightweight CSS loading spinner, wired across card views, Live HUD, Match Inspector, Packs and Draft.
+- Fixed Deck Library commander art thumbnail sizing via CardNameTooltip wrapper class.
+- Allowed Scryfall links in the external URL allowlist.
+- Updated test-environment tray icon to use the test icon variant.
+- **461 tests passing** (192 lib + 8 helper + 261 app); new regression coverage for Card Inspector stats, DB indexes, pack repair, latest standard expansions and draft rating fallback.
+- Added production 1920×1080 **Card Inspector** screenshot; updated README, User Manual, Changelog, AUR recipes and one-time v2.4.0 What's New modal.
+
 ## [2.3.0] - 2026-12-31 — ✨ A New Look & Live Leaderboards
 
 ### 🖼️ Backgrounds & Unified Visual System

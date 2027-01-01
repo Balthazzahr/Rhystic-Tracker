@@ -21,7 +21,11 @@ interface DeckDetailViewProps {
   onViewAll: () => void;
   onDeckListImported?: () => void;
   formatDateShort: (ts: string) => string;
-  onShowCard: (card: { name: string; grp_id?: number }, isCommander: boolean) => void;
+  onShowCard: (
+    card: { name: string; grp_id?: number },
+    isCommander: boolean,
+    list?: any[]
+  ) => void;
   onDeleteDeck: (deckName: string) => void;
 }
 

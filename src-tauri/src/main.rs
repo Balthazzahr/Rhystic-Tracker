@@ -906,7 +906,11 @@ fn main() {
             } else {
                 include_bytes!("../icons/icon_test.png").as_slice()
             };
-            let icon_live_bytes = include_bytes!("../icons/icon_live.png");
+            let icon_live_bytes = if is_prod {
+                include_bytes!("../icons/icon_live.png").as_slice()
+            } else {
+                include_bytes!("../icons/icon_test.png").as_slice()
+            };
             let default_tray_icon = Image::from_bytes(icon_bytes)?;
             let live_tray_icon = Image::from_bytes(icon_live_bytes)?;
 
@@ -1045,6 +1049,7 @@ fn main() {
             get_draft_datasets_status,
             save_draft_ratings_dataset,
             get_card_draft_ratings,
+            get_latest_standard_expansions,
             draft_seed_test_ratings,
             open_draft_overlay_window,
             save_draft_overlay_bounds,
@@ -1071,6 +1076,7 @@ fn main() {
             get_card_info,
             get_card_info_by_name,
             get_card_printings,
+            get_card_inspector_stats,
             update_collection_card_count,
             get_collection,
             get_cosmetics_inventory,

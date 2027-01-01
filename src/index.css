@@ -336,3 +336,55 @@ input[type='range']::-moz-range-track {
 .nf-oct-log::before { content: '\f4ed'; }
 /* nf-fa-box_archive — archive box (Deck Library nav). */
 .nf-fa-box_archive::before { content: '\f187'; }
+
+/* Card Inspector rules-text mechanic keywords (italic + light theme tint). */
+.rt-mechanic-keyword {
+  font-style: italic;
+  color: var(--rt-text, #F4F4F6);
+  color: color-mix(in srgb, var(--rt-text, #F4F4F6) 72%, var(--rt-accent, #4A7FA3) 28%);
+}
+
+/* --- CardImage placeholder spinner (lightweight single-element ring) ------- */
+.rt-card-placeholder-full {
+  --rt-spinner-color: color-mix(in srgb, var(--rt-accent, #4A7FA3) 55%, #111827);
+}
+.rt-card-placeholder-crop {
+  --rt-spinner-color: color-mix(in srgb, var(--rt-accent, #4A7FA3) 78%, #FFFFFF);
+}
+.rt-loader {
+  width: clamp(18px, 16%, 48px);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  border: 3px solid var(--rt-spinner-color, var(--rt-accent, #4A7FA3));
+  border-top-color: transparent;
+  animation: rtSpin 0.8s linear infinite;
+  display: block;
+  box-sizing: border-box;
+  transform: rotate(0deg);
+}
+.rt-card-placeholder-crop .rt-loader {
+  width: clamp(12px, 14%, 28px);
+  border-width: 2px;
+}
+@keyframes rtSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rt-loader {
+    animation-duration: 1.4s;
+  }
+}
+
+/* Clean focus outline for collapsible stat headers (avoids WebKit ring bump). */
+.rt-collapse-header:focus {
+  outline: none;
+}
+.rt-collapse-header:focus-visible {
+  outline: 2px solid var(--rt-accent, #4A7FA3);
+  outline-offset: -2px;
+}

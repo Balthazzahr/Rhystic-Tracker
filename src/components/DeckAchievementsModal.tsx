@@ -17,7 +17,11 @@ interface DeckAchievementsModalProps {
     cards: Array<{ grp_id: number; card_name: string; count: number; tier?: string }>;
   }>;
   palette?: any;
-  onShowCard?: (card: { name: string; grp_id?: number }, isCommander?: boolean) => void;
+  onShowCard?: (
+    card: { name: string; grp_id?: number },
+    isCommander?: boolean,
+    list?: any[]
+  ) => void;
 }
 
 export const DeckAchievementsModal: React.FC<DeckAchievementsModalProps> = ({
@@ -211,7 +215,15 @@ export const DeckAchievementsModal: React.FC<DeckAchievementsModalProps> = ({
                             onClick={(e) => {
                               e.stopPropagation();
                               onClose();
-                              onShowCard && onShowCard({ name: card.card_name, grp_id: card.grp_id }, false);
+                              onShowCard &&
+                                onShowCard(
+                                  { name: card.card_name, grp_id: card.grp_id },
+                                  false,
+                                  group.cards.map((gc: any) => ({
+                                    name: gc.card_name,
+                                    grp_id: gc.grp_id,
+                                  }))
+                                );
                             }}
                             className="flex items-center gap-2 p-1.5 border border-white/10 rt-panel-inset hover:bg-white/10 transition-colors text-left group overflow-hidden cursor-pointer"
                             title="Click to view card details"

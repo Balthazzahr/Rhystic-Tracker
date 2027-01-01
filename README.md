@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.3.0-38BDF8?style=flat-square&logo=git" alt="Version 2.3.0" /></a>
+  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.4.0-38BDF8?style=flat-square&logo=git" alt="Version 2.4.0" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Steam%20Deck-1793D1?style=flat-square&logo=linux" alt="Cross-Platform" />
   <img src="https://img.shields.io/badge/built%20with-Tauri%20v2%20%7C%20Rust%20%7C%20React-24C8D8?style=flat-square&logo=tauri" alt="Tauri" />
   <img src="https://img.shields.io/badge/database-SQLite-003B57?style=flat-square&logo=sqlite" alt="SQLite" />
@@ -32,33 +32,42 @@ Built with **Tauri v2**, **Rust**, **React 18**, and **TypeScript**, it delivers
 
 ---
 
-## ✨ New in v2.3.0 — A New Look & Live Leaderboards
+## ✨ New in v2.4.0 — Card Inspector Overhaul & Community Feedback
 
-**Rhystic Tracker 2.3** is a major visual, performance and polish milestone: a unified translucent interface, all-new Classic & Modern frame backgrounds, instant cached Leaderboards with live movement animations, readable Settings, and a round of reliability fixes.
+**Rhystic Tracker 2.4** is a major feature and community-feedback release: the **Card Inspector is rebuilt from the ground up** with three responsive layouts, full **Draft Analytics** and **Combat & Play Stats** panels, mechanic reminders and previous/next navigation; **Smart fold defaults**; a **17Lands Dataset Browser**; a continuous time-axis **Ranked Ladder** chart; and Packs/Rewards fixes.
 
-### 🖼️ Classic & Modern Frame Backgrounds
-- **Classic Frame (1993 Alpha/Beta)** and **Modern Frame (M15/2015)** wallpaper modes, using 12 bundled seamless 2048×2048 WebP textures (White, Blue, Black, Red, Green + fallback) with per-color brightness normalization so every theme stays legible.
-- **Dedicated Frame Darkness selector** (`Full Bright`, `25%`, `50%`, `75%`, default `50%`), independent from Glass Opacity, plus the existing Random, Preset and No Image modes.
-- **Unified Translucent Surface System** built around `--rt-panel`, the exact sidebar baseline (theme mantle at 92% alpha). Every page panel, modal, dropdown, tooltip, table shell and tab now shares consistent **inset**, **elevated** and **near-opaque** tiers.
-- **Clear Tab Hierarchy Everywhere:** selected tabs get a bright wash and border; unselected tabs are darker and more transparent than the page baseline — normalized across Card Library, Deck Library, Packs & Rewards, Cosmetics, Achievements, Leaderboards, Draft, Settings and view toggles.
-- **Live Match HUD watermark** brightened; **Settings** now centers its content column and scales typography up across every tab, dropdown and dialog.
-- **Focused Polish:** Card Library / Deck Library card views and Rhystic Achievements card view no longer draw an unnecessary outer background layer (individual achievement cards keep their own panel background); Cosmetics overview hover backgrounds are removed, the avatar name floats above the hero artwork, and the Titles plaque sits lower in its panel.
+### 🃏 Card Inspector Rebuilt
+- **Single / Double / Triple-column layouts** plus narrow-screen **Card / Draft / Your record** tabs, with a configurable default view and larger title bar.
+- **Card column:** artwork, print/style selector with **Set as Default / Reset Art**, owned-copy diamonds with wildcard guidance, and up to four **Card Achievements** with Trophy Case link.
+- **Details column:** metadata chips, clickable **mechanic chips** with offline rules reminders, fixed-height Oracle box with Show more/Show less and italic keyword highlighting, floating P/T badge, **Legal In** chips, and **Decks** rows with color pips, `Games Played · Cast xN` sorting, and round-trip return navigation.
+- **Draft Analytics:** header format selector (newest/popularity ordered, max two buttons + More), enlarged grade badge and F–A scale, pick-advice mapping (MAX PRIORITY / PICK EARLY / MID-PACK / LATE PICK / DON'T TOUCH), GIH/OH/IWD, set-average comparison, color/rarity rank, up to four **Best Color Pairs**, Last Seen vs Taken track and 4-tile collapsed mini-card.
+- **Combat & Play Stats:** compact header and 3-tile folded strip; Games Cast / WR / Damage KPIs; weighted **Deck Win Rate**, **Card Impact** and **Deck WR When Cast**; Last 10 Played slots; Mulligan Profile; Turn Played On heat gradient; damage splits; play/draw and inverted Opponent Win Rate.
+- **Navigation & performance:** previous/next arrows and ←/→ keys across Collection, Decks, Packs, Draft, Matches, Live HUD and Leaderboards; new covering indexes cut Card Inspector “not cast” queries from ~16.5s to ~20ms; legacy matches without hero turn-event coverage are excluded from WR Not Cast.
 
-### ⚡ Instant Leaderboards with Live Change Animations
-- **Persistent SQLite Snapshot Cache:** Leaderboards paint the last saved snapshot instantly on open. Cheap data-revision triggers on matches, impactful cards, turn events and card metadata let revisits skip the heavy 8-query recompute entirely when nothing changed.
-- **Background Review & Racing-Style Movement:** When records change, rows slide into their new positions and stay highlighted in green (risers) or red (fallers) with **▲ / ▼** rank badges in a dedicated slot to the left of the card artwork, **NEW ▲** badges for new entrants, and **+/-** value-change pills. The arrows and row highlight persist until you leave the Leaderboards page and return, when the updated snapshot takes over cleanly.
-- **Snapshot status chip + manual Refresh button** in the toolbar; the expanded **Top 25** modal animates live too; dashboard leaderboard widgets share a separate `live` cache slot so they never consume the page's pending animation.
+### ⚙️ Smart Defaults
+- Independent **Draft Analytics** and **Combat & Play Stats** defaults in **Settings → General → Card Inspector**, each with **Expanded / Collapsed / Smart** (fresh installs default **Smart**).
+- Smart Draft opens for cards with 17Lands ratings from one of the **three newest released standard expansion sets** (currently TRK, FRA, HOB; excludes commander, special guest/masterpiece, tokens, promos and future sets).
+- Smart Combat & Play Stats opens only when **Games Cast ≥ 1**. Manual toggles stay per-card and never overwrite saved defaults.
 
-### 🎁 Reward History, Cosmetics & Reliability
-- **Reward Capture & History:** In-game card, wildcard and cosmetic rewards are captured with collision-proof keys and shown alongside pack openings in **Pack & Card Reward History**, with day-grouped sections, horizontal reward tiles, 5 entries/page and click-through focus into Cosmetics.
-- **Fixed Achievements Resize Crash:** Replaced an inline callback ref in the Rhystic Achievements card view with a stable `ResizeObserver` callback ref, eliminating the React error #185 (maximum update depth) loop when resizing the window.
-- **Verification:** 444 Rust tests passing (189 lib + 8 helper + 247 app), production builds passing on Linux, macOS and Windows.
+### 🎲 Draft, Ranked Ladder & Packs
+- **17Lands Dataset Browser:** browse every published dataset, see cached/update/missing status, download individual sets or **Download Missing** in one click, with clearer guidance when the active draft set isn’t published yet.
+- **Ranked Ladder Season Progression:** true time-axis chart using official season start/end metadata, fixed 1D/7D/30D/60D windows, boundary gaps, dynamic Current/Full Season filter and historical full-span mode.
+- **Fun Facts — Toughest Matchups:** art-crop cards with commander name, auto-rotating the top three every 5 seconds.
+- **Packs fixes:** memory capture no longer double-counts retained inventory updates or creates phantom wheel rewards, with an idempotent startup repair migration; reward history cards sort Mythic → Common with subtle rarity borders.
+- **Visual polish:** 8 bundled modern-frame card placeholders and a lightweight CSS loading spinner across the app; fixed Deck Library commander art thumbnails; Scryfall external links allowed.
+- **Verification:** 461 tests passing (192 lib + 8 helper + 261 app), production builds on Linux, macOS and Windows.
 
 ---
 
 ## 📸 Screenshots Showcase
 
-Every screenshot below is an exact **1920×1080** capture from the production **v2.3.0** build. (Draft and Live Match HUD show the current no-draft/idle states and carry clarity watermarks; opponent names are blurred for privacy.)
+Every screenshot is an exact **1920×1080** capture from the production app. The new **Card Inspector — Full View** screenshot is from **v2.4.0**; the remaining workspace showcase retains the approved **v2.3.0** capture baseline. (Draft and Live Match HUD show the current no-draft/idle states and carry clarity watermarks; opponent names are blurred for privacy.)
+
+### 🆕 Card Inspector — Full View (v2.4.0)
+
+<p align="center">
+  <img src="docs/screenshots/card_inspector.png" alt="Card Inspector — Full View" width="100%" />
+</p>
 
 | Dashboard | Match History |
 | :---: | :---: |
@@ -108,14 +117,15 @@ Every screenshot below is an exact **1920×1080** capture from the production **
 - 🧊 **Unified Translucent Interface**: Shared sidebar-baseline surfaces (`--rt-panel`), standardized modal/dropdown/tooltip styling, normalized selected/unselected tabs, and centered readable Settings.
 - ⚡ **Cached Live Leaderboards**: Instant snapshot loads, revision-aware background refresh, animated rank moves with green/red arrows left of artwork, NEW/value-change badges, persistent row highlights until leaving the page, and manual refresh.
 - 🎨 **Authentic MTG Visual Aesthetic**: Sharp geometry (`rounded-none`), official **Beleren Bold** & **Plantin MTG** typography, authentic `mana-font` and `keyrune` icons, and five mana color-identity themes.
-- 🃏 **Live Draft Helper (Public Beta)**: 17Lands CC BY 4.0 ratings, pick spotlights, Live Draft Overlay, Multi-Build 40-Card Deck Builder, Pick-by-Pick Replay, and automatic Draft match W-L / trophy linkage.
+- 🃏 **Live Draft Helper (Public Beta)**: 17Lands CC BY 4.0 ratings with an in-app **Dataset Browser**, pick spotlights, Live Draft Overlay, Multi-Build 40-Card Deck Builder, Pick-by-Pick Replay, and automatic Draft match W-L / trophy linkage.
 - 📦 **Packs & Rewards**: Unopened pack shelf, wildcard wheels/vault/golden progress, reward-inclusive stacked charts, card rarity/color/type breakdowns, Top Pulls, and tabbed **Pack & Card Reward History** with in-game cosmetic reward focus.
 - 🎨 **Cosmetics**: MTGA-style equipped Overview (Companion, Card Sleeve, Avatar, Title, Stickers, Emotes), separate tabs, local asset Synchronize Cosmetics, and blurred-backdrop Previewer.
 - 🏅 **Collection Completion & Arena Achievements**: Set completion gallery with progress rings and detail modal; localized Arena achievement categories with collapsible groups and completion fills.
 - 🏆 **Global Card Achievements & Trophy Case**: 26 custom badges across 8 categories with 6-tier progression, MVP card previews, drill-down rosters, and animated card/table views.
 - 📊 **Dashboard & Match Analytics**: Customizable multi-page Bento dashboard, time-series win-rate trends, format breakdown, fun facts, active quests, economy/inventory, wildcards/vault, and Mastery Pass widgets.
 - 🔍 **Match History & Full Match Inspector**: Advanced commander/card autocomplete filters, dedicated commander columns, Cards Logged and Match Play Timeline views with London mulligan replay.
-- 🎴 **Deck Library & Card Library**: True Decklist capture and MTGA UUID sync, 3-column Deck Inspector, full-card grid + table views, Card Inspector with lifetime stats, and optional **Live Library Sync** for exact collection/economy/rank/quest data with snapshot rollback.
+- 🎴 **Deck Library & Card Library**: True Decklist capture and MTGA UUID sync, 3-column Deck Inspector, full-card grid + table views, modular **Card Inspector** with Single/Double/Triple layouts, Draft Analytics, Combat & Play Stats, mechanic reminders, previous/next navigation and Smart fold defaults, plus optional **Live Library Sync** for exact collection/economy/rank/quest data with snapshot rollback.
+- 🧭 **Draft Dataset Browser & Ranked Time-Axis**: browse/download 17Lands datasets on demand (including missing sets), and view Ranked Ladder progression on a true season time axis with transparent rolling windows.
 - ⚔️ **Live Match HUD & Deck Tracker Overlay**: Real-time life/combat feed, timeline, floating deck tracker with hypergeometric draw odds, sorting and card previews.
 - 🍏 **Cross-Platform**: Native Linux, macOS and Windows builds; Linux packages include `rhystic-memread` for Live Library Sync.
 
@@ -123,6 +133,7 @@ Every screenshot below is an exact **1920×1080** capture from the production **
 
 ## 📜 Release History
 
+- **[v2.4.0](docs/releases/v2.4.0.md)** — Card Inspector Overhaul & Community Feedback: rebuilt Card Inspector, Draft Analytics, Combat & Play Stats, Smart defaults, 17Lands Dataset Browser, Ranked Ladder time-axis and Packs fixes.
 - **[v2.3.0](docs/releases/v2.3.0.md)** — A New Look & Live Leaderboards: frame backgrounds, unified surfaces, cached leaderboards with live change animations, settings readability, reward/history fixes.
 - **[v2.2.1](docs/releases/v2.2.1.md)** — Packs & Rewards polish, tabbed Pack & Card Reward History, cosmetic in-game reward capture.
 - **v2.2.0** — MTGA-style Cosmetics Showcase & Previewer, Synchronize Cosmetics, Packs & in-game rewards overhaul.

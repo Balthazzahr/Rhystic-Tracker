@@ -70,9 +70,21 @@ interface RawPoint {
   label: string;
 }
 
+interface SeasonRange {
+  start: Date;
+  end: Date;
+}
+
+interface SeasonBreak {
+  season: number;
+  boundary: number;
+  startScore: number;
+  startTier: string;
+}
+
 interface ChartPoint {
+  ts: number;
   key: string;
-  xLabel: string;
   tooltipTime: string;
   score: number;
   tier: string;
@@ -82,7 +94,7 @@ interface ChartPoint {
   losses: number;
   winRate: number;
   label: string;
-  season?: number;
+  season: number;
   matchesCount?: number;
   [key: string]: any;
 }
@@ -133,6 +145,29 @@ function getLocalDateStr(d: Date): string {
 
 function formatMonthDay(d: Date): string {
   return `${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
+}
+
+function buildSnapshotTooltipTime(d: Date): string {
+  const dateStr = d.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+  const timeStr = d.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${dateStr}, ${timeStr}`;
+}
+
+function getRankDotColor(scoreVal: number, tier?: string): string {
+  let dotColor = "#d97706";
+  if (scoreVal >= 120 || tier?.toLowerCase() === "mythic") dotColor = "#f59e0b";
+  else if (scoreVal >= 96 || tier?.toLowerCase() === "diamond") dotColor = "#38bdf8";
+  else if (scoreVal >= 72 || tier?.toLowerCase() === "platinum") dotColor = "#2dd4bf";
+  else if (scoreVal >= 48 || tier?.toLowerCase() === "gold") dotColor = "#facc15";
+  else if (scoreVal >= 24 || tier?.toLowerCase() === "silver") dotColor = "#cbd5e1";
+  return dotColor;
 }
 
 function formatRelativeTime(dateIso: string): string {
@@ -379,9 +414,9 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
   const displayTheme = getTierTheme(displayTier);
   const displayMaxSteps = getMaxStepsForTier(displayTier, isLimited);
 
-  // Compute exact season date boundaries from snapshots
+  // Build authoritative season boundaries from official season info, with snapshot fallback.
   const seasonRanges = useMemo(() => {
-    const map = new Map<number, { start: Date; end: Date }>();
+    const map = new Map<number, SeasonRange>();
     if (!history || history.length === 0) return map;
 
     const bySeason = new Map<number, typeof history>();
@@ -391,313 +426,321 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
       bySeason.set(h.season_ordinal, list);
     }
 
-    for (const [seasonNum, snaps] of bySeason.entries()) {
-      const sorted = [...snaps].sort(
+    const seasonNums = Array.from(bySeason.keys()).sort((a, b) => a - b);
+    for (const seasonNum of seasonNums) {
+      const snaps = [...bySeason.get(seasonNum)!].sort(
         (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
       );
-      const firstDate = new Date(sorted[0].timestamp);
-      firstDate.setHours(0, 0, 0, 0);
+      const firstSnap = snaps[0];
+      const lastSnap = snaps[snaps.length - 1];
 
-      const lastSnap = sorted[sorted.length - 1];
-      const endDate = lastSnap.season_end_time
-        ? new Date(lastSnap.season_end_time)
-        : new Date(new Date(lastSnap.timestamp).setHours(23, 59, 59, 999));
+      let start: Date | null = null;
+      const startRaw = snaps.find((s) => !!s.season_start_time)?.season_start_time;
+      if (startRaw) {
+        const parsed = new Date(startRaw);
+        if (!Number.isNaN(parsed.getTime())) start = parsed;
+      }
+      if (!start) {
+        const prevRange = map.get(seasonNum - 1);
+        if (prevRange && prevRange.end.getTime() <= new Date(firstSnap.timestamp).getTime()) {
+          start = new Date(prevRange.end);
+        } else {
+          start = new Date(firstSnap.timestamp);
+          start.setHours(0, 0, 0, 0);
+        }
+      }
 
-      map.set(seasonNum, { start: firstDate, end: endDate });
+      let end: Date | null = null;
+      const endRaw = snaps.find((s) => !!s.season_end_time)?.season_end_time;
+      if (endRaw) {
+        const parsed = new Date(endRaw);
+        if (!Number.isNaN(parsed.getTime())) end = parsed;
+      }
+      if (!end) {
+        end = new Date(lastSnap.timestamp);
+        end.setHours(23, 59, 59, 999);
+      }
+      if (end.getTime() <= start.getTime()) {
+        const firstMs = new Date(firstSnap.timestamp).getTime();
+        const lastMs = new Date(lastSnap.timestamp).getTime();
+        end = new Date(Math.max(start.getTime() + 60_000, lastMs > firstMs ? lastMs : start.getTime() + 60_000));
+      }
+      map.set(seasonNum, { start, end });
     }
 
     return map;
   }, [history]);
 
-  // Continuous time-series graph points based on selected season & time horizon
-  const { chartData } = useMemo(() => {
-    if (rawPoints.length === 0) {
-      return { chartData: [] };
-    }
-
-    // Granular continuous timeline generator that preserves every intraday climb/drop snapshot
-    const buildContinuousTimeline = (
-      startDate: Date,
-      endDate: Date,
-      labelStepDays = 1,
-      fixedSeason?: number
-    ) => {
-      const points: ChartPoint[] = [];
-      const cur = new Date(startDate);
-      cur.setHours(0, 0, 0, 0);
-
-      const targetEnd = new Date(endDate);
-      targetEnd.setHours(23, 59, 59, 999);
-
-      // Establish baseline rank entering the timeframe
-      let activeState = rawPoints[0];
-      for (const p of rawPoints) {
-        if (p.d.getTime() <= cur.getTime()) {
-          activeState = p;
-        }
-      }
-
-      let dayIndex = 0;
-      while (cur.getTime() <= targetEnd.getTime()) {
-        const curStr = getLocalDateStr(cur);
-        // All snapshots recorded on this calendar day in exact chronological order
-        const daySnaps = rawPoints.filter((p) => {
-          if (fixedSeason !== undefined && p.season !== fixedSeason) return false;
-          return p.dateStr === curStr;
-        });
-
-        // Determine if this calendar day should display an X-Axis label in the legend
-        const shouldLabel =
-          labelStepDays === 1 ||
-          dayIndex === 0 ||
-          cur.getTime() >= targetEnd.getTime() - 86400 * 1000 ||
-          dayIndex % labelStepDays === 0;
-
-        const dayLabelText = shouldLabel ? formatMonthDay(cur) : "";
-
-        if (daySnaps.length === 0) {
-          // No matches played on this day: add a single continuity anchor point
-          points.push({
-            key: `daily-${curStr}`,
-            xLabel: dayLabelText,
-            tooltipTime: cur.toLocaleDateString(undefined, {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            }),
-            score: activeState.score,
-            tier: activeState.tier,
-            level: activeState.level,
-            step: activeState.step,
-            wins: activeState.wins,
-            losses: activeState.losses,
-            winRate: activeState.winRate,
-            label: activeState.label,
-            season: activeState.season,
-            matchesCount: 0,
-            [`s_${activeState.season}`]: activeState.score,
-          });
-        } else {
-          // Matches WERE played on this day!
-          let hasPlacedDayLabel = false;
-
-          // If the day's first snapshot changed from previous active score,
-          // include a day-start anchor at 00:00 to anchor the starting baseline
-          if (daySnaps[0].score !== activeState.score) {
-            points.push({
-              key: `daystart-${curStr}`,
-              xLabel: dayLabelText,
-              tooltipTime: `${cur.toLocaleDateString(undefined, {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-              })} (Day Start)`,
-              score: activeState.score,
-              tier: activeState.tier,
-              level: activeState.level,
-              step: activeState.step,
-              wins: activeState.wins,
-              losses: activeState.losses,
-              winRate: activeState.winRate,
-              label: activeState.label,
-              season: activeState.season,
-              matchesCount: 0,
-              [`s_${activeState.season}`]: activeState.score,
-            });
-            hasPlacedDayLabel = true;
-          }
-
-          // Add EVERY individual snapshot recorded during this day (fine up/down granularity)
-          for (let sIdx = 0; sIdx < daySnaps.length; sIdx++) {
-            const snap = daySnaps[sIdx];
-            activeState = snap;
-
-            const isFirstPointOfDay = sIdx === 0 && !hasPlacedDayLabel;
-            const ptLabel = isFirstPointOfDay ? dayLabelText : "";
-
-            const timeStr = snap.d.toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            });
-            const dateStr = snap.d.toLocaleDateString(undefined, {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-            });
-
-            points.push({
-              key: `snap-${curStr}-${sIdx}-${snap.rawTimestamp}`,
-              xLabel: ptLabel,
-              tooltipTime: `${dateStr}, ${timeStr}`,
-              score: snap.score,
-              tier: snap.tier,
-              level: snap.level,
-              step: snap.step,
-              wins: snap.wins,
-              losses: snap.losses,
-              winRate: snap.winRate,
-              label: snap.label,
-              season: snap.season,
-              matchesCount: 1,
-              [`s_${snap.season}`]: snap.score,
-            });
-          }
-        }
-
-        cur.setDate(cur.getDate() + 1);
-        dayIndex++;
-      }
-
-      return points;
+  // Continuous time-axis graph data based on the selected range
+  const { chartData, xDomain, xTicks, xTickLabels, seasonBreaks, seasonBadges } = useMemo(() => {
+    const empty = {
+      chartData: [] as ChartPoint[],
+      xDomain: null as [number, number] | null,
+      xTicks: [] as number[],
+      xTickLabels: new Map<number, string>(),
+      seasonBreaks: [] as SeasonBreak[],
+      seasonBadges: [] as Array<{ season: number; ts: number; rightOfGap: boolean }>,
     };
+    if (rawPoints.length === 0) return empty;
 
-    const now = new Date();
+    const DAY_MS = 24 * 3600 * 1000;
+    const nowMs = Date.now();
+    const seasonNums = Array.from(seasonRanges.keys()).sort((a, b) => a - b);
 
-    // 1. One Day (1D)
-    if (timeFilter === "1d") {
-      const oneDayAgo = new Date(now.getTime() - 24 * 3600 * 1000);
-      const snaps = rawPoints.filter(
-        (p) => p.d >= oneDayAgo && (selectedSeason === "all" || p.season === selectedSeason)
-      );
-      if (snaps.length < 2) {
-        return {
-          chartData: buildContinuousTimeline(
-            oneDayAgo,
-            now,
-            1,
-            selectedSeason === "all"
-              ? undefined
-              : typeof selectedSeason === "number"
-              ? selectedSeason
-              : undefined
-          ),
-        };
-      }
-      const step = Math.max(1, Math.floor(snaps.length / 5));
-      return {
-        chartData: snaps.map((p, idx) => ({
-          key: `snap-${idx}-${p.rawTimestamp}`,
-          xLabel:
-            idx === 0 || idx === snaps.length - 1 || idx % step === 0
-              ? p.d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-              : "",
-          tooltipTime: `${p.d.toLocaleDateString(undefined, {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          })}, ${p.d.toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-          })}`,
-          score: p.score,
-          tier: p.tier,
-          level: p.level,
-          step: p.step,
-          wins: p.wins,
-          losses: p.losses,
-          winRate: p.winRate,
-          label: p.label,
-          season: p.season,
-          matchesCount: 1,
-          [`s_${p.season}`]: p.score,
-        })),
-      };
-    }
+    let domainStart: number;
+    let domainEnd: number;
+    let includedSeasons: number[] = [];
 
-    // 2. Seven Days (7D)
-    if (timeFilter === "7d") {
-      const start7 = new Date(now.getTime() - 6 * 24 * 3600 * 1000);
-      return {
-        chartData: buildContinuousTimeline(
-          start7,
-          now,
-          1,
-          selectedSeason === "all"
-            ? undefined
-            : typeof selectedSeason === "number"
-            ? selectedSeason
-            : undefined
-        ),
-      };
-    }
-
-    // 3. Thirty Days (30D)
-    if (timeFilter === "30d") {
-      const start30 = new Date(now.getTime() - 29 * 24 * 3600 * 1000);
-      return {
-        chartData: buildContinuousTimeline(
-          start30,
-          now,
-          5,
-          selectedSeason === "all"
-            ? undefined
-            : typeof selectedSeason === "number"
-            ? selectedSeason
-            : undefined
-        ),
-      };
-    }
-
-    // 4. Sixty Days (60D)
-    if (timeFilter === "60d") {
-      const start60 = new Date(now.getTime() - 59 * 24 * 3600 * 1000);
-      return {
-        chartData: buildContinuousTimeline(
-          start60,
-          now,
-          7,
-          selectedSeason === "all"
-            ? undefined
-            : typeof selectedSeason === "number"
-            ? selectedSeason
-            : undefined
-        ),
-      };
-    }
-
-    // 5. Previous Season
-    if (timeFilter === "prev_season" && previousSeason !== null) {
+    if (
+      timeFilter === "1d" ||
+      timeFilter === "7d" ||
+      timeFilter === "30d" ||
+      timeFilter === "60d"
+    ) {
+      const days =
+        timeFilter === "1d" ? 1 : timeFilter === "7d" ? 7 : timeFilter === "30d" ? 30 : 60;
+      domainStart = nowMs - days * DAY_MS;
+      domainEnd = nowMs;
+      includedSeasons = seasonNums.filter((s) => {
+        const r = seasonRanges.get(s);
+        return !!r && r.end.getTime() >= domainStart && r.start.getTime() <= domainEnd;
+      });
+    } else if (timeFilter === "prev_season" && previousSeason !== null) {
       const range = seasonRanges.get(previousSeason);
       const pSnaps = rawPoints.filter((p) => p.season === previousSeason);
       if (range) {
-        const diffDays = Math.max(1, Math.round((range.end.getTime() - range.start.getTime()) / (86400 * 1000)));
-        const stepInterval = diffDays > 45 ? 7 : diffDays > 20 ? 5 : 2;
-        return { chartData: buildContinuousTimeline(range.start, range.end, stepInterval, previousSeason) };
+        domainStart = range.start.getTime();
+        domainEnd = range.end.getTime();
       } else if (pSnaps.length > 0) {
-        const start = new Date(pSnaps[0].d);
-        const end = new Date(pSnaps[pSnaps.length - 1].d);
-        const diffDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / (86400 * 1000)));
-        const stepInterval = diffDays > 45 ? 7 : diffDays > 20 ? 5 : 2;
-        return { chartData: buildContinuousTimeline(start, end, stepInterval, previousSeason) };
+        domainStart = pSnaps[0].d.getTime();
+        domainEnd = pSnaps[pSnaps.length - 1].d.getTime();
+      } else {
+        return empty;
+      }
+      includedSeasons = [previousSeason];
+    } else if (timeFilter === "all_time") {
+      if (seasonNums.length === 0) return empty;
+      const earliestRange = seasonRanges.get(seasonNums[0])!;
+      domainStart = earliestRange.start.getTime();
+      domainEnd = nowMs;
+      includedSeasons = seasonNums.filter((s) => {
+        const r = seasonRanges.get(s);
+        return !!r && r.start.getTime() <= domainEnd && r.end.getTime() >= domainStart;
+      });
+    } else {
+      const targetSeason =
+        typeof selectedSeason === "number" ? selectedSeason : currentSeason;
+      if (targetSeason === null) return empty;
+      const range = seasonRanges.get(targetSeason);
+      if (range) {
+        domainStart = range.start.getTime();
+        domainEnd =
+          targetSeason === currentSeason
+            ? Math.min(nowMs, range.end.getTime())
+            : range.end.getTime();
+      } else {
+        const snaps = rawPoints.filter((p) => p.season === targetSeason);
+        if (snaps.length === 0) return empty;
+        domainStart = snaps[0].d.getTime();
+        domainEnd =
+          targetSeason === currentSeason ? nowMs : snaps[snaps.length - 1].d.getTime();
+      }
+      includedSeasons = [targetSeason];
+    }
+
+    if (!Number.isFinite(domainStart) || !Number.isFinite(domainEnd)) return empty;
+    if (domainEnd <= domainStart) domainEnd = domainStart + 3600 * 1000;
+
+    const snapshotsBySeason = new Map<number, RawPoint[]>();
+    for (const p of rawPoints) {
+      const list = snapshotsBySeason.get(p.season);
+      if (list) list.push(p);
+      else snapshotsBySeason.set(p.season, [p]);
+    }
+
+    let rowSeq = 0;
+    const makePoint = (
+      snap: RawPoint,
+      ts: number,
+      matchesCount: number,
+      kind: string,
+      tooltipOverride?: string
+    ): ChartPoint => ({
+      ts,
+      key: `${kind}-${snap.season}-${ts}-${rowSeq++}`,
+      tooltipTime: tooltipOverride ?? buildSnapshotTooltipTime(new Date(ts)),
+      score: snap.score,
+      tier: snap.tier,
+      level: snap.level,
+      step: snap.step,
+      wins: snap.wins,
+      losses: snap.losses,
+      winRate: snap.winRate,
+      label: snap.label,
+      season: snap.season,
+      matchesCount,
+      [`s_${snap.season}`]: snap.score,
+    });
+
+    const included = includedSeasons.filter((s) => snapshotsBySeason.has(s));
+    const segments = included
+      .map((season) => {
+        const range = seasonRanges.get(season)!;
+        const snaps = snapshotsBySeason.get(season)!;
+        const segStart = Math.max(range.start.getTime(), domainStart);
+        const segEnd = Math.min(range.end.getTime(), domainEnd);
+        return { season, range, snaps, segStart, segEnd };
+      })
+      .filter((seg) => seg.segEnd > seg.segStart && seg.snaps.length > 0);
+
+    // Extend each season's line up to the next season boundary so it reaches the
+    // left edge of the break gap (the gap overlay hides the last region).
+    for (let i = 0; i < segments.length - 1; i++) {
+      const nextStart = segments[i + 1].range.start.getTime();
+      if (nextStart > segments[i].segEnd && nextStart <= domainEnd) {
+        segments[i].segEnd = nextStart - 1;
       }
     }
 
-    // 6. All Time
-    if (timeFilter === "all_time") {
-      const earliestDate = rawPoints[0].d;
-      const diffDays = Math.max(1, Math.round((now.getTime() - earliestDate.getTime()) / (86400 * 1000)));
-      const stepInterval = diffDays > 60 ? 10 : diffDays > 20 ? 5 : 2;
-      return { chartData: buildContinuousTimeline(earliestDate, now, stepInterval) };
+    const rows: ChartPoint[] = [];
+
+    for (let segIdx = 0; segIdx < segments.length; segIdx++) {
+      const seg = segments[segIdx];
+      const { range, snaps, segStart, segEnd } = seg;
+      const hasPrecedingSeason = segIdx > 0;
+      const segSnaps = snaps.filter(
+        (p) => p.d.getTime() >= segStart && p.d.getTime() <= segEnd
+      );
+      const snapsBefore = snaps.filter((p) => p.d.getTime() < segStart);
+      const hasSnapAtStart = segSnaps.some((p) => Math.abs(p.d.getTime() - segStart) < 1000);
+      const firstSnap = snaps[0];
+      const lastSnap = snaps[snaps.length - 1];
+      const seasonStartsInView =
+        range.start.getTime() >= domainStart - 1000 &&
+        range.start.getTime() <= domainEnd + 1000;
+
+      let skipFirstSnap = false;
+      let lastTsForSeason: number | null = null;
+
+      if (!hasSnapAtStart && seasonStartsInView && firstSnap.d.getTime() > segStart) {
+        // Anchor the first observed rank at the season-start edge. Seasons after
+        // a break get their start dot drawn against the gap edge by the overlay.
+        rows.push(
+          makePoint(
+            firstSnap,
+            segStart,
+            hasPrecedingSeason ? 0 : 1,
+            "season-start-dot",
+            buildSnapshotTooltipTime(firstSnap.d)
+          )
+        );
+        skipFirstSnap = true;
+        lastTsForSeason = segStart;
+      } else if (!hasSnapAtStart) {
+        const base = snapsBefore.length ? snapsBefore[snapsBefore.length - 1] : firstSnap;
+        rows.push(makePoint(base, segStart, 0, "season-start"));
+        lastTsForSeason = segStart;
+      }
+
+      for (const snap of segSnaps) {
+        const t = snap.d.getTime();
+        if (skipFirstSnap && snap === firstSnap) continue;
+        rows.push(makePoint(snap, t, 1, "snap", buildSnapshotTooltipTime(snap.d)));
+        lastTsForSeason = lastTsForSeason === null ? t : Math.max(lastTsForSeason, t);
+      }
+
+      const snapsUpToEnd = snaps.filter((p) => p.d.getTime() <= segEnd);
+      const endSnap = snapsUpToEnd.length ? snapsUpToEnd[snapsUpToEnd.length - 1] : lastSnap;
+      if (lastTsForSeason === null || lastTsForSeason < segEnd - 1000) {
+        rows.push(makePoint(endSnap, segEnd, 0, "season-end"));
+      }
     }
 
-    // 7. Full Season (default)
-    const targetSeason =
-      typeof selectedSeason === "number" ? selectedSeason : currentSeason;
-    if (targetSeason === null) {
-      return { chartData: [] };
+    rows.sort((a, b) => a.ts - b.ts || a.season - b.season || a.matchesCount - b.matchesCount);
+
+    const breaks: SeasonBreak[] = [];
+    for (let i = 1; i < segments.length; i++) {
+      const curr = segments[i];
+      const boundary = curr.range.start.getTime();
+      if (boundary > domainStart && boundary < domainEnd) {
+        const startSnap = curr.snaps[0];
+        breaks.push({
+          season: curr.season,
+          boundary,
+          startScore: startSnap.score,
+          startTier: startSnap.tier,
+        });
+      }
     }
-    const range = seasonRanges.get(targetSeason);
-    const start = range ? range.start : new Date(now.getFullYear(), now.getMonth(), 1);
-    const end = range
-      ? range.end > now && targetSeason === currentSeason
-        ? now
-        : range.end
-      : now;
-    const diffDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / (86400 * 1000)));
-    const stepInterval = diffDays > 45 ? 7 : diffDays > 20 ? 5 : 2;
-    return { chartData: buildContinuousTimeline(start, end, stepInterval, targetSeason) };
+    const badges = segments.map((seg, i) => ({
+      season: seg.season,
+      ts: i === 0 ? seg.segStart : seg.range.start.getTime(),
+      rightOfGap: i > 0,
+    }));
+
+    const spanDays = (domainEnd - domainStart) / DAY_MS;
+    const tickList: number[] = [];
+    const tickLabelMap = new Map<number, string>();
+    const formatTick = (ts: number) => {
+      const d = new Date(ts);
+      if (spanDays <= 2) {
+        if (d.getHours() === 0 && d.getMinutes() < 1) return formatMonthDay(d);
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      }
+      return formatMonthDay(d);
+    };
+
+    if (spanDays <= 2) {
+      const stepHours = 4;
+      const cur = new Date(domainStart);
+      cur.setMinutes(0, 0, 0);
+      cur.setHours(Math.ceil(cur.getHours() / stepHours) * stepHours);
+      if (cur.getTime() < domainStart) cur.setHours(cur.getHours() + stepHours);
+      while (cur.getTime() <= domainEnd && tickList.length < 12) {
+        tickList.push(cur.getTime());
+        cur.setHours(cur.getHours() + stepHours);
+      }
+      if (tickList.length < 2) {
+        tickList.length = 0;
+        tickList.push(domainStart, domainEnd);
+      }
+    } else {
+      let stepDays: number;
+      if (spanDays <= 10) stepDays = 1;
+      else if (spanDays <= 35) stepDays = 5;
+      else if (spanDays <= 75) stepDays = 10;
+      else stepDays = Math.max(7, Math.ceil(spanDays / 12 / 7) * 7);
+      const stepMs = stepDays * DAY_MS;
+      const useMidnight =
+        timeFilter === "7d" || timeFilter === "30d" || timeFilter === "60d";
+      let curMs: number;
+      if (useMidnight) {
+        const d = new Date(domainStart);
+        d.setHours(0, 0, 0, 0);
+        if (d.getTime() < domainStart) d.setDate(d.getDate() + 1);
+        curMs = d.getTime();
+      } else {
+        curMs = domainStart;
+      }
+      while (curMs <= domainEnd) {
+        tickList.push(curMs);
+        curMs += stepMs;
+      }
+      if (tickList.length < 2) {
+        tickList.length = 0;
+        tickList.push(domainStart, domainEnd);
+      }
+    }
+    for (const t of tickList) tickLabelMap.set(t, formatTick(t));
+
+    return {
+      chartData: rows,
+      xDomain: [domainStart, domainEnd] as [number, number],
+      xTicks: tickList,
+      xTickLabels: tickLabelMap,
+      seasonBreaks: breaks,
+      seasonBadges: badges,
+    };
   }, [rawPoints, selectedSeason, timeFilter, seasonRanges, currentSeason, previousSeason]);
 
   // Distinct seasons present in currently generated chart points
@@ -707,46 +750,6 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
       if (p.season !== undefined) s.add(p.season);
     }
     return Array.from(s).sort((a, b) => a - b);
-  }, [chartData]);
-
-  // Detect season transition boundaries in the chart points
-  const seasonTransitions = useMemo(() => {
-    const trans: Array<{
-      idx: number;
-      key: string;
-      prevKey: string;
-      prevSeason: number;
-      newSeason: number;
-    }> = [];
-
-    for (let i = 1; i < chartData.length; i++) {
-      const prev = chartData[i - 1];
-      const curr = chartData[i];
-      if (
-        prev.season !== undefined &&
-        curr.season !== undefined &&
-        prev.season !== curr.season
-      ) {
-        trans.push({
-          idx: i,
-          key: curr.key,
-          prevKey: prev.key,
-          prevSeason: prev.season,
-          newSeason: curr.season,
-        });
-      }
-    }
-
-    return trans;
-  }, [chartData]);
-
-  // X-Axis tick label map
-  const xLabelMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const p of chartData) {
-      if (p.xLabel) map.set(p.key, p.xLabel);
-    }
-    return map;
   }, [chartData]);
 
   // Calculate guaranteed 1.5-tier visibility window (at least 36 units = 6 divisions)
@@ -843,68 +846,104 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
     );
   };
 
-  // Render season break gap divider (8px dark gap, blue season tag, and boundary lines)
-  const renderSeasonBreak = (trans: any, props: any) => {
-    const { x, width, y, height } = props;
-    if (x === undefined || width === undefined || y === undefined || height === undefined) {
-      return null;
-    }
-
-    const midX = x + width / 2;
+  // Season break overlay: 8px dark gap at the exact boundary, dashed edges,
+  // season tags, and the new season's start dot touching the right edge of the gap.
+  const SeasonBreakOverlay = (props: any) => {
+    if (seasonBreaks.length === 0 && seasonBadges.length === 0) return null;
+    const xAxis = props.xAxisMap ? (Object.values(props.xAxisMap)[0] as any) : null;
+    const xScale = xAxis?.scale;
+    if (typeof xScale !== "function") return null;
+    const top = props.offset?.top ?? 0;
+    const height = props.offset?.height ?? 0;
+    if (height <= 0) return null;
     const gapWidth = 8;
-    const leftX = midX - gapWidth / 2;
-    const rightX = midX + gapWidth / 2;
+    const badgeW = 58;
+    const dotRadius = chartData.length > 60 ? 2 : 3;
+    const maxRight = (props.offset?.left ?? 0) + (props.offset?.width ?? 0);
+    const minLeft = props.offset?.left ?? 0;
+    const yAxis = props.yAxisMap ? (Object.values(props.yAxisMap)[0] as any) : null;
+    const yScale = yAxis?.scale;
 
     return (
-      <g key={`season-break-group-${trans.key}`}>
-        <rect
-          x={leftX}
-          y={y}
-          width={gapWidth}
-          height={height}
-          fill="#0c0d0e"
-          fillOpacity={0.96}
-        />
-        <line
-          x1={leftX}
-          y1={y}
-          x2={leftX}
-          y2={y + height}
-          stroke="rgba(255, 255, 255, 0.4)"
-          strokeWidth={1}
-          strokeDasharray="3 2"
-        />
-        <line
-          x1={rightX}
-          y1={y}
-          x2={rightX}
-          y2={y + height}
-          stroke="rgba(255, 255, 255, 0.4)"
-          strokeWidth={1}
-          strokeDasharray="3 2"
-        />
-        <g transform={`translate(${rightX + 4}, ${y + 14})`}>
-          <rect
-            x={0}
-            y={-10}
-            width={58}
-            height={13}
-            fill="#1e3a8a"
-            fillOpacity={0.8}
-            stroke="#3b82f6"
-            strokeWidth={0.5}
-          />
-          <text
-            x={4}
-            y={0}
-            fill="#93c5fd"
-            fontSize={8}
-            fontFamily="monospace"
-            fontWeight="bold"
-          >
-            Season {trans.newSeason}
-          </text>
-        </g>
+      <g pointerEvents="none">
+        {seasonBreaks.map((b) => {
+          const cx = xScale(b.boundary);
+          if (typeof cx !== "number" || Number.isNaN(cx)) return null;
+          const leftX = cx - gapWidth / 2;
+          const rightX = cx + gapWidth / 2;
+          const dotY = typeof yScale === "function" ? yScale(b.startScore) : null;
+          return (
+            <g key={`season-break-${b.season}`}>
+              <rect
+                x={leftX}
+                y={top}
+                width={gapWidth}
+                height={height}
+                fill="#0c0d0e"
+                fillOpacity={0.96}
+              />
+              <line
+                x1={leftX}
+                y1={top}
+                x2={leftX}
+                y2={top + height}
+                stroke="rgba(255, 255, 255, 0.4)"
+                strokeWidth={1}
+                strokeDasharray="3 2"
+              />
+              <line
+                x1={rightX}
+                y1={top}
+                x2={rightX}
+                y2={top + height}
+                stroke="rgba(255, 255, 255, 0.4)"
+                strokeWidth={1}
+                strokeDasharray="3 2"
+              />
+              {dotY !== null && typeof dotY === "number" && !Number.isNaN(dotY) && (
+                <circle
+                  cx={rightX + dotRadius}
+                  cy={dotY}
+                  r={dotRadius}
+                  fill={getRankDotColor(b.startScore, b.startTier)}
+                  stroke="#121212"
+                  strokeWidth={1.5}
+                />
+              )}
+            </g>
+          );
+        })}
+        {seasonBadges.map((b) => {
+          const bx = xScale(b.ts);
+          if (typeof bx !== "number" || Number.isNaN(bx)) return null;
+          const baseX = b.rightOfGap ? bx + gapWidth / 2 + 4 : bx + 4;
+          const labelX =
+            baseX + badgeW > maxRight ? Math.max(minLeft, baseX - badgeW - 8) : baseX;
+          return (
+            <g key={`season-badge-${b.season}`} transform={`translate(${labelX}, ${top + 14})`}>
+              <rect
+                x={0}
+                y={-10}
+                width={badgeW}
+                height={13}
+                fill="#1e3a8a"
+                fillOpacity={0.8}
+                stroke="#3b82f6"
+                strokeWidth={0.5}
+              />
+              <text
+                x={4}
+                y={0}
+                fill="#93c5fd"
+                fontSize={8}
+                fontFamily="monospace"
+                fontWeight="bold"
+              >
+                Season {b.season}
+              </text>
+            </g>
+          );
+        })}
       </g>
     );
   };
@@ -932,13 +971,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
 
     if (scoreVal === undefined || scoreVal === null || isNaN(scoreVal)) return null;
 
-    let dotColor = "#d97706";
-    if (scoreVal >= 120 || payload?.tier?.toLowerCase() === "mythic") dotColor = "#f59e0b";
-    else if (scoreVal >= 96 || payload?.tier?.toLowerCase() === "diamond") dotColor = "#38bdf8";
-    else if (scoreVal >= 72 || payload?.tier?.toLowerCase() === "platinum") dotColor = "#2dd4bf";
-    else if (scoreVal >= 48 || payload?.tier?.toLowerCase() === "gold") dotColor = "#facc15";
-    else if (scoreVal >= 24 || payload?.tier?.toLowerCase() === "silver") dotColor = "#cbd5e1";
-
+    const dotColor = getRankDotColor(scoreVal, payload?.tier);
     const dotRadius = chartData.length > 60 ? 2 : 3;
 
     return (
@@ -971,12 +1004,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
 
     if (scoreVal === undefined || scoreVal === null || isNaN(scoreVal)) return null;
 
-    let dotColor = "#d97706";
-    if (scoreVal >= 120 || payload?.tier?.toLowerCase() === "mythic") dotColor = "#f59e0b";
-    else if (scoreVal >= 96 || payload?.tier?.toLowerCase() === "diamond") dotColor = "#38bdf8";
-    else if (scoreVal >= 72 || payload?.tier?.toLowerCase() === "platinum") dotColor = "#2dd4bf";
-    else if (scoreVal >= 48 || payload?.tier?.toLowerCase() === "gold") dotColor = "#facc15";
-    else if (scoreVal >= 24 || payload?.tier?.toLowerCase() === "silver") dotColor = "#cbd5e1";
+    const dotColor = getRankDotColor(scoreVal, payload?.tier);
 
     return (
       <g key={`activedot-${cx}`}>
@@ -1579,13 +1607,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                   onClick={() => {
                     setSeasonSelection(s === currentSeason ? "current" : s);
                     setIsSeasonOpen(false);
-                    if (s === previousSeason) {
-                      setTimeFilter("prev_season");
-                    } else if (s === currentSeason) {
-                      setTimeFilter("full_season");
-                    } else {
-                      setTimeFilter("full_season");
-                    }
+                    setTimeFilter("full_season");
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center justify-between transition-colors cursor-pointer rounded-none ${
                     selectedSeason === s
@@ -1742,12 +1764,21 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
             </div>
 
             {/* Rail Subtext */}
-            <div className="flex items-center justify-between text-xs font-mono text-neutral-400 pt-1">
-              <span className="text-white font-bold">
+            <div className="flex items-center justify-between gap-2 text-xs font-mono text-neutral-400 pt-1">
+              <span className="text-white font-bold shrink-0">
                 {displayStep} / {displayMaxSteps}{" "}
                 {isPastSeason ? "Final Tier Points" : "Tier Points Earned"}
               </span>
-              <span className="text-neutral-500 text-[11px]">
+              <span
+                className="text-neutral-500 text-[11px] truncate min-w-0 text-right"
+                title={
+                  isPastSeason
+                    ? "Season Finished"
+                    : nextTierLabel
+                    ? `${nextDivisionLabel} (${pointsToNextTier} to ${nextTierTarget})`
+                    : nextDivisionLabel
+                }
+              >
                 {isPastSeason
                   ? "Season Finished"
                   : nextTierLabel
@@ -1758,9 +1789,9 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
           </div>
 
           {/* 4 Telemetry Stat Boxes */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 pt-2 border-t border-white/5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-white/5">
             {/* Box 1: Record & Win Rate */}
-            <div className="rt-panel-elevated border border-white/5 p-2 flex flex-col justify-between">
+            <div className="rt-panel-elevated border border-white/5 p-2 h-[72px] flex flex-col justify-between overflow-hidden">
               <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400 block mb-0.5">
                 {isPastSeason
                   ? "Season Record"
@@ -1795,7 +1826,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
             </div>
 
             {/* Box 2: Next Division vs Season Peak */}
-            <div className="rt-panel-elevated border border-white/5 p-2 flex flex-col justify-between">
+            <div className="rt-panel-elevated border border-white/5 p-2 h-[72px] flex flex-col justify-between overflow-hidden">
               <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400 block mb-0.5">
                 {isPastSeason
                   ? "Season Peak"
@@ -1812,9 +1843,9 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                   {peakStandingLabel}
                 </span>
               ) : (
-                <div className="space-y-0.5 mt-0.5">
+                <div className="space-y-0.5 mt-0.5 min-w-0">
                   <span
-                    className={`text-xs sm:text-sm font-mono font-bold truncate block leading-tight ${getTierColorClass(
+                    className={`text-[11px] sm:text-xs font-mono font-bold truncate block leading-tight ${getTierColorClass(
                       nextDivisionTier
                     )}`}
                   >
@@ -1822,7 +1853,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                   </span>
                   {nextTierLabel && (
                     <span
-                      className={`text-[11px] sm:text-xs font-mono font-bold truncate block leading-tight ${getTierColorClass(
+                      className={`text-[10px] sm:text-[11px] font-mono font-bold truncate block leading-tight ${getTierColorClass(
                         nextTierRaw
                       )}`}
                     >
@@ -1834,7 +1865,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
             </div>
 
             {/* Box 3: Total Progress vs Today's Progress */}
-            <div className="rt-panel-elevated border border-white/5 p-2 flex flex-col justify-between">
+            <div className="rt-panel-elevated border border-white/5 p-2 h-[72px] flex flex-col justify-between overflow-hidden">
               <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400 block mb-0.5">
                 {isPastSeason
                   ? "Total Progress"
@@ -1882,18 +1913,18 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
             </div>
 
             {/* Box 4: Projected Rewards vs Rewards Earned */}
-            <div className="rt-panel-elevated border border-white/5 p-2 flex flex-col justify-between">
+            <div className="rt-panel-elevated border border-white/5 p-2 h-[72px] flex flex-col justify-between overflow-hidden">
               <span className="text-[10px] font-sans uppercase tracking-wider text-neutral-400 block mb-0.5">
                 {isPastSeason ? "Rewards Earned" : "Projected Rewards"}
               </span>
-              <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+              <div className="flex items-center gap-1 flex-wrap content-start mt-0.5 min-w-0">
                 {/* Booster Packs */}
                 <div
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-gradient-to-r from-amber-950/60 to-neutral-900 border border-amber-500/40 text-amber-300 shadow-sm"
+                  className="inline-flex items-center gap-1 px-1 py-0.5 bg-gradient-to-r from-amber-950/60 to-neutral-900 border border-amber-500/40 text-amber-300 shadow-sm"
                   title={`${rewards.packs} ${rewards.packs === 1 ? "Booster Pack" : "Booster Packs"}`}
                 >
-                  <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="font-mono text-xs sm:text-sm font-bold tabular-nums text-amber-200">
+                  <Layers className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span className="font-mono text-[10px] leading-none font-bold tabular-nums text-amber-200">
                     {rewards.packs} {rewards.packs === 1 ? "Pack" : "Packs"}
                   </span>
                 </div>
@@ -1901,11 +1932,11 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                 {/* Gold */}
                 {rewards.gold > 0 && (
                   <div
-                    className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-gradient-to-r from-yellow-950/60 to-neutral-900 border border-yellow-500/40 text-yellow-300 shadow-sm"
+                    className="inline-flex items-center gap-1 px-1 py-0.5 bg-gradient-to-r from-yellow-950/60 to-neutral-900 border border-yellow-500/40 text-yellow-300 shadow-sm"
                     title={`${rewards.gold.toLocaleString()} Arena Gold`}
                   >
-                    <Coins className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
-                    <span className="font-mono text-xs sm:text-sm font-bold tabular-nums text-yellow-200">
+                    <Coins className="w-3 h-3 text-yellow-400 shrink-0" />
+                    <span className="font-mono text-[10px] leading-none font-bold tabular-nums text-yellow-200">
                       {rewards.gold.toLocaleString()} Gold
                     </span>
                   </div>
@@ -1914,11 +1945,11 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                 {/* Card Styles */}
                 {rewards.styles > 0 && (
                   <div
-                    className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-gradient-to-r from-cyan-950/60 to-neutral-900 border border-cyan-500/40 text-cyan-300 shadow-sm"
+                    className="inline-flex items-center gap-1 px-1 py-0.5 bg-gradient-to-r from-cyan-950/60 to-neutral-900 border border-cyan-500/40 text-cyan-300 shadow-sm"
                     title={`${rewards.styles} Parallax Card Cosmetic ${rewards.styles === 1 ? "Style" : "Styles"}`}
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                    <span className="font-mono text-xs sm:text-sm font-bold tabular-nums text-cyan-200">
+                    <Sparkles className="w-3 h-3 text-cyan-400 shrink-0" />
+                    <span className="font-mono text-[10px] leading-none font-bold tabular-nums text-cyan-200">
                       {rewards.styles} {rewards.styles === 1 ? "Style" : "Styles"}
                     </span>
                   </div>
@@ -1942,6 +1973,18 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
               {FILTER_OPTIONS.map((item) => {
                 const isSelected = timeFilter === item.id;
                 const isDisabled = item.id === "prev_season" && previousSeason === null;
+                const displayLabel =
+                  item.id === "full_season"
+                    ? isPastSeason
+                      ? "Full Season"
+                      : "Current Season"
+                    : item.label;
+                const displayTitle =
+                  item.id === "full_season"
+                    ? isPastSeason
+                      ? "Full Season"
+                      : "Current Season"
+                    : item.title;
 
                 return (
                   <button
@@ -1949,7 +1992,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                     type="button"
                     disabled={isDisabled}
                     onClick={() => handleFilterSelect(item.id)}
-                    title={item.title}
+                    title={displayTitle}
                     className={`px-2.5 py-1 border transition-colors cursor-pointer uppercase tracking-wider rounded-none ${
                       isSelected
                         ? "rt-tab-selected shadow-sm"
@@ -1958,7 +2001,7 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                         : "rt-tab-unselected"
                     }`}
                   >
-                    {item.label}
+                    {displayLabel}
                   </button>
                 );
               })}
@@ -2030,24 +2073,16 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                     return null;
                   })}
 
-                  {/* Season Transition Capping Borders & Dark Gap */}
-                  {seasonTransitions.map((t) => (
-                    <ReferenceArea
-                      key={`season-trans-${t.key}`}
-                      x1={t.prevKey}
-                      x2={t.key}
-                      y1={yMin}
-                      y2={yMax}
-                      shape={(props: any) => renderSeasonBreak(t, props)}
-                      ifOverflow="hidden"
-                    />
-                  ))}
-
                   <XAxis
-                    dataKey="key"
+                    type="number"
+                    dataKey="ts"
+                    scale="time"
+                    domain={xDomain ?? [0, 1]}
+                    ticks={xTicks}
+                    allowDataOverflow
                     tickLine={false}
                     axisLine={{ stroke: "rgba(255,255,255,0.12)" }}
-                    tickFormatter={(val) => xLabelMap.get(val) ?? ""}
+                    tickFormatter={(val) => xTickLabels.get(Number(val)) ?? ""}
                     tick={{ fill: "#a3a3a3", fontSize: 9, fontFamily: "monospace" }}
                     interval={0}
                   />
@@ -2076,6 +2111,9 @@ export const RankedLadderView: React.FC<RankedLadderViewProps> = ({
                       connectNulls={false}
                     />
                   ))}
+
+                  {/* Season break overlay: dark gap, boundary lines, tag, and start dot */}
+                  <Customized component={SeasonBreakOverlay} />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (

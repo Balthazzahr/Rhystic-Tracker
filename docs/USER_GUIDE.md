@@ -1,8 +1,8 @@
 # Rhystic Tracker — Official User Manual & Setup Guide
 
-Welcome to the official manual for **Rhystic Tracker v2.3.0**. This guide covers how Rhystic Tracker works under the hood, how to install and configure it on Linux, macOS, or Windows, and how to use every workspace and feature — including the **v2.3.0 Classic & Modern Frame backgrounds**, **unified translucent interface**, **cached live Leaderboards with change animations**, and **readable Settings**.
+Welcome to the official manual for **Rhystic Tracker v2.4.0**. This guide covers how Rhystic Tracker works under the hood, how to install and configure it on Linux, macOS, or Windows, and how to use every workspace and feature — including the rebuilt **Card Inspector** with Draft Analytics and Combat & Play Stats, **Smart fold defaults**, the **17Lands Dataset Browser**, the **Ranked Ladder season time axis**, and all v2.3 visual customization features.
 
-> **Screenshot note:** Every screenshot in this manual is an exact **1920×1080** capture from the production **v2.3.0** build. Opponent names are blurred for privacy. Draft and Live Match HUD show their current empty/idle states with clarity watermarks.
+> **Screenshot note:** Every screenshot in this manual is an exact **1920×1080** capture from the production app. The **Card Inspector — Full View** screenshot is from **v2.4.0**; the remaining workspace showcase retains the approved **v2.3.0** capture baseline. Opponent names are blurred for privacy. Draft and Live Match HUD show their current empty/idle states with clarity watermarks.
 
 ---
 
@@ -13,7 +13,7 @@ Welcome to the official manual for **Rhystic Tracker v2.3.0**. This guide covers
 3. [Platform Setup & Dynamic Log Discovery](#3-platform-setup--dynamic-log-discovery)
 4. [First-Time Setup Wizard & Card Database Sync](#4-first-time-setup-wizard--card-database-sync)
 5. [Installation, Updates & Launchers](#5-installation-updates--launchers)
-6. [Interface Overview & Visual Customization (v2.3.0)](#6-interface-overview--visual-customization-v230)
+6. [Interface Overview & Visual Customization](#6-interface-overview--visual-customization)
 7. [Feature Guide — Every Workspace](#7-feature-guide--every-workspace)
    - [7.1 Dashboard](#71-dashboard)
    - [7.2 Match History & Full Match Inspector](#72-match-history--full-match-inspector)
@@ -192,7 +192,7 @@ For contributors and local development, the repository supports two isolated env
 
 ---
 
-## 6. Interface Overview & Visual Customization (v2.3.0)
+## 6. Interface Overview & Visual Customization
 
 Rhystic Tracker 2.3 introduces a single, consistent visual language across every page.
 
@@ -292,7 +292,7 @@ The **Ranked Ladder** workspace tracks your Constructed and Limited climb across
 </p>
 
 - **Current Rank panel:** shows your active tier (e.g. Constructed Gold IV), filled tier-progress pips, step points earned, distance to the next division/major rank, current season W-L record and win rate, today's progress, and projected season rewards.
-- **Season Progression graph:** filter by `1D`, `7D`, `30D`, `60D`, `Full Season`, `Previous Season` and `All Time`. Tier/division bands, season separators, hover tooltips and time-to-season-end countdown make every climb visible.
+- **Season Progression graph (v2.4.0 time-axis redesign):** plots tier/division bands on a continuous time axis built from official season start/end metadata, so each season spans its true duration and x-axis ticks are evenly spaced. Filter by `1D`, `7D`, `30D`, `60D`, `Full Season`, `Previous Season` and `All Time`; per-season series extend to official boundaries with break gaps at season transitions and the new-season dot anchored against the gap. Rolling windows include all intersecting seasons (fixes stale 30D/empty 60D views), the Current Season/Full Season label updates dynamically, and selecting a historical season enters full-span mode.
 - **Ranked Match History:** lists ranked matchups (deck vs opponent), result, tier-point impact, format and date.
 - **Ranked Deck Performance & Format Stats:** see which decks and formats earned your points, with points, W-L records and win rates.
 - **Constructed / Limited toggle** switches the active ladder view; season selector supports historical seasons.
@@ -329,7 +329,21 @@ Because MTGA no longer writes complete collections into `Player.log`, ownership 
 4. **Live Library Sync** — when enabled on Linux, exact owned counts come from the client; diamonds become display-only with a “Synchronized from live client” tooltip.
 
 #### Card Inspector & Printings
-- Click any card to open the 3-panel Card Inspector: card image, lifetime analytics (win rate when cast, damage dealt, combat vs spell splits, MVP decks, turn-cast histograms) and printing/style options.
+
+<p align="center">
+  <img src="screenshots/card_inspector.png" alt="Card Inspector — Full View (v2.4.0 production capture)" width="100%" />
+</p>
+
+Click any card anywhere in Rhystic Tracker to open the rebuilt **Card Inspector**. It loads immediately with lightweight card data, then enriches ownership, printings and statistics in tiers.
+
+- **Layouts & title bar:** switch between **Single column (Card only)**, **Double column (Card + details)** and **Triple column (Full)** using the title-bar selector. Below 1448px the triple layout transforms into focused **Card / Draft / Your record** tabs. The title bar contains mana minipips, card title, previous/next navigation arrows and a 5px color-identity strip.
+- **Previous / next navigation:** when opened from a list, use the title-bar arrows or the **← / →** keys to step through Collection cards/table, Deck lists, Pack Top Pulls, Draft packs/builds/replays, Match History key cards, Match Inspector cards, Live HUD cards, Leaderboards and Collection Completion without closing the inspector.
+- **Card column:** artwork, **Card Style / Set** printing selector with **Set as Default** and **Reset Art**, owned-copy diamonds with wildcard guidance tooltip, and up to four **Card Achievements** with **View All →** to open the Trophy Case.
+- **Details column:** type/rarity/set metadata chips; clickable **mechanic chips** with bundled offline rules reminders; fixed-height **Oracle box** with **Show more / Show less** and theme-tinted italic keyword highlighting; floating P/T, loyalty or defense badge; **Legal In** format chips (seven visible, **Show All** for more); and **Decks** rows with color-identity pips plus `Games Played · Cast xN`, sorted by most games played then most casts. Click a deck row to open the Deck Inspector; closing that deck returns you to the Card Inspector (a second Escape closes it).
+- **Draft Analytics:** 17Lands format buttons in the header are deduplicated, ordered newest dataset then format popularity (Premier → Pick Two → Traditional → Quick → other), and capped at two buttons plus a scrollable **More** menu. Shows an enlarged Draft Grade badge with color-coded F-to-A scale and marker, pick advice (**A → MAX PRIORITY**, **B → PICK EARLY**, **C → MID-PACK**, **D → LATE PICK**, **F → DON'T TOUCH**, otherwise **NO GRADE**), GIH WR, OH WR, IWD “Better When Drawn”, Set Average GIH WR comparison, same-color/same-rarity rank, up to four **Best Color Pairs**, and a **Last Seen vs Taken** track (using the 1–7 Pick Two scale when applicable). When folded, it shows a 4-tile mini-card: Draft Grade, Pick Advice, Rank and Game-in-Hand WR. 17Lands Public Data attribution (CC BY 4.0) is available in the `(17Lands)` tooltip.
+- **Combat & Play Stats:** compact header with Games Cast, Win Rate and Damage Dealt; when folded, a 3-tile mini-card shows Games Cast, Win Rate and Damage Dealt. Expanded sections include the KPI row (Games Cast, WR When Cast, WR Not Cast, Damage), weighted **Deck Win Rate of Decks This Card Appears In**, **Card Impact** (cast WR minus weighted deck WR, with hover explanation), **Deck WR When Cast**, **Last 10 Played** equal-height slots, **Mulligan Profile**, **Turn Played On** heat gradient, **Damage Target Split** (players/permanents/combat/spell), and **On the Play / On the Draw / Opponent Win Rate** (inverted from your faced-against record). A yellow dot marks samples under five games.
+- **Telemetry accuracy:** cast stats, damage and win rates deduplicate repeated cast events by distinct finished match. **WR Not Cast** only counts matches with hero turn-event coverage and is labeled *Tracked matches only* — legacy matches without play-by-play are excluded instead of being misclassified as non-cast.
+- **Accordion defaults (Settings → General → Card Inspector):** choose **Expanded / Collapsed / Smart** independently for Draft Analytics and Combat & Play Stats. Fresh installs default both to **Smart**: Draft Analytics opens only when the card has 17Lands ratings from one of the three newest released standard expansion sets (currently TRK, FRA, HOB; excludes commander, Special Guest/masterpiece, tokens, promos and future sets), and Combat & Play Stats opens only when **Games Cast ≥ 1**. Manual toggles apply per card and never overwrite saved defaults.
 - **Alternate set printings & Universes Beyond titles:** selecting a printing updates artwork and title (e.g. *Phyrexian Tower* ↔ *Starfleet HQ, Under Assault*). Save a preferred art with **Set as Default**; decks using a renamed printing display that title.
 - **Collection Completion (Completion tab):** set gallery with large set-symbol progress rings, **1+ Copy** vs **Full Playset (4×)** modes, gold/emerald/sky completion states, wildcard crafting costs, set-type/status filters and sorts. Click a set for the detail modal with missing-only toggle, rarity/color/type filters, collector numbers and click-through to the Card Inspector.
 
@@ -382,9 +396,11 @@ The **Deck Library** tracks win rates and performance for every deck, with a dec
 - Combined **Daily Wins and In-Game Rewards** per local calendar day under full-date separators with dotted rules.
 - **Horizontal reward tiles** with inline source labels (`Daily Win` / `In-Game Reward`), rarities, gems/gold/vault deltas and **cosmetic rewards** (card styles, pets, sleeves, avatars, stickers/emotes, titles).
 - Filters: **All**, **Packs Only**, **Rewards**, **Rares / Mythics**, **Wildcards**, **Duplicates**, plus set filters.
+- **Card strip ordering (v2.4.0):** cards sort left-to-right **Mythic → Rare → Uncommon → Common/Land**, with subtle orange/gold/sky-blue rarity borders on rare-and-above tiles.
 - **5 entries per page** with a pinned centered pagination footer.
-- Click a pack opening for the detail modal; click a reward card to open Card Inspector; click a cosmetic reward to jump straight into the focused Cosmetics tab/previewer.
+- Click a pack opening for the detail modal; click a reward card to open Card Inspector; click a cosmetic reward to jump straight into the focused Cosmetics tab/previewer. Card tiles show modern-frame placeholders while art loads.
 - Reward capture uses collision-proof keys and fresh-inventory filtering so repeated inventory updates do not drop card, wildcard or cosmetic rewards.
+- **Memory booster capture fix (v2.4.0):** only fresh `inventory_updates` rows contribute to a new pack opening, so the retained update feed no longer causes identical second openings to count +2 packs / 16 cards or grant phantom wheel rewards. An idempotent startup repair fixes previously over-counted memory openings.
 
 ---
 
@@ -515,6 +531,7 @@ The **Draft** workspace is a local-first Limited companion for **Quick Draft**, 
 </p>
 
 - **Automatic 17Lands Ratings (CC BY 4.0):** opening Draft or starting an Arena draft automatically syncs compact preprocessed datasets (24h TTL) from the repository `datasets` branch; recent sets are pre-synced and a weekly GitHub Action adds new sets. Once cached, ratings work fully offline.
+- **17Lands Dataset Browser (v2.4.0):** click **Browse Datasets** to view every published set/format with dataset date, games, card count, and cached/update/missing status. Download one dataset, update outdated ones, or click **Download Missing** to fetch all missing/outdated sets at once. If your active draft set has no published dataset yet, the App shows guidance and still lets you download other sets for historical review and Card Inspector ratings.
 - **Metric columns & spotlights:** each pack card shows type/set-rarity icons, circular Beleren letter grade, GIH WR, ALSA, IWD and owned diamonds. Art-crop spotlights highlight **Best Overall** (yellow), **Best For Your Deck** (blue), **Worth Switching For** (orange, early packs) and **Rare-Draft Greed** (purple); overlapping calls show striped borders.
 - **Curve, colour pairs & archetypes:** Rate Pack For defaults to All Decks and surfaces emerging colour-pair chips once your pool takes shape; choose/pin a pair manually when pivoting. Embossed mana curve bars show winning-deck target lines; 16+ archetypes (Aggro, Midrange, Control, Tempo, Ramp, Combo, Tribal, Landfall, Artifacts, Enchantments, Auras, Equipment, Aristocrats, Reanimator, Spellslinger, Blink, Tokens, Lifegain) are recognized.
 - **Graceful fallbacks:** missing Quick Draft datasets fall back to Premier ratings; cards under 500 GIH games use All Decks GIH WR then ATA with a Low Sample indicator.
@@ -572,6 +589,7 @@ During an active match you get:
 - Exclude Sparky & Tutorial Matches, Sound Effects & Audio Cues, Confirm Before Deleting Decks, Enable Match Deletion in History.
 - Automated Data Export of completed matches (JSON archive format).
 - Default Startup Tab, Remember Dashboard Page, and **Re-run Setup Wizard…**.
+- **Card Inspector defaults (v2.4.0):** Card inspector default view (Single / Double / Triple column), Draft Analytics default (Expanded / Collapsed / Smart), and Combat & Play Stats default (Expanded / Collapsed / Smart). Fresh installs default both accordions to Smart; existing Expanded/Collapsed preferences carry over.
 
 #### Appearance & Themes
 - **5-Color Mana Theme Presets** (White, Blue, Black, Red, Green).
@@ -661,13 +679,16 @@ It is opt-in, read-only, Linux-only, and reads only your own visible Arena profi
 **Settings → MTGA Connection → Collection Snapshot History & Rollback** → restore the **Before memory sync** snapshot. A pre-restore snapshot is saved automatically; matches, decks and draw history are untouched.
 
 **Q: How do Draft ratings stay up to date and work offline?**
-17Lands CC BY 4.0 datasets are preprocessed and hosted on the repository's `datasets` branch; Draft syncs them automatically (weekly automation adds new sets), caches them in your local SQLite DB, and works offline once cached. A new set works for pack/pool/owned tracking immediately even before 17Lands publishes data.
+17Lands CC BY 4.0 datasets are preprocessed and hosted on the repository's `datasets` branch; Draft syncs them automatically (weekly automation adds new sets), caches them in your local SQLite DB, and works offline once cached. Use **Browse Datasets** in Draft to download missing or historical sets on demand. A new set works for pack/pool/owned tracking immediately even before 17Lands publishes data.
+
+**Q: Why are Draft Analytics or Combat & Play Stats folded when I open a card?**
+With the default **Smart** setting, Draft Analytics opens only for cards with 17Lands ratings from one of the three newest released standard expansion sets, and Combat & Play Stats opens only when the card has at least one recorded Game Cast. Change either to Expanded or Collapsed under **Settings → General → Card Inspector**. Manual expands/collapses only affect the card you're viewing.
 
 **Q: Why didn’t Premier Draft Pack 1 Pick 1 appear live?**
 MTG Arena occasionally omits `Draft.Notify` for P1P1 in human Premier Drafts. P1P2 through the rest of the draft track normally on Linux, macOS and Windows. Use **Beta Feedback** or GitHub Issues to report other quirks.
 
 **Q: Settings text was small before — what changed?**
-v2.3.0 centers the Settings content column and increases typography by at least 2px across every tab, dropdown, description and dialog. Pages scroll normally.
+v2.3.0 centered the Settings content column and increased typography by at least 2px across every tab, dropdown, description and dialog; v2.4.0 adds the Card Inspector default controls in the General & Behavior tab. Pages scroll normally.
 
 **Q: The app shows a blank/black window on Wayland.**
 Rhystic Tracker requires X11/XWayland. If launching the binary directly, set `GDK_BACKEND=x11`:

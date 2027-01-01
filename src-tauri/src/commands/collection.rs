@@ -80,27 +80,232 @@ pub async fn card_printings_for_pool(
     let grp_ids: Vec<i64> = printings_rows.iter().map(|r| r.get::<i64, _>("grp_id")).collect();
     let placeholders = grp_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
 
-    // Decks containing this card (any printing).
+    // Decks containing this card (any printing), deduplicated when a deck holds
+    // multiple printings of the same card. Keep decklist metadata so each row
+    // in the inspector can show color identity + overall/cast game counts.
     let decks_sql = format!(
         r#"
-        SELECT dl.deck_name as deck_name
+        SELECT DISTINCT dl.deck_name as deck_name,
+                        dl.commander_grp_id as commander_grp_id,
+                        dl.cards_json as cards_json
         FROM deck_lists dl, json_each(dl.cards_json) je
-        WHERE je.value->>'grp_id' IN ({})
+        WHERE CAST(je.value->>'grp_id' AS INTEGER) IN ({})
         ORDER BY dl.deck_name
         "#,
         placeholders
     );
-    let mut decks_q = sqlx::query_as::<_, (String,)>(&decks_sql);
+    let mut decks_q = sqlx::query(&decks_sql);
     for id in &grp_ids {
         decks_q = decks_q.bind(*id);
     }
-    let decks = decks_q.fetch_all(pool).await.map_err(|e| e.to_string())?;
+    let deck_db_rows = decks_q.fetch_all(pool).await.map_err(|e| e.to_string())?;
 
-    // Impactful-card and damage stats aggregated across all printings (PLAYER ONLY).
+    let mut deck_card_grps: std::collections::HashMap<String, Vec<i64>> =
+        std::collections::HashMap::new();
+    let mut needed_card_ids: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    for row in &deck_db_rows {
+        let deck_name: String = row.get("deck_name");
+        let commander_grp_id: Option<i64> = row.try_get("commander_grp_id").unwrap_or(None);
+        if let Some(cmd) = commander_grp_id {
+            if cmd > 0 {
+                needed_card_ids.insert(cmd);
+            }
+        }
+        let cards_json: String = row.try_get("cards_json").unwrap_or_default();
+        let entries: Vec<serde_json::Value> =
+            serde_json::from_str(&cards_json).unwrap_or_default();
+        let grps: Vec<i64> = entries
+            .iter()
+            .filter_map(|e| e.get("grp_id").and_then(|v| v.as_i64()).filter(|g| *g > 0))
+            .collect();
+        if commander_grp_id.is_none() {
+            for g in &grps {
+                needed_card_ids.insert(*g);
+            }
+        }
+        deck_card_grps.insert(deck_name, grps);
+    }
+
+    // Fetch color identities for commanders + cards needed by non-commander decks.
+    let mut card_identity_map: std::collections::HashMap<i64, String> =
+        std::collections::HashMap::new();
+    let needed_ids: Vec<i64> = needed_card_ids.into_iter().collect();
+    for chunk in needed_ids.chunks(400) {
+        let chunk_placeholders = chunk.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "SELECT grp_id, COALESCE(color_identity, '') as color_identity              FROM cards_cache WHERE grp_id IN ({})",
+            chunk_placeholders
+        );
+        let mut q = sqlx::query(&sql);
+        for id in chunk {
+            q = q.bind(*id);
+        }
+        for row in q.fetch_all(pool).await.map_err(|e| e.to_string())? {
+            let gid: i64 = row.get("grp_id");
+            let ci: String = row.try_get("color_identity").unwrap_or_default();
+            card_identity_map.insert(gid, ci);
+        }
+    }
+
+    let deck_names: Vec<String> = deck_db_rows
+        .iter()
+        .map(|row| row.get::<String, _>("deck_name"))
+        .collect();
+    let decks_list: Vec<String> = deck_names.clone();
+
+    // Overall finished games + wins per deck (independent of whether this card was cast).
+    let mut games_played_by_deck: std::collections::HashMap<String, (i64, i64)> =
+        std::collections::HashMap::new();
+    for row in sqlx::query(
+        r#"
+        SELECT hero_deck_name, COUNT(DISTINCT id) as games,
+               COALESCE(SUM(CASE WHEN result = 'win' THEN 1 ELSE 0 END), 0) as wins
+        FROM matches
+        WHERE result IN ('win', 'loss')
+          AND hero_deck_name IS NOT NULL AND TRIM(hero_deck_name) != ''
+        GROUP BY hero_deck_name
+        "#,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?
+    {
+        let name: String = row.get("hero_deck_name");
+        let games: i64 = row.get("games");
+        let wins: i64 = row.get("wins");
+        games_played_by_deck.insert(name, (games, wins));
+    }
+
+    // Per-deck cast games / wins / total cast events for this card.
+    let cast_rows_sql = format!(
+        r#"
+        SELECT m.hero_deck_name, m.id, m.result, COUNT(*) as casts
+        FROM match_turn_events e
+        JOIN matches m ON m.id = e.match_id AND e.seat_id = m.hero_seat_id
+        WHERE e.event_type = 'play'
+          AND e.grp_id IN ({})
+          AND m.result IN ('win', 'loss')
+          AND m.hero_deck_name IS NOT NULL AND TRIM(m.hero_deck_name) != ''
+        GROUP BY m.hero_deck_name, m.id, m.result
+        "#,
+        placeholders
+    );
+    let mut cast_rows_q = sqlx::query(&cast_rows_sql);
+    for id in &grp_ids {
+        cast_rows_q = cast_rows_q.bind(*id);
+    }
+    let mut cast_by_deck: std::collections::HashMap<String, (i64, i64, i64)> =
+        std::collections::HashMap::new();
+    for row in cast_rows_q.fetch_all(pool).await.map_err(|e| e.to_string())? {
+        let name: String = row.get("hero_deck_name");
+        let result: String = row.get("result");
+        let casts: i64 = row.get("casts");
+        let entry = cast_by_deck.entry(name).or_insert((0, 0, 0));
+        entry.0 += 1; // games with at least one cast
+        if result == "win" {
+            entry.1 += 1;
+        }
+        entry.2 += casts; // total cast events (including recasts)
+    }
+
+    let to_color_vec = |present: [bool; 5]| -> Vec<String> {
+        ["W", "U", "B", "R", "G"]
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| present[*i])
+            .map(|(_, c)| c.to_string())
+            .collect()
+    };
+    let mut deck_rows: Vec<serde_json::Value> = Vec::new();
+    let mut deck_overall_games: i64 = 0;
+    let mut deck_overall_wins: i64 = 0;
+    for row in &deck_db_rows {
+        let deck_name: String = row.get("deck_name");
+        let commander_grp_id: Option<i64> = row.try_get("commander_grp_id").unwrap_or(None);
+        let mut present = [false; 5];
+        if let Some(cmd) = commander_grp_id {
+            if let Some(ci) = card_identity_map.get(&cmd) {
+                for ch in ci.chars() {
+                    match ch {
+                        '1' | 'W' | 'w' => present[0] = true,
+                        '2' | 'U' | 'u' => present[1] = true,
+                        '3' | 'B' | 'b' => present[2] = true,
+                        '4' | 'R' | 'r' => present[3] = true,
+                        '5' | 'G' | 'g' => present[4] = true,
+                        _ => {}
+                    }
+                }
+            }
+        } else if let Some(grps) = deck_card_grps.get(&deck_name) {
+            for gid in grps {
+                if let Some(ci) = card_identity_map.get(gid) {
+                    for ch in ci.chars() {
+                        match ch {
+                            '1' | 'W' | 'w' => present[0] = true,
+                            '2' | 'U' | 'u' => present[1] = true,
+                            '3' | 'B' | 'b' => present[2] = true,
+                            '4' | 'R' | 'r' => present[3] = true,
+                            '5' | 'G' | 'g' => present[4] = true,
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        let colors = to_color_vec(present);
+        let (games_played, games_won) = games_played_by_deck
+            .get(&deck_name)
+            .copied()
+            .unwrap_or((0, 0));
+        deck_overall_games += games_played;
+        deck_overall_wins += games_won;
+        let (cast_games, cast_wins, times_cast) = cast_by_deck
+            .get(&deck_name)
+            .copied()
+            .unwrap_or((0, 0, 0));
+        let cast_win_rate = if cast_games > 0 {
+            ((cast_wins as f64 / cast_games as f64) * 100.0).round() as i64
+        } else {
+            0
+        };
+        deck_rows.push(serde_json::json!({
+            "name": deck_name,
+            "colors": colors,
+            "games_played": games_played,
+            "wins": games_won,
+            "losses": (games_played - games_won).max(0),
+            "times_cast": times_cast,
+            "cast_games": cast_games,
+            "cast_wins": cast_wins,
+            "cast_losses": cast_games - cast_wins,
+            "cast_win_rate": cast_win_rate,
+        }));
+    }
+    let deck_overall_losses = (deck_overall_games - deck_overall_wins).max(0);
+    let deck_overall_win_rate = if deck_overall_games > 0 {
+        ((deck_overall_wins as f64 / deck_overall_games as f64) * 100.0).round() as i64
+    } else {
+        0
+    };
+    // Most-played decks first; tie-break by most casts of this card, then name.
+    deck_rows.sort_by(|a, b| {
+        let ag = a["games_played"].as_i64().unwrap_or(0);
+        let bg = b["games_played"].as_i64().unwrap_or(0);
+        let ac = a["times_cast"].as_i64().unwrap_or(0);
+        let bc = b["times_cast"].as_i64().unwrap_or(0);
+        let an = a["name"].as_str().unwrap_or("");
+        let bn = b["name"].as_str().unwrap_or("");
+        bg.cmp(&ag)
+            .then_with(|| bc.cmp(&ac))
+            .then_with(|| an.cmp(bn))
+    });
+
+    // Damage stats aggregated across all printings (PLAYER ONLY). Kept separate
+    // from the finished/played impactful-match condition so repeated turn events
+    // can never duplicate damage rows.
     let impactful_sql = format!(
         r#"
-        SELECT COUNT(*) as times_impactful,
-               COALESCE(SUM(i.total_damage), 0) as total_damage,
+        SELECT COALESCE(SUM(i.total_damage), 0) as total_damage,
                COALESCE(MAX(i.max_hit), 0) as max_hit,
                COALESCE(SUM(i.damage_to_player), 0) as damage_to_player,
                COALESCE(SUM(i.damage_to_permanents), 0) as damage_to_permanents,
@@ -112,22 +317,59 @@ pub async fn card_printings_for_pool(
         "#,
         placeholders
     );
-    let mut impactful_q = sqlx::query_as::<_, (i64, i64, i64, i64, i64, i64, i64)>(&impactful_sql);
+    let mut impactful_q = sqlx::query_as::<_, (i64, i64, i64, i64, i64, i64)>(&impactful_sql);
     for id in &grp_ids {
         impactful_q = impactful_q.bind(*id);
     }
     let impactful = impactful_q.fetch_one(pool).await.map_err(|e| e.to_string())?;
 
-    // Matches played + win rate when played (PLAYER ONLY):
-    // Count distinct matches where this card was played by the player, and how many of those were wins.
+    // Distinct finished matches where the player played the card and it was
+    // impactful. Uses EXISTS for the played condition so impactful rows/damage
+    // are never multiplied by repeated cast events.
+    let impactful_matches_sql = format!(
+        r#"
+        SELECT COUNT(DISTINCT i.match_id) as times_impactful
+        FROM match_impactful_cards i
+        JOIN matches m ON i.match_id = m.id
+        WHERE i.grp_id IN ({}) AND i.seat_id = m.hero_seat_id
+          AND m.result IN ('win', 'loss')
+          AND EXISTS (
+              SELECT 1
+              FROM match_turn_events e
+              WHERE e.match_id = m.id
+                AND e.event_type = 'play'
+                AND e.grp_id IN ({})
+                AND e.seat_id = m.hero_seat_id
+          )
+        "#,
+        placeholders, placeholders
+    );
+    let mut impactful_matches_q = sqlx::query_scalar::<_, i64>(&impactful_matches_sql);
+    for id in &grp_ids {
+        impactful_matches_q = impactful_matches_q.bind(*id);
+    }
+    for id in &grp_ids {
+        impactful_matches_q = impactful_matches_q.bind(*id);
+    }
+    let times_impactful = impactful_matches_q
+        .fetch_one(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    // Matches played + win rate when played (PLAYER ONLY): count distinct
+    // finished matches where this card was played by the player, and how many
+    // of those were wins. Deduplicate casts before aggregating.
     let played_sql = format!(
         r#"
-        SELECT 
-            COUNT(DISTINCT m.id) as matches_played,
-            COALESCE(SUM(CASE WHEN m.result = 'win' THEN 1 ELSE 0 END), 0) as wins_when_played
-        FROM matches m
-        JOIN match_turn_events e ON m.id = e.match_id
-        WHERE e.event_type = 'play' AND e.grp_id IN ({}) AND e.seat_id = m.hero_seat_id
+        SELECT COUNT(*) as matches_played,
+               COALESCE(SUM(CASE WHEN result = 'win' THEN 1 ELSE 0 END), 0) as wins_when_played
+        FROM (
+            SELECT DISTINCT m.id, m.result
+            FROM matches m
+            JOIN match_turn_events e ON m.id = e.match_id
+            WHERE e.event_type = 'play' AND e.grp_id IN ({}) AND e.seat_id = m.hero_seat_id
+              AND m.result IN ('win', 'loss')
+        ) played
         "#,
         placeholders
     );
@@ -176,13 +418,15 @@ pub async fn card_printings_for_pool(
     // Best performing deck (PLAYER ONLY):
     let best_deck_sql = format!(
         r#"
-        SELECT m.player_deck_name,
+        SELECT m.hero_deck_name,
                COUNT(DISTINCT m.id) as deck_matches,
-               SUM(CASE WHEN m.result = 'win' THEN 1 ELSE 0 END) as deck_wins
+               COUNT(DISTINCT CASE WHEN m.result = 'win' THEN m.id END) as deck_wins
         FROM matches m
         JOIN match_turn_events e ON m.id = e.match_id
-        WHERE e.event_type = 'play' AND e.grp_id IN ({}) AND e.seat_id = m.hero_seat_id AND m.player_deck_name IS NOT NULL AND m.player_deck_name != ''
-        GROUP BY m.player_deck_name
+        WHERE e.event_type = 'play' AND e.grp_id IN ({}) AND e.seat_id = m.hero_seat_id
+          AND m.hero_deck_name IS NOT NULL AND m.hero_deck_name != ''
+          AND m.result IN ('win', 'loss')
+        GROUP BY m.hero_deck_name
         HAVING deck_matches >= 1
         ORDER BY (CAST(deck_wins AS FLOAT) / deck_matches) DESC, deck_matches DESC
         LIMIT 1
@@ -193,15 +437,21 @@ pub async fn card_printings_for_pool(
     for id in &grp_ids {
         best_deck_q = best_deck_q.bind(*id);
     }
-    let best_deck = best_deck_q.fetch_optional(pool).await.ok().flatten().map(|(name, m_cnt, w_cnt)| {
-        let wr = if m_cnt > 0 { (w_cnt as f64 / m_cnt as f64) * 100.0 } else { 0.0 };
-        serde_json::json!({
-            "name": name,
-            "matches": m_cnt,
-            "wins": w_cnt,
-            "win_rate": wr.round() as i64,
-        })
-    });
+    let best_deck = match best_deck_q.fetch_optional(pool).await {
+        Ok(row) => row.map(|(name, m_cnt, w_cnt)| {
+            let wr = if m_cnt > 0 { (w_cnt as f64 / m_cnt as f64) * 100.0 } else { 0.0 };
+            serde_json::json!({
+                "name": name,
+                "matches": m_cnt,
+                "wins": w_cnt,
+                "win_rate": wr.round() as i64,
+            })
+        }),
+        Err(e) => {
+            eprintln!("[CARD_INSPECTOR] best deck query failed: {e}");
+            None
+        }
+    };
 
     let printings: Vec<serde_json::Value> = printings_rows.iter().map(|r| {
         let raw_cmc: i64 = r.get("cmc");
@@ -225,8 +475,6 @@ pub async fn card_printings_for_pool(
             "collector_number": r.get::<Option<String>, _>("collector_number"),
         })
     }).collect();
-
-    let decks_list: Vec<String> = decks.iter().map(|(d,)| d.clone()).collect();
 
     let win_rate = if matches_played > 0 {
         ((wins_when_played as f64 / matches_played as f64) * 100.0).round() as i64
@@ -279,12 +527,16 @@ pub async fn card_printings_for_pool(
     // Opening hand win rate (wins when card was kept in turn 0)
     let opener_wr_sql = format!(
         r#"
-        SELECT
-            COUNT(DISTINCT m.id) as opener_matches,
-            COALESCE(SUM(CASE WHEN m.result = 'win' THEN 1 ELSE 0 END), 0) as opener_wins
-        FROM matches m
-        JOIN match_turn_events e ON m.id = e.match_id
-        WHERE e.event_type = 'draw' AND e.turn_number = 0 AND e.grp_id IN ({}) AND e.seat_id = m.hero_seat_id
+        SELECT COUNT(*) as opener_matches,
+               COALESCE(SUM(CASE WHEN result = 'win' THEN 1 ELSE 0 END), 0) as opener_wins
+        FROM (
+            SELECT DISTINCT m.id, m.result
+            FROM matches m
+            JOIN match_turn_events e ON m.id = e.match_id
+            WHERE e.event_type = 'draw' AND e.turn_number = 0
+              AND e.grp_id IN ({}) AND e.seat_id = m.hero_seat_id
+              AND m.result IN ('win', 'loss')
+        ) opener
         "#,
         placeholders
     );
@@ -373,17 +625,24 @@ pub async fn card_printings_for_pool(
             "owned_count": owned_count,
             "deck_count": decks_list.len(),
             "decks": decks_list,
+            "deck_rows": deck_rows,
+            "deck_overall_win_rate": {
+                "wins": deck_overall_wins,
+                "losses": deck_overall_losses,
+                "total": deck_overall_games,
+                "win_rate": deck_overall_win_rate,
+            },
             "matches_played": matches_played,
             "wins_when_played": wins_when_played,
             "losses_when_played": matches_played.saturating_sub(wins_when_played),
             "win_rate": win_rate,
-            "times_impactful": impactful.0,
-            "total_damage": impactful.1,
-            "max_hit": impactful.2,
-            "damage_to_player": impactful.3,
-            "damage_to_permanents": impactful.4,
-            "damage_combat": impactful.5,
-            "damage_spell": impactful.6,
+            "times_impactful": times_impactful,
+            "total_damage": impactful.0,
+            "max_hit": impactful.1,
+            "damage_to_player": impactful.2,
+            "damage_to_permanents": impactful.3,
+            "damage_combat": impactful.4,
+            "damage_spell": impactful.5,
             "turn_distribution": turn_distribution,
             "avg_cast_turn": avg_cast_turn,
             "best_deck": best_deck,
@@ -399,6 +658,645 @@ pub async fn card_printings_for_pool(
             "lifetime_titles": lifetime_titles,
         },
     }))
+}
+
+
+fn canonical_color_key(colors: &str) -> String {
+    let mut present = [false; 5];
+    for token in colors.split(|c: char| c == ',' || c.is_whitespace()) {
+        let t = token.trim().to_ascii_uppercase();
+        if t.is_empty() {
+            continue;
+        }
+        match t.as_str() {
+            "1" => present[0] = true,
+            "2" => present[1] = true,
+            "3" => present[2] = true,
+            "4" => present[3] = true,
+            "5" => present[4] = true,
+            _ => {
+                for ch in t.chars() {
+                    match ch {
+                        'W' => present[0] = true,
+                        'U' => present[1] = true,
+                        'B' => present[2] = true,
+                        'R' => present[3] = true,
+                        'G' => present[4] = true,
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    let order = ['W', 'U', 'B', 'R', 'G'];
+    let mut key = String::new();
+    for (i, ch) in order.iter().enumerate() {
+        if present[i] {
+            key.push(*ch);
+        }
+    }
+    key
+}
+
+fn color_key_label(key: &str) -> String {
+    match key {
+        "" => "Colorless".to_string(),
+        "W" => "White".to_string(),
+        "U" => "Blue".to_string(),
+        "B" => "Black".to_string(),
+        "R" => "Red".to_string(),
+        "G" => "Green".to_string(),
+        _ => "Multicolor".to_string(),
+    }
+}
+
+fn rarity_label(rarity: i64) -> String {
+    match rarity {
+        1 => "Land",
+        2 => "Common",
+        3 => "Uncommon",
+        4 => "Rare",
+        5 => "Mythic",
+        _ => "Unknown",
+    }
+    .to_string()
+}
+
+fn is_basic_land_type(card_type: &str) -> bool {
+    let lower = card_type.to_ascii_lowercase();
+    lower.contains("basic") && lower.contains("land")
+}
+
+fn wildcard_rarity_key(rarity: i64, is_basic_land: bool) -> Option<&'static str> {
+    if is_basic_land {
+        return None;
+    }
+    match rarity {
+        1 | 2 => Some("common"),
+        3 => Some("uncommon"),
+        4 => Some("rare"),
+        5 => Some("mythic"),
+        _ => None,
+    }
+}
+
+fn guild_name_for_pair(pair: &str) -> &'static str {
+    match pair.to_ascii_uppercase().as_str() {
+        "WU" | "UW" => "Azorius",
+        "UB" | "BU" => "Dimir",
+        "BR" | "RB" => "Rakdos",
+        "RG" | "GR" => "Gruul",
+        "GW" | "WG" => "Selesnya",
+        "WB" | "BW" => "Orzhov",
+        "UR" | "RU" => "Izzet",
+        "BG" | "GB" => "Golgari",
+        "RW" | "WR" => "Boros",
+        "GU" | "UG" => "Simic",
+        _ => "Pair",
+    }
+}
+
+fn wl_json(wins: i64, games: i64) -> serde_json::Value {
+    let losses = (games - wins).max(0);
+    let wr = if games > 0 {
+        ((wins as f64 / games as f64) * 100.0).round() as i64
+    } else {
+        0
+    };
+    serde_json::json!({
+        "games": games,
+        "wins": wins,
+        "losses": losses,
+        "win_rate": wr,
+    })
+}
+
+/// New Card Inspector aggregate stats (Stage 4). Every query is bounded by the
+/// card's printing grp_ids; the list is not capped (cards can have many printings).
+pub async fn card_inspector_stats_for_pool(
+    pool: &sqlx::Pool<sqlx::Sqlite>,
+    grp_ids: Vec<i64>,
+    include_details: bool,
+    include_play_stats: bool,
+) -> Result<serde_json::Value, String> {
+    let mut ids: Vec<i64> = grp_ids.into_iter().filter(|id| *id > 0).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let placeholders = ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+
+    // ---- Card column lightweight data: First seen + Wildcard help ----------
+    let first_seen: Option<String> = if ids.is_empty() {
+        None
+    } else {
+        let sql = format!(
+            "SELECT MIN(first_seen_at) FROM collection_cards \
+             WHERE grp_id IN ({}) AND first_seen_at IS NOT NULL AND first_seen_at != ''",
+            placeholders
+        );
+        let mut q = sqlx::query_scalar::<_, Option<String>>(&sql);
+        for id in &ids {
+            q = q.bind(*id);
+        }
+        q.fetch_one(pool).await.map_err(|e| e.to_string())?
+    };
+
+    let mut owned_count = 0i64;
+    let mut is_basic_land = false;
+    let mut card_rarity = 0i64;
+    let mut card_colors = String::new();
+    if !ids.is_empty() {
+        let owned_sql = format!(
+            "SELECT COALESCE(SUM(owned_count), 0) FROM collection_cards WHERE grp_id IN ({})",
+            placeholders
+        );
+        let mut owned_q = sqlx::query_scalar::<_, i64>(&owned_sql);
+        for id in &ids {
+            owned_q = owned_q.bind(*id);
+        }
+        let total_owned = owned_q.fetch_one(pool).await.map_err(|e| e.to_string())?;
+        owned_count = total_owned.clamp(0, 4);
+
+        let meta_sql = format!(
+            "SELECT rarity, card_type, COALESCE(colors, '') as colors \
+             FROM cards_cache WHERE grp_id IN ({}) ORDER BY grp_id ASC LIMIT 1",
+            placeholders
+        );
+        let mut meta_q = sqlx::query(&meta_sql);
+        for id in &ids {
+            meta_q = meta_q.bind(*id);
+        }
+        if let Some(row) = meta_q.fetch_optional(pool).await.map_err(|e| e.to_string())? {
+            card_rarity = row.try_get::<i64, _>("rarity").unwrap_or(0);
+            let card_type = row.try_get::<Option<String>, _>("card_type").unwrap_or(None).unwrap_or_default();
+            is_basic_land = is_basic_land_type(&card_type);
+            card_colors = row.try_get::<String, _>("colors").unwrap_or_default();
+        }
+    }
+
+    let wildcard_rarity = wildcard_rarity_key(card_rarity, is_basic_land);
+    let wildcards_held: Option<i64> = if wildcard_rarity.is_some() {
+        let row = sqlx::query(
+            "SELECT wc_common, wc_uncommon, wc_rare, wc_mythic \
+             FROM player_economy_snapshots ORDER BY id DESC LIMIT 1",
+        )
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        row.and_then(|r| match wildcard_rarity {
+            Some("common") => r.try_get::<i64, _>("wc_common").ok(),
+            Some("uncommon") => r.try_get::<i64, _>("wc_uncommon").ok(),
+            Some("rare") => r.try_get::<i64, _>("wc_rare").ok(),
+            Some("mythic") => r.try_get::<i64, _>("wc_mythic").ok(),
+            _ => None,
+        })
+    } else {
+        None
+    };
+    let wildcard_help = serde_json::json!({
+        "owned_count": owned_count,
+        "copies_missing": (4 - owned_count).max(0),
+        "is_basic_land": is_basic_land,
+        "rarity": wildcard_rarity,
+        "wildcards_held": wildcards_held,
+    });
+
+    // ---- Details/play stats data ------------------------------------------
+    let mut total_deck_count = 0i64;
+    let mut deck_stats: Vec<serde_json::Value> = Vec::new();
+    let mut mvp_deck: Option<serde_json::Value> = None;
+    let mut overall = serde_json::json!({"wins": 0, "losses": 0, "total": 0, "win_rate": 0});
+    let mut last_results: Vec<serde_json::Value> = Vec::new();
+    let mut last_played: Option<String> = None;
+    let mut play_vs_draw = serde_json::json!({
+        "going_first": wl_json(0, 0),
+        "going_second": wl_json(0, 0),
+    });
+    let mut faced_against = wl_json(0, 0);
+    let mut not_cast = wl_json(0, 0);
+    let mut draft_picks = serde_json::json!({
+        "count": 0,
+        "average_pick": serde_json::Value::Null,
+    });
+    let mut draft_contexts: Vec<serde_json::Value> = Vec::new();
+
+    if !ids.is_empty() && (include_details || include_play_stats) {
+        total_deck_count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM deck_lists")
+            .fetch_one(pool)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        let deck_stats_sql = format!(
+            r#"
+            SELECT hero_deck_name, COUNT(*) as games,
+                   CAST(SUM(CASE WHEN result = 'win' THEN 1 ELSE 0 END) AS INTEGER) as wins
+            FROM (
+                SELECT DISTINCT m.id, m.result, m.hero_deck_name
+                FROM matches m
+                WHERE m.result IN ('win', 'loss')
+                  AND m.hero_deck_name IS NOT NULL AND TRIM(m.hero_deck_name) != ''
+                  AND EXISTS (
+                      SELECT 1 FROM match_turn_events e
+                      WHERE e.match_id = m.id AND e.event_type = 'play'
+                        AND e.grp_id IN ({}) AND e.seat_id = m.hero_seat_id
+                  )
+            ) played
+            GROUP BY hero_deck_name
+            ORDER BY (CAST(SUM(CASE WHEN result = 'win' THEN 1 ELSE 0 END) AS FLOAT) / COUNT(*)) DESC,
+                     COUNT(*) DESC, hero_deck_name ASC
+            "#,
+            placeholders
+        );
+        let mut dq = sqlx::query_as::<_, (String, i64, i64)>(&deck_stats_sql);
+        for id in &ids {
+            dq = dq.bind(*id);
+        }
+        for (name, games, wins) in dq.fetch_all(pool).await.map_err(|e| e.to_string())? {
+            let losses = (games - wins).max(0);
+            let win_rate = if games > 0 {
+                ((wins as f64 / games as f64) * 100.0).round() as i64
+            } else {
+                0
+            };
+            let entry = serde_json::json!({
+                "name": name,
+                "games": games,
+                "wins": wins,
+                "losses": losses,
+                "win_rate": win_rate,
+                "small_sample": games < 5,
+            });
+            if games >= 5 && mvp_deck.is_none() {
+                mvp_deck = Some(entry.clone());
+            }
+            deck_stats.push(entry);
+        }
+    }
+
+    if !ids.is_empty() && include_play_stats {
+        // Overall win rate (all finished matches)
+        let (overall_wins, overall_losses) = sqlx::query_as::<_, (i64, i64)>(
+            "SELECT COALESCE(SUM(CASE WHEN result = 'win' THEN 1 ELSE 0 END), 0), \
+                    COALESCE(SUM(CASE WHEN result = 'loss' THEN 1 ELSE 0 END), 0) \
+             FROM matches WHERE result IN ('win', 'loss')",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        let overall_total = overall_wins + overall_losses;
+        let overall_wr = if overall_total > 0 {
+            ((overall_wins as f64 / overall_total as f64) * 100.0).round() as i64
+        } else {
+            0
+        };
+        overall = serde_json::json!({
+            "wins": overall_wins,
+            "losses": overall_losses,
+            "total": overall_total,
+            "win_rate": overall_wr,
+        });
+
+        // Last 10 results + last played (distinct finished matches where played)
+        let last_sql = format!(
+            r#"
+            SELECT m.id, m.result, m.timestamp, m.going_first, m.hero_deck_name
+            FROM matches m
+            WHERE m.result IN ('win', 'loss')
+              AND EXISTS (
+                  SELECT 1 FROM match_turn_events e
+                  WHERE e.match_id = m.id AND e.event_type = 'play'
+                    AND e.grp_id IN ({}) AND e.seat_id = m.hero_seat_id
+              )
+            GROUP BY m.id
+            ORDER BY m.timestamp DESC, m.id DESC
+            LIMIT 10
+            "#,
+            placeholders
+        );
+        let mut lq = sqlx::query(&last_sql);
+        for id in &ids {
+            lq = lq.bind(*id);
+        }
+        for row in lq.fetch_all(pool).await.map_err(|e| e.to_string())? {
+            let timestamp: String = row.try_get("timestamp").unwrap_or_default();
+            if last_played.is_none() {
+                last_played = Some(timestamp.clone());
+            }
+            let going_first_raw: Option<i64> = row.try_get("going_first").unwrap_or(None);
+            last_results.push(serde_json::json!({
+                "match_id": row.try_get::<String, _>("id").unwrap_or_default(),
+                "result": row.try_get::<String, _>("result").unwrap_or_default(),
+                "timestamp": timestamp,
+                "going_first": going_first_raw.map(|v| v != 0),
+                "hero_deck_name": row.try_get::<Option<String>, _>("hero_deck_name").unwrap_or(None),
+            }));
+        }
+
+        // Play vs draw win rate (finished played matches)
+        let pvd_sql = format!(
+            r#"
+            SELECT
+                COALESCE(SUM(CASE WHEN going_first = 1 THEN 1 ELSE 0 END), 0) as first_games,
+                COALESCE(SUM(CASE WHEN going_first = 1 AND result = 'win' THEN 1 ELSE 0 END), 0) as first_wins,
+                COALESCE(SUM(CASE WHEN going_first = 0 THEN 1 ELSE 0 END), 0) as second_games,
+                COALESCE(SUM(CASE WHEN going_first = 0 AND result = 'win' THEN 1 ELSE 0 END), 0) as second_wins
+            FROM (
+                SELECT DISTINCT m.id, m.result, m.going_first
+                FROM matches m
+                WHERE m.result IN ('win', 'loss')
+                  AND EXISTS (
+                      SELECT 1 FROM match_turn_events e
+                      WHERE e.match_id = m.id AND e.event_type = 'play'
+                        AND e.grp_id IN ({}) AND e.seat_id = m.hero_seat_id
+                  )
+            ) played
+            "#,
+            placeholders
+        );
+        let mut pq = sqlx::query_as::<_, (i64, i64, i64, i64)>(&pvd_sql);
+        for id in &ids {
+            pq = pq.bind(*id);
+        }
+        let (first_games, first_wins, second_games, second_wins) =
+            pq.fetch_one(pool).await.map_err(|e| e.to_string())?;
+        play_vs_draw = serde_json::json!({
+            "going_first": wl_json(first_wins, first_games),
+            "going_second": wl_json(second_wins, second_games),
+        });
+
+        // Faced against you (opponent card)
+        let faced_sql = format!(
+            "SELECT COUNT(DISTINCT m.id), \
+                    COUNT(DISTINCT CASE WHEN m.result = 'win' THEN m.id END) \
+             FROM match_cards mc JOIN matches m ON m.id = mc.match_id \
+             WHERE mc.is_opponent = 1 AND mc.grp_id IN ({}) \
+               AND m.result IN ('win', 'loss')",
+            placeholders
+        );
+        let mut fq = sqlx::query_as::<_, (i64, i64)>(&faced_sql);
+        for id in &ids {
+            fq = fq.bind(*id);
+        }
+        let (faced_games, faced_wins) = fq.fetch_one(pool).await.map_err(|e| e.to_string())?;
+        faced_against = wl_json(faced_wins, faced_games);
+
+        // WR not cast: finished matches whose hero decklist contains this card
+        // but where the player never cast/played it in that match.
+        //
+        // Restrict to matches with hero turn-event coverage. Legacy matches
+        // imported before match_turn_events existed (or any match where the
+        // play-by-play tracker was not active for the hero) have no event rows
+        // at all, so treating a missing play event as "not cast" would misclassify
+        // every untracked historical game as a non-cast game.
+        let not_cast_sql = format!(
+            r#"
+            SELECT COUNT(*), COALESCE(SUM(CASE WHEN result = 'win' THEN 1 ELSE 0 END), 0)
+            FROM (
+                SELECT DISTINCT m.id, m.result
+                FROM matches m
+                JOIN deck_lists dl ON m.hero_deck_name = dl.deck_name
+                JOIN json_each(dl.cards_json) je
+                WHERE m.result IN ('win', 'loss')
+                  AND CAST(je.value->>'grp_id' AS INTEGER) IN ({})
+                  AND EXISTS (
+                      SELECT 1 FROM match_turn_events tracked
+                      WHERE tracked.match_id = m.id
+                        AND tracked.seat_id = m.hero_seat_id
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM match_turn_events e
+                      WHERE e.match_id = m.id AND e.event_type = 'play'
+                        AND e.seat_id = m.hero_seat_id AND e.grp_id IN ({})
+                  )
+            ) not_cast
+            "#,
+            placeholders, placeholders
+        );
+        let mut ncq = sqlx::query_as::<_, (i64, i64)>(&not_cast_sql);
+        for id in &ids {
+            ncq = ncq.bind(*id);
+        }
+        for id in &ids {
+            ncq = ncq.bind(*id);
+        }
+        let (not_cast_games, not_cast_wins) =
+            ncq.fetch_one(pool).await.map_err(|e| e.to_string())?;
+        not_cast = wl_json(not_cast_wins, not_cast_games);
+
+        // Your draft picks (excluding simulated sessions)
+        let picks_sql = format!(
+            "SELECT COUNT(*), AVG(p.pick_number) \
+             FROM draft_picks p JOIN draft_sessions s ON s.draft_id = p.draft_id \
+             WHERE s.is_simulated = 0 \
+               AND EXISTS ( \
+                   SELECT 1 FROM json_each(p.picked_grp_ids_json) je \
+                   WHERE CAST(je.value AS INTEGER) IN ({}) \
+               )",
+            placeholders
+        );
+        let mut pkq = sqlx::query_as::<_, (i64, Option<f64>)>(&picks_sql);
+        for id in &ids {
+            pkq = pkq.bind(*id);
+        }
+        let (pick_count, avg_pick) = pkq.fetch_one(pool).await.map_err(|e| e.to_string())?;
+        draft_picks = serde_json::json!({
+            "count": pick_count,
+            "average_pick": avg_pick,
+        });
+
+        // Draft contexts (set average, rank among same color+rarity, per-pair card GIH WR)
+        let ctx_sql = format!(
+            r#"
+            SELECT DISTINCT s.id, s.expansion, s.format, s.dataset_date,
+                   s.is_test_fixture, s.mean_gih_wr
+            FROM draft_ratings_snapshots s
+            JOIN draft_card_ratings r ON r.snapshot_id = s.id
+            WHERE s.color_filter = 'ALL' AND r.grp_id IN ({})
+            ORDER BY s.is_test_fixture ASC, s.dataset_date DESC, s.expansion ASC, s.format ASC
+            "#,
+            placeholders
+        );
+        let mut cq = sqlx::query(&ctx_sql);
+        for id in &ids {
+            cq = cq.bind(*id);
+        }
+        let snapshots = cq.fetch_all(pool).await.map_err(|e| e.to_string())?;
+        for snap in snapshots {
+            let snap_id: i64 = snap.try_get("id").unwrap_or(0);
+            let expansion: String = snap.try_get("expansion").unwrap_or_default();
+            let format: String = snap.try_get("format").unwrap_or_default();
+            let dataset_date: String = snap.try_get("dataset_date").unwrap_or_default();
+            let is_test_fixture: bool = snap.try_get::<i64, _>("is_test_fixture").unwrap_or(0) != 0;
+            let mean_gih_wr: Option<f64> = snap.try_get("mean_gih_wr").unwrap_or(None);
+
+            let target_sql = format!(
+                r#"
+                SELECT r.grp_id, r.gih_wr, r.gih_games, c.colors, c.rarity, c.card_type
+                FROM draft_card_ratings r
+                LEFT JOIN cards_cache c ON c.grp_id = r.grp_id
+                WHERE r.snapshot_id = ? AND r.grp_id IN ({})
+                ORDER BY CASE WHEN UPPER(COALESCE(c.set_code, '')) = UPPER(?) THEN 0 ELSE 1 END,
+                         CASE WHEN r.gih_wr IS NULL THEN 1 ELSE 0 END,
+                         r.grp_id ASC
+                LIMIT 1
+                "#,
+                placeholders
+            );
+            let mut tq = sqlx::query(&target_sql).bind(snap_id);
+            for id in &ids {
+                tq = tq.bind(*id);
+            }
+            tq = tq.bind(&expansion);
+            let Some(target_row) = tq.fetch_optional(pool).await.map_err(|e| e.to_string())? else {
+                continue;
+            };
+            let target_gih_wr: Option<f64> = target_row.try_get("gih_wr").unwrap_or(None);
+            let target_colors: Option<String> = target_row.try_get("colors").unwrap_or(None);
+            let target_rarity: Option<i64> = target_row.try_get("rarity").unwrap_or(None);
+            let target_color_key = canonical_color_key(target_colors.as_deref().unwrap_or(""));
+            let color_label = color_key_label(&target_color_key);
+            let rarity_label_str = target_rarity.map(rarity_label);
+
+            let mut rank: Option<i64> = None;
+            let mut ranked_total = 0i64;
+            if let (Some(twr), Some(tr)) = (target_gih_wr, target_rarity) {
+                let rows = sqlx::query(
+                    "SELECT r.gih_wr, c.colors, c.rarity \
+                     FROM draft_card_ratings r \
+                     LEFT JOIN cards_cache c ON c.grp_id = r.grp_id \
+                     WHERE r.snapshot_id = ? AND r.gih_wr IS NOT NULL",
+                )
+                .bind(snap_id)
+                .fetch_all(pool)
+                .await
+                .map_err(|e| e.to_string())?;
+                let mut greater = 0i64;
+                let mut total = 0i64;
+                for row in rows {
+                    let r_rarity: Option<i64> = row.try_get("rarity").unwrap_or(None);
+                    if r_rarity != Some(tr) {
+                        continue;
+                    }
+                    let r_colors: Option<String> = row.try_get("colors").unwrap_or(None);
+                    if canonical_color_key(r_colors.as_deref().unwrap_or("")) != target_color_key {
+                        continue;
+                    }
+                    let r_wr: Option<f64> = row.try_get("gih_wr").unwrap_or(None);
+                    if let Some(wr) = r_wr {
+                        total += 1;
+                        if wr > twr + 1e-9 {
+                            greater += 1;
+                        }
+                    }
+                }
+                ranked_total = total;
+                rank = Some(greater + 1);
+            }
+
+            // Best color pairs: this card's own GIH WR from each pair snapshot
+            let all_pairs = ["WU", "UB", "BR", "RG", "GW", "WB", "UR", "BG", "RW", "GU"];
+            let candidate_pairs: Vec<&str> = if target_color_key.is_empty() {
+                all_pairs.to_vec()
+            } else {
+                let matching: Vec<&str> = all_pairs
+                    .iter()
+                    .copied()
+                    .filter(|pair| {
+                        target_color_key.chars().all(|ch| pair.contains(ch))
+                    })
+                    .collect();
+                if matching.is_empty() {
+                    all_pairs.to_vec()
+                } else {
+                    matching
+                }
+            };
+            let mut color_pairs: Vec<serde_json::Value> = Vec::new();
+            for pair in candidate_pairs {
+                let pair_sql = format!(
+                    "SELECT r.gih_wr, r.gih_games \
+                     FROM draft_ratings_snapshots s \
+                     JOIN draft_card_ratings r ON r.snapshot_id = s.id \
+                     WHERE s.expansion = ? AND s.format = ? AND s.color_filter = ? \
+                       AND r.grp_id IN ({}) \
+                     ORDER BY CASE WHEN r.gih_wr IS NULL THEN 1 ELSE 0 END, r.gih_wr DESC \
+                     LIMIT 1",
+                    placeholders
+                );
+                let mut pq = sqlx::query(&pair_sql)
+                    .bind(&expansion)
+                    .bind(&format)
+                    .bind(pair);
+                for id in &ids {
+                    pq = pq.bind(*id);
+                }
+                if let Some(row) = pq.fetch_optional(pool).await.map_err(|e| e.to_string())? {
+                    let wr: Option<f64> = row.try_get("gih_wr").unwrap_or(None);
+                    let games: i64 = row.try_get::<i64, _>("gih_games").unwrap_or(0);
+                    if let Some(wr) = wr {
+                        color_pairs.push(serde_json::json!({
+                            "pair": pair,
+                            "guild": guild_name_for_pair(pair),
+                            "gih_wr": wr,
+                            "gih_games": games,
+                        }));
+                    }
+                }
+            }
+            color_pairs.sort_by(|a, b| {
+                let aw = a.get("gih_wr").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let bw = b.get("gih_wr").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                bw.partial_cmp(&aw).unwrap_or(std::cmp::Ordering::Equal)
+            });
+
+            draft_contexts.push(serde_json::json!({
+                "expansion": expansion,
+                "format": format,
+                "dataset_date": dataset_date,
+                "is_test_fixture": is_test_fixture,
+                "mean_gih_wr": mean_gih_wr,
+                "target_gih_wr": target_gih_wr,
+                "rank": rank,
+                "ranked_total": ranked_total,
+                "color_label": color_label,
+                "rarity_label": rarity_label_str,
+                "color_pairs": color_pairs,
+            }));
+        }
+    }
+
+    let _ = card_colors;
+    Ok(serde_json::json!({
+        "first_seen": first_seen,
+        "wildcard_help": wildcard_help,
+        "total_deck_count": total_deck_count,
+        "deck_stats": deck_stats,
+        "mvp_deck": mvp_deck,
+        "overall_win_rate": overall,
+        "last_results": last_results,
+        "last_played": last_played,
+        "play_vs_draw": play_vs_draw,
+        "faced_against": faced_against,
+        "not_cast": not_cast,
+        "draft_picks": draft_picks,
+        "draft_contexts": draft_contexts,
+    }))
+}
+
+/// Aggregate Card Inspector stats for the given card printings.
+#[tauri::command]
+pub async fn get_card_inspector_stats(
+    grp_ids: Vec<i64>,
+    include_details: Option<bool>,
+    include_play_stats: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    let db = DatabaseManager::init().await.map_err(|e| e.to_string())?;
+    card_inspector_stats_for_pool(
+        db.pool(),
+        grp_ids,
+        include_details.unwrap_or(true),
+        include_play_stats.unwrap_or(true),
+    )
+    .await
 }
 
 /// Manual collection correction. Sets a card's owned_count to an explicit
@@ -1405,5 +2303,852 @@ mod tests {
         assert_eq!(via_alt["primary_name"], "Phyrexian Tower");
         assert_eq!(via_alt["printings"].as_array().unwrap().len(), 2);
     }
+
+    async fn seed_card_printing(db: &DatabaseManager, grp_id: i64, name: &str) {
+        sqlx::query(
+            "INSERT INTO cards_cache (grp_id, name, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number, card_type, last_updated) \
+             VALUES (?, ?, '', 0, '', '', 'TST', 2, '1', 'Creature', datetime('now'))",
+        )
+        .bind(grp_id)
+        .bind(name)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    async fn seed_match(db: &DatabaseManager, id: &str, result: &str, deck: &str, timestamp: &str) {
+        sqlx::query(
+            "INSERT INTO matches (id, timestamp, date_str, format, result, duration_seconds, turns, going_first, hero_seat_id, hero_deck_name) \
+             VALUES (?, ?, '2027-01-01', 'Standard', ?, 300, 8, 1, 1, ?)",
+        )
+        .bind(id)
+        .bind(timestamp)
+        .bind(result)
+        .bind(deck)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    async fn seed_turn_event(
+        db: &DatabaseManager,
+        match_id: &str,
+        event_type: &str,
+        grp_id: i64,
+        turn_number: i64,
+    ) {
+        sqlx::query(
+            "INSERT INTO match_turn_events (match_id, turn_number, seat_id, event_type, grp_id, timestamp) \
+             VALUES (?, ?, 1, ?, ?, datetime('now'))",
+        )
+        .bind(match_id)
+        .bind(turn_number)
+        .bind(event_type)
+        .bind(grp_id)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn seed_impactful(
+        db: &DatabaseManager,
+        match_id: &str,
+        grp_id: i64,
+        total_damage: i64,
+        max_hit: i64,
+        damage_to_player: i64,
+        damage_to_permanents: i64,
+        damage_combat: i64,
+        damage_spell: i64,
+    ) {
+        sqlx::query(
+            "INSERT INTO match_impactful_cards \
+             (match_id, grp_id, seat_id, total_damage, max_hit, damage_to_player, damage_to_permanents, damage_combat, damage_spell) \
+             VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(match_id)
+        .bind(grp_id)
+        .bind(total_damage)
+        .bind(max_hit)
+        .bind(damage_to_player)
+        .bind(damage_to_permanents)
+        .bind(damage_combat)
+        .bind(damage_spell)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    async fn seed_deck(db: &DatabaseManager, deck_name: &str, cards_json: &str) {
+        sqlx::query(
+            "INSERT INTO deck_lists (deck_name, cards_json, created_at, updated_at) \
+             VALUES (?, ?, datetime('now'), datetime('now'))",
+        )
+        .bind(deck_name)
+        .bind(cards_json)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_card_printings_distinct_match_stats_and_unfinished_excluded() {
+        let db = DatabaseManager::init().await.expect("db init");
+        seed_card_printing(&db, 1001, "Stats Card").await;
+
+        // One win with two casts and two opener draws, one loss with one cast and
+        // one opener draw, plus unfinished results that must be ignored.
+        seed_match(&db, "m-win", "win", "Deck Alpha", "2027-01-01T10:00:00Z").await;
+        seed_turn_event(&db, "m-win", "play", 1001, 1).await;
+        seed_turn_event(&db, "m-win", "play", 1001, 3).await;
+        seed_turn_event(&db, "m-win", "draw", 1001, 0).await;
+        seed_turn_event(&db, "m-win", "draw", 1001, 0).await;
+
+        seed_match(&db, "m-loss", "loss", "Deck Alpha", "2027-01-02T10:00:00Z").await;
+        seed_turn_event(&db, "m-loss", "play", 1001, 2).await;
+        seed_turn_event(&db, "m-loss", "draw", 1001, 0).await;
+
+        seed_match(&db, "m-unknown", "unknown", "Deck Alpha", "2027-01-03T10:00:00Z").await;
+        seed_turn_event(&db, "m-unknown", "play", 1001, 1).await;
+        seed_turn_event(&db, "m-unknown", "draw", 1001, 0).await;
+
+        seed_match(&db, "m-progress", "in_progress", "Deck Beta", "2027-01-04T10:00:00Z").await;
+        seed_turn_event(&db, "m-progress", "play", 1001, 1).await;
+        seed_turn_event(&db, "m-progress", "draw", 1001, 0).await;
+
+        let res = card_printings_for_pool(db.pool(), "Stats Card".to_string())
+            .await
+            .unwrap();
+        let stats = &res["stats"];
+        assert_eq!(stats["matches_played"], 2);
+        assert_eq!(stats["wins_when_played"], 1);
+        assert_eq!(stats["losses_when_played"], 1);
+        assert_eq!(stats["win_rate"], 50);
+
+        assert_eq!(stats["mulligan_stats"]["opener_matches"], 2);
+        assert_eq!(stats["mulligan_stats"]["opener_wins"], 1);
+        assert_eq!(stats["mulligan_stats"]["opener_win_rate"], 50);
+
+        assert_eq!(stats["best_deck"]["name"], "Deck Alpha");
+        assert_eq!(stats["best_deck"]["matches"], 2);
+        assert_eq!(stats["best_deck"]["wins"], 1);
+        assert_eq!(stats["best_deck"]["win_rate"], 50);
+    }
+
+    #[tokio::test]
+    async fn test_card_printings_decks_are_distinct_per_deck() {
+        let db = DatabaseManager::init().await.expect("db init");
+        seed_card_printing(&db, 2001, "Dual Print Card").await;
+        seed_card_printing(&db, 2002, "Dual Print Card").await;
+        seed_deck(
+            &db,
+            "Two Printings",
+            r#"[{"count":2,"grp_id":2001},{"count":2,"grp_id":2002}]"#,
+        )
+        .await;
+        seed_deck(&db, "Other Deck", r#"[{"count":1,"grp_id":2001}]"#).await;
+
+        let res = card_printings_for_pool(db.pool(), "Dual Print Card".to_string())
+            .await
+            .unwrap();
+        let stats = &res["stats"];
+        let decks = stats["decks"].as_array().unwrap();
+        assert_eq!(stats["deck_count"], 2);
+        assert_eq!(decks.len(), 2);
+        assert_eq!(
+            decks.iter().filter(|d| d.as_str() == Some("Two Printings")).count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn test_card_printings_deck_rows_colors_games_casts_and_win_rate() {
+        let db = DatabaseManager::init().await.expect("db init");
+        seed_card_printing(&db, 2101, "Deck Row Card").await;
+        seed_card_printing(&db, 2102, "Green Commander").await;
+        seed_card_printing(&db, 2104, "Blue Card").await;
+        seed_card_printing(&db, 2105, "Black Card").await;
+        seed_card_printing(&db, 2106, "White Card").await;
+        for (gid, ci) in [(2102, "5"), (2104, "2"), (2105, "3"), (2106, "1")] {
+            sqlx::query("UPDATE cards_cache SET color_identity = ? WHERE grp_id = ?")
+                .bind(ci)
+                .bind(gid)
+                .execute(db.pool())
+                .await
+                .unwrap();
+        }
+        seed_deck(
+            &db,
+            "Commander Deck",
+            r#"[{"count":1,"grp_id":2101},{"count":1,"grp_id":2102}]"#,
+        )
+        .await;
+        sqlx::query("UPDATE deck_lists SET commander_grp_id = 2102 WHERE deck_name = 'Commander Deck'")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        seed_deck(
+            &db,
+            "No Commander Deck",
+            r#"[{"count":1,"grp_id":2101},{"count":1,"grp_id":2104},{"count":1,"grp_id":2105},{"count":1,"grp_id":2106}]"#,
+        )
+        .await;
+
+        // Commander Deck: 3 finished games (1 win with two casts, 1 loss, 1 win without cast).
+        seed_match(&db, "dr-win-cast", "win", "Commander Deck", "2027-01-01T10:00:00Z").await;
+        seed_turn_event(&db, "dr-win-cast", "play", 2101, 1).await;
+        seed_turn_event(&db, "dr-win-cast", "play", 2101, 4).await;
+        seed_match(&db, "dr-loss", "loss", "Commander Deck", "2027-01-02T10:00:00Z").await;
+        seed_match(&db, "dr-win", "win", "Commander Deck", "2027-01-03T10:00:00Z").await;
+        // No Commander Deck: 4 finished games without casting the card.
+        seed_match(&db, "dr-other-win", "win", "No Commander Deck", "2027-01-04T10:00:00Z").await;
+        seed_match(&db, "dr-other-loss", "loss", "No Commander Deck", "2027-01-05T10:00:00Z").await;
+        seed_match(&db, "dr-other-win2", "win", "No Commander Deck", "2027-01-07T10:00:00Z").await;
+        seed_match(&db, "dr-other-loss2", "loss", "No Commander Deck", "2027-01-08T10:00:00Z").await;
+        // Unfinished matches excluded from both game and cast counts.
+        seed_match(&db, "dr-unknown", "unknown", "Commander Deck", "2027-01-06T10:00:00Z").await;
+        seed_turn_event(&db, "dr-unknown", "play", 2101, 1).await;
+
+        let res = card_printings_for_pool(db.pool(), "Deck Row Card".to_string())
+            .await
+            .unwrap();
+        let rows = res["stats"]["deck_rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        // Aggregate across the decks containing the card: 3 + 4 games, 2 + 2 wins.
+        assert_eq!(res["stats"]["deck_overall_win_rate"]["total"], 7);
+        assert_eq!(res["stats"]["deck_overall_win_rate"]["wins"], 4);
+        assert_eq!(res["stats"]["deck_overall_win_rate"]["losses"], 3);
+        assert_eq!(res["stats"]["deck_overall_win_rate"]["win_rate"], 57);
+
+        // Sorted by games played desc, then casts desc, then name.
+        assert_eq!(rows[0]["name"], "No Commander Deck");
+        assert_eq!(rows[1]["name"], "Commander Deck");
+
+        let commander = rows.iter().find(|r| r["name"] == "Commander Deck").unwrap();
+        assert_eq!(commander["colors"], serde_json::json!(["G"]));
+        assert_eq!(commander["games_played"], 3);
+        assert_eq!(commander["times_cast"], 2);
+        assert_eq!(commander["cast_games"], 1);
+        assert_eq!(commander["cast_wins"], 1);
+        assert_eq!(commander["cast_losses"], 0);
+        assert_eq!(commander["cast_win_rate"], 100);
+
+        let no_cmd = rows.iter().find(|r| r["name"] == "No Commander Deck").unwrap();
+        assert_eq!(no_cmd["colors"], serde_json::json!(["W", "U", "B"]));
+        assert_eq!(no_cmd["games_played"], 4);
+        assert_eq!(no_cmd["times_cast"], 0);
+        assert_eq!(no_cmd["cast_games"], 0);
+        assert_eq!(no_cmd["cast_wins"], 0);
+        assert_eq!(no_cmd["cast_win_rate"], 0);
+    }
+
+    #[tokio::test]
+    async fn test_card_printings_impactful_distinct_matches_and_damage_not_multiplied() {
+        let db = DatabaseManager::init().await.expect("db init");
+        seed_card_printing(&db, 3001, "Twice Cast Card").await;
+        seed_card_printing(&db, 3002, "Once Cast Card").await;
+
+        seed_match(&db, "m-a", "win", "Deck A", "2027-01-01T10:00:00Z").await;
+        seed_turn_event(&db, "m-a", "play", 3001, 1).await;
+        seed_turn_event(&db, "m-a", "play", 3001, 4).await;
+        seed_impactful(&db, "m-a", 3001, 5, 5, 3, 2, 4, 1).await;
+
+        seed_match(&db, "m-b", "win", "Deck B", "2027-01-02T10:00:00Z").await;
+        seed_turn_event(&db, "m-b", "play", 3002, 1).await;
+        seed_impactful(&db, "m-b", 3002, 5, 5, 3, 2, 4, 1).await;
+
+        let twice = card_printings_for_pool(db.pool(), "Twice Cast Card".to_string())
+            .await
+            .unwrap();
+        let once = card_printings_for_pool(db.pool(), "Once Cast Card".to_string())
+            .await
+            .unwrap();
+        for field in ["total_damage", "max_hit", "damage_to_player", "damage_to_permanents", "damage_combat", "damage_spell"] {
+            assert_eq!(twice["stats"][field], once["stats"][field], "field {field}");
+        }
+        assert_eq!(twice["stats"]["total_damage"], 5);
+        assert_eq!(twice["stats"]["times_impactful"], 1);
+
+        // A second impactful row in the same finished played match still counts
+        // as one game; unfinished/no-play matches are excluded from the count.
+        seed_match(&db, "m-c", "loss", "Deck A", "2027-01-03T10:00:00Z").await;
+        seed_turn_event(&db, "m-c", "play", 3001, 2).await;
+        seed_impactful(&db, "m-c", 3001, 2, 2, 1, 1, 1, 1).await;
+        seed_impactful(&db, "m-c", 3001, 2, 2, 1, 1, 1, 1).await;
+        seed_match(&db, "m-unknown-imp", "unknown", "Deck A", "2027-01-04T10:00:00Z").await;
+        seed_turn_event(&db, "m-unknown-imp", "play", 3001, 1).await;
+        seed_impactful(&db, "m-unknown-imp", 3001, 50, 50, 50, 0, 50, 0).await;
+        seed_match(&db, "m-no-play", "win", "Deck A", "2027-01-05T10:00:00Z").await;
+        seed_impactful(&db, "m-no-play", 3001, 50, 50, 50, 0, 50, 0).await;
+
+        let after = card_printings_for_pool(db.pool(), "Twice Cast Card".to_string())
+            .await
+            .unwrap();
+        assert_eq!(after["stats"]["times_impactful"], 2);
+        assert!(after["stats"]["times_impactful"].as_i64().unwrap() >= 0);
+        assert!(after["stats"]["times_impactful"].as_i64().unwrap() <= after["stats"]["matches_played"].as_i64().unwrap());
+    }
+    async fn seed_card_full(
+        db: &DatabaseManager,
+        grp_id: i64,
+        name: &str,
+        set_code: &str,
+        rarity: i64,
+        colors: &str,
+        card_type: &str,
+    ) {
+        sqlx::query(
+            "INSERT INTO cards_cache (grp_id, name, mana_cost, cmc, colors, color_identity, set_code, rarity, collector_number, card_type, last_updated) \
+             VALUES (?, ?, '', 0, ?, ?, ?, ?, '1', ?, datetime('now'))",
+        )
+        .bind(grp_id)
+        .bind(name)
+        .bind(colors)
+        .bind(colors)
+        .bind(set_code)
+        .bind(rarity)
+        .bind(card_type)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    async fn seed_collection(
+        db: &DatabaseManager,
+        grp_id: i64,
+        owned_count: i64,
+        first_seen_at: Option<&str>,
+    ) {
+        sqlx::query(
+            "INSERT INTO collection_cards (grp_id, owned_count, provenance, first_seen_at, last_updated_at, draw_seen) \
+             VALUES (?, ?, 'inventory', ?, datetime('now'), 0)",
+        )
+        .bind(grp_id)
+        .bind(owned_count)
+        .bind(first_seen_at)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    async fn seed_economy(
+        db: &DatabaseManager,
+        timestamp: &str,
+        wc_common: i64,
+        wc_uncommon: i64,
+        wc_rare: i64,
+        wc_mythic: i64,
+    ) {
+        sqlx::query(
+            "INSERT INTO player_economy_snapshots \
+             (timestamp, gold, gems, vault_progress_tenths, wc_track_pos, wc_common, wc_uncommon, wc_rare, wc_mythic) \
+             VALUES (?, 0, 0, 0, 0, ?, ?, ?, ?)",
+        )
+        .bind(timestamp)
+        .bind(wc_common)
+        .bind(wc_uncommon)
+        .bind(wc_rare)
+        .bind(wc_mythic)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    async fn seed_match_gf(
+        db: &DatabaseManager,
+        id: &str,
+        result: &str,
+        deck: &str,
+        timestamp: &str,
+        going_first: i64,
+    ) {
+        sqlx::query(
+            "INSERT INTO matches (id, timestamp, date_str, format, result, duration_seconds, turns, going_first, hero_seat_id, hero_deck_name) \
+             VALUES (?, ?, '2027-01-01', 'Standard', ?, 300, 8, ?, 1, ?)",
+        )
+        .bind(id)
+        .bind(timestamp)
+        .bind(result)
+        .bind(going_first)
+        .bind(deck)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    async fn seed_snapshot(
+        db: &DatabaseManager,
+        expansion: &str,
+        format: &str,
+        color_filter: &str,
+        dataset_date: &str,
+        mean_gih_wr: Option<f64>,
+        is_test_fixture: i64,
+    ) -> i64 {
+        sqlx::query(
+            "INSERT INTO draft_ratings_snapshots \
+             (expansion, format, color_filter, dataset_date, fetched_at, mean_gih_wr, card_count, is_test_fixture) \
+             VALUES (?, ?, ?, ?, datetime('now'), ?, 0, ?)",
+        )
+        .bind(expansion)
+        .bind(format)
+        .bind(color_filter)
+        .bind(dataset_date)
+        .bind(mean_gih_wr)
+        .bind(is_test_fixture)
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM draft_ratings_snapshots WHERE expansion = ? AND format = ? AND color_filter = ?",
+        )
+        .bind(expansion)
+        .bind(format)
+        .bind(color_filter)
+        .fetch_one(db.pool())
+        .await
+        .unwrap()
+    }
+
+    async fn seed_rating(
+        db: &DatabaseManager,
+        snapshot_id: i64,
+        grp_id: i64,
+        card_name: &str,
+        gih_wr: Option<f64>,
+        gih_games: i64,
+    ) {
+        sqlx::query(
+            "INSERT INTO draft_card_ratings \
+             (snapshot_id, grp_id, card_name, gih_wr, gih_games, rank_score, rank_method) \
+             VALUES (?, ?, ?, ?, ?, 0.0, 'unrated')",
+        )
+        .bind(snapshot_id)
+        .bind(grp_id)
+        .bind(card_name)
+        .bind(gih_wr)
+        .bind(gih_games)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_card_inspector_stats_play_stats_decks_and_faced() {
+        let db = DatabaseManager::init().await.expect("db init");
+        seed_card_full(&db, 5001, "Inspector Card", "TST", 4, "5", "Creature").await;
+        seed_card_full(&db, 5002, "Inspector Card", "TS2", 4, "5", "Creature").await;
+
+        // First seen across printings + owned copies + wildcard help.
+        seed_collection(&db, 5001, 2, Some("2027-01-05T00:00:00")).await;
+        seed_collection(&db, 5002, 1, Some("2026-12-01T00:00:00")).await;
+        seed_economy(&db, "2027-01-01T00:00:00", 10, 5, 99, 2).await;
+        seed_economy(&db, "2027-01-02T00:00:00", 10, 5, 7, 2).await;
+
+        seed_deck(&db, "Deck Alpha", "[]").await;
+        seed_deck(&db, "Deck Beta", "[]").await;
+        seed_deck(&db, "Deck Gamma", "[]").await;
+        seed_deck(&db, "Deck Unused", "[]").await;
+
+        // Gamma: 4-0 (100%) but under 5 games -> not MVP.
+        for (i, gf) in [(1, 1), (2, 1), (3, 0), (4, 0)] {
+            let id = format!("far{i}");
+            let ts = format!("2027-01-1{}T10:00:00Z", i + 1);
+            seed_match_gf(&db, &id, "win", "Deck Gamma", &ts, gf).await;
+            seed_turn_event(&db, &id, "play", 5002, 1).await;
+        }
+        // Beta: 4-1 (80%) with 5 games -> MVP.
+        for (i, (result, gf)) in [
+            ("win", 1),
+            ("win", 1),
+            ("win", 0),
+            ("win", 0),
+            ("loss", 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = format!("mb{}", i + 1);
+            let ts = format!("2027-01-1{}T10:00:00Z", i + 4);
+            seed_match_gf(&db, &id, result, "Deck Beta", &ts, gf).await;
+            seed_turn_event(&db, &id, "play", 5001, 2).await;
+        }
+        // Alpha: 1-1 with unfinished rows that must be ignored, double cast in ma1.
+        seed_match_gf(&db, "ma1", "win", "Deck Alpha", "2027-01-19T10:00:00Z", 1).await;
+        seed_turn_event(&db, "ma1", "play", 5001, 1).await;
+        seed_turn_event(&db, "ma1", "play", 5001, 4).await;
+        seed_match_gf(&db, "ma2", "loss", "Deck Alpha", "2027-01-20T10:00:00Z", 0).await;
+        seed_turn_event(&db, "ma2", "play", 5001, 2).await;
+        seed_match_gf(&db, "ma3", "unknown", "Deck Alpha", "2027-01-21T10:00:00Z", 1).await;
+        seed_turn_event(&db, "ma3", "play", 5001, 1).await;
+        seed_match_gf(&db, "ma4", "in_progress", "Deck Alpha", "2027-01-22T10:00:00Z", 0).await;
+        seed_turn_event(&db, "ma4", "play", 5001, 1).await;
+
+        // Faced-against rows: finished opponent games only, distinct per match.
+        seed_match_gf(&db, "opp-win", "win", "Some Deck", "2027-02-01T10:00:00Z", 1).await;
+        sqlx::query("INSERT INTO match_cards (match_id, grp_id, is_opponent, count) VALUES ('opp-win', 5001, 1, 1), ('opp-win', 5002, 1, 1)").execute(db.pool()).await.unwrap();
+        seed_match_gf(&db, "opp-loss", "loss", "Some Deck", "2027-02-02T10:00:00Z", 0).await;
+        sqlx::query("INSERT INTO match_cards (match_id, grp_id, is_opponent, count) VALUES ('opp-loss', 5001, 1, 1)").execute(db.pool()).await.unwrap();
+        seed_match_gf(&db, "opp-unknown", "unknown", "Some Deck", "2027-02-03T10:00:00Z", 1).await;
+        sqlx::query("INSERT INTO match_cards (match_id, grp_id, is_opponent, count) VALUES ('opp-unknown', 5001, 1, 1)").execute(db.pool()).await.unwrap();
+        seed_match_gf(&db, "opp-self", "win", "Some Deck", "2027-02-04T10:00:00Z", 1).await;
+        sqlx::query("INSERT INTO match_cards (match_id, grp_id, is_opponent, count) VALUES ('opp-self', 5001, 0, 1)").execute(db.pool()).await.unwrap();
+
+        let res = card_inspector_stats_for_pool(db.pool(), vec![5001, 5002], true, true)
+            .await
+            .unwrap();
+
+        // Card column lightweight data.
+        assert_eq!(res["first_seen"], "2026-12-01T00:00:00");
+        assert_eq!(res["wildcard_help"]["owned_count"], 3);
+        assert_eq!(res["wildcard_help"]["copies_missing"], 1);
+        assert_eq!(res["wildcard_help"]["rarity"], "rare");
+        assert_eq!(res["wildcard_help"]["wildcards_held"], 7);
+        assert_eq!(res["wildcard_help"]["is_basic_land"], false);
+
+        // Overall finished matches: 11 wins / 3 losses (unfinished excluded).
+        assert_eq!(res["overall_win_rate"]["wins"], 11);
+        assert_eq!(res["overall_win_rate"]["losses"], 3);
+        assert_eq!(res["overall_win_rate"]["total"], 14);
+        assert_eq!(res["overall_win_rate"]["win_rate"], 79);
+
+        // Last 10 played finished matches, newest first.
+        let last = res["last_results"].as_array().unwrap();
+        assert_eq!(last.len(), 10);
+        assert_eq!(last[0]["match_id"], "ma2");
+        assert_eq!(last[1]["match_id"], "ma1");
+        assert_eq!(last[9]["match_id"], "far2");
+        assert_eq!(res["last_played"], "2027-01-20T10:00:00Z");
+        assert_eq!(last[0]["going_first"], false);
+        assert_eq!(last[1]["going_first"], true);
+
+        // Play vs draw: first 5 games 5 wins; second 6 games 4 wins.
+        assert_eq!(res["play_vs_draw"]["going_first"]["games"], 5);
+        assert_eq!(res["play_vs_draw"]["going_first"]["wins"], 5);
+        assert_eq!(res["play_vs_draw"]["going_first"]["win_rate"], 100);
+        assert_eq!(res["play_vs_draw"]["going_second"]["games"], 6);
+        assert_eq!(res["play_vs_draw"]["going_second"]["wins"], 4);
+        assert_eq!(res["play_vs_draw"]["going_second"]["losses"], 2);
+        assert_eq!(res["play_vs_draw"]["going_second"]["win_rate"], 67);
+
+        // Per-deck stats and MVP threshold >= 5 games.
+        assert_eq!(res["total_deck_count"], 4);
+        let decks = res["deck_stats"].as_array().unwrap();
+        assert_eq!(decks.len(), 3);
+        assert_eq!(decks[0]["name"], "Deck Gamma");
+        assert_eq!(decks[0]["games"], 4);
+        assert_eq!(decks[0]["win_rate"], 100);
+        assert_eq!(decks[0]["small_sample"], true);
+        assert_eq!(decks[1]["name"], "Deck Beta");
+        assert_eq!(decks[1]["games"], 5);
+        assert_eq!(decks[1]["wins"], 4);
+        assert_eq!(decks[1]["win_rate"], 80);
+        assert_eq!(decks[1]["small_sample"], false);
+        assert_eq!(decks[2]["name"], "Deck Alpha");
+        assert_eq!(decks[2]["games"], 2);
+        assert_eq!(res["mvp_deck"]["name"], "Deck Beta");
+
+        // Faced against: finished opponent games only, distinct matches.
+        assert_eq!(res["faced_against"]["games"], 2);
+        assert_eq!(res["faced_against"]["wins"], 1);
+        assert_eq!(res["faced_against"]["losses"], 1);
+        assert_eq!(res["faced_against"]["win_rate"], 50);
+    }
+
+    #[tokio::test]
+    async fn test_card_inspector_stats_picks_first_seen_and_wildcard_land_rules() {
+        let db = DatabaseManager::init().await.expect("db init");
+        seed_card_full(&db, 7001, "Pick Card", "TST", 2, "", "Creature").await;
+        seed_card_full(&db, 7101, "Island", "TST", 1, "", "Basic Land").await;
+        seed_card_full(&db, 7102, "Wasteland", "TST", 1, "", "Land").await;
+        seed_card_full(&db, 7103, "Snow-Covered Forest", "TST", 1, "", "Basic Snow Land").await;
+        seed_collection(&db, 7102, 1, None).await;
+        seed_economy(&db, "2027-01-01T00:00:00", 13, 4, 1, 0).await;
+
+        // Draft picks: two real picks (1 and 4), simulated and non-matching ignored.
+        sqlx::query(
+            "INSERT INTO draft_sessions (draft_id, event_name, set_code, format, picks_per_step, is_simulated, started_at) \
+             VALUES ('d-real', 'Event', 'TST', 'PremierDraftCombined', 1, 0, '2027-01-01T00:00:00'), \
+                    ('d-sim', 'Event', 'TST', 'PremierDraftCombined', 1, 1, '2027-01-02T00:00:00')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO draft_picks (draft_id, pack_number, pick_number, picks_expected, pack_grp_ids_json, picked_grp_ids_json, timestamp) \
+             VALUES ('d-real', 1, 1, 1, '[]', '[7001]', datetime('now')), \
+                    ('d-real', 1, 2, 1, '[]', '[9999]', datetime('now')), \
+                    ('d-real', 1, 4, 1, '[]', '[1234, 7001]', datetime('now')), \
+                    ('d-sim', 1, 3, 1, '[]', '[7001]', datetime('now'))",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        let res = card_inspector_stats_for_pool(db.pool(), vec![7001], true, true)
+            .await
+            .unwrap();
+        assert_eq!(res["first_seen"], serde_json::Value::Null);
+        assert_eq!(res["wildcard_help"]["owned_count"], 0);
+        assert_eq!(res["wildcard_help"]["copies_missing"], 4);
+        assert_eq!(res["wildcard_help"]["rarity"], "common");
+        assert_eq!(res["wildcard_help"]["wildcards_held"], 13);
+        assert_eq!(res["draft_picks"]["count"], 2);
+        assert!((res["draft_picks"]["average_pick"].as_f64().unwrap() - 2.5).abs() < 1e-9);
+
+        // Basic lands skip wildcard help, nonbasic lands do not.
+        let basic = card_inspector_stats_for_pool(db.pool(), vec![7101], true, true)
+            .await
+            .unwrap();
+        assert_eq!(basic["wildcard_help"]["is_basic_land"], true);
+        assert_eq!(basic["wildcard_help"]["rarity"], serde_json::Value::Null);
+        assert_eq!(basic["wildcard_help"]["wildcards_held"], serde_json::Value::Null);
+
+        let snow_basic = card_inspector_stats_for_pool(db.pool(), vec![7103], true, true)
+            .await
+            .unwrap();
+        assert_eq!(snow_basic["wildcard_help"]["is_basic_land"], true);
+        assert_eq!(snow_basic["wildcard_help"]["rarity"], serde_json::Value::Null);
+
+        let nonbasic = card_inspector_stats_for_pool(db.pool(), vec![7102], true, true)
+            .await
+            .unwrap();
+        assert_eq!(nonbasic["wildcard_help"]["is_basic_land"], false);
+        assert_eq!(nonbasic["wildcard_help"]["rarity"], "common");
+        assert_eq!(nonbasic["wildcard_help"]["copies_missing"], 3);
+        assert_eq!(nonbasic["wildcard_help"]["wildcards_held"], 13);
+        assert_eq!(nonbasic["first_seen"], serde_json::Value::Null);
+
+        // Multiple printings: earliest first_seen wins.
+        seed_card_full(&db, 7201, "Old Card", "TST", 3, "", "Creature").await;
+        seed_card_full(&db, 7202, "Old Card", "TS2", 3, "", "Creature").await;
+        seed_collection(&db, 7201, 1, Some("2026-07-01T00:00:00")).await;
+        seed_collection(&db, 7202, 1, Some("2025-01-01T00:00:00")).await;
+        let old = card_inspector_stats_for_pool(db.pool(), vec![7201, 7202], false, false)
+            .await
+            .unwrap();
+        assert_eq!(old["first_seen"], "2025-01-01T00:00:00");
+        assert_eq!(old["wildcard_help"]["rarity"], "uncommon");
+        assert_eq!(old["wildcard_help"]["wildcards_held"], 4);
+    }
+
+    #[tokio::test]
+    async fn test_card_inspector_stats_draft_contexts_rank_and_pairs() {
+        let db = DatabaseManager::init().await.expect("db init");
+        seed_card_full(&db, 6001, "Green Rare", "TST", 4, "5", "Creature").await;
+        seed_card_full(&db, 6006, "Other Green Rare", "TST", 4, "G", "Creature").await;
+        seed_card_full(&db, 6002, "Green Common", "TST", 2, "5", "Creature").await;
+        seed_card_full(&db, 6003, "Blue Rare", "TST", 4, "2", "Creature").await;
+        seed_card_full(&db, 6004, "Third Green Rare", "TST", 4, "5", "Creature").await;
+        seed_card_full(&db, 6005, "Colorless Rare", "TST", 4, "", "Creature").await;
+        seed_card_full(&db, 6007, "Below Sample", "TST", 4, "5", "Creature").await;
+        seed_card_full(&db, 6008, "Null Green Rare", "TST", 4, "5", "Creature").await;
+
+        let all_snap = seed_snapshot(
+            &db,
+            "TST",
+            "PremierDraftCombined",
+            "ALL",
+            "2027-01-15",
+            Some(0.55),
+            0,
+        )
+        .await;
+        seed_rating(&db, all_snap, 6001, "Green Rare", Some(0.60), 500).await;
+        seed_rating(&db, all_snap, 6006, "Other Green Rare", Some(0.65), 400).await;
+        seed_rating(&db, all_snap, 6004, "Third Green Rare", Some(0.50), 300).await;
+        seed_rating(&db, all_snap, 6008, "Null Green Rare", None, 100).await;
+        seed_rating(&db, all_snap, 6002, "Green Common", Some(0.70), 200).await;
+        seed_rating(&db, all_snap, 6003, "Blue Rare", Some(0.80), 200).await;
+        seed_rating(&db, all_snap, 6005, "Colorless Rare", Some(0.70), 100).await;
+        seed_rating(&db, all_snap, 6007, "Below Sample", None, 10).await;
+
+        for pair in ["WU", "UB", "BR", "RG", "GW", "WB", "UR", "BG", "RW", "GU"] {
+            let snap = seed_snapshot(
+                &db,
+                "TST",
+                "PremierDraftCombined",
+                pair,
+                "2027-01-15",
+                Some(0.50),
+                0,
+            )
+            .await;
+            match pair {
+                "GW" => {
+                    seed_rating(&db, snap, 6001, "Green Rare", Some(0.62), 120).await;
+                    seed_rating(&db, snap, 6006, "Other Green Rare", Some(0.51), 90).await;
+                }
+                "RG" => {
+                    seed_rating(&db, snap, 6001, "Green Rare", Some(0.58), 110).await;
+                    seed_rating(&db, snap, 6006, "Other Green Rare", Some(0.49), 80).await;
+                }
+                "BG" => {
+                    seed_rating(&db, snap, 6001, "Green Rare", None, 5).await;
+                }
+                "WU" => {
+                    seed_rating(&db, snap, 6005, "Colorless Rare", Some(0.61), 70).await;
+                }
+                "BR" => {
+                    seed_rating(&db, snap, 6005, "Colorless Rare", Some(0.59), 60).await;
+                }
+                "UB" => {
+                    seed_rating(&db, snap, 6005, "Colorless Rare", Some(0.65), 80).await;
+                }
+                _ => {}
+            }
+        }
+
+        // Target card rank 2 of 3 rated same-color (G == 5) same-rarity cards;
+        // null gih_wr excluded, other colors/rarities excluded.
+        let res = card_inspector_stats_for_pool(db.pool(), vec![6001], true, true)
+            .await
+            .unwrap();
+        let ctx = &res["draft_contexts"].as_array().unwrap()[0];
+        assert_eq!(ctx["expansion"], "TST");
+        assert_eq!(ctx["format"], "PremierDraftCombined");
+        assert_eq!(ctx["dataset_date"], "2027-01-15");
+        assert_eq!(ctx["is_test_fixture"], false);
+        assert_eq!(ctx["mean_gih_wr"], 0.55);
+        assert_eq!(ctx["target_gih_wr"], 0.60);
+        assert_eq!(ctx["rank"], 2);
+        assert_eq!(ctx["ranked_total"], 3);
+        assert_eq!(ctx["color_label"], "Green");
+        assert_eq!(ctx["rarity_label"], "Rare");
+
+        // Pairs contain the card's own GIH WR from each pair snapshot; null/missing hidden.
+        let pairs = ctx["color_pairs"].as_array().unwrap();
+        assert_eq!(pairs.len(), 2);
+        assert_eq!(pairs[0]["pair"], "GW");
+        assert_eq!(pairs[0]["guild"], "Selesnya");
+        assert_eq!(pairs[0]["gih_wr"], 0.62);
+        assert_eq!(pairs[0]["gih_games"], 120);
+        assert_eq!(pairs[1]["pair"], "RG");
+        assert_eq!(pairs[1]["guild"], "Gruul");
+        assert_eq!(pairs[1]["gih_wr"], 0.58);
+
+        // Same-color card returns its own different pair values.
+        let other = card_inspector_stats_for_pool(db.pool(), vec![6006], true, true)
+            .await
+            .unwrap();
+        let other_ctx = &other["draft_contexts"].as_array().unwrap()[0];
+        assert_eq!(other_ctx["rank"], 1);
+        assert_eq!(other_ctx["target_gih_wr"], 0.65);
+        let other_pairs = other_ctx["color_pairs"].as_array().unwrap();
+        assert_eq!(other_pairs.len(), 2);
+        assert_eq!(other_pairs[0]["pair"], "GW");
+        assert_eq!(other_pairs[0]["gih_wr"], 0.51);
+        assert_eq!(other_pairs[1]["pair"], "RG");
+        assert_eq!(other_pairs[1]["gih_wr"], 0.49);
+
+        // Colorless card compares all pairs, sorted by this card's own GIH WR.
+        let colorless = card_inspector_stats_for_pool(db.pool(), vec![6005], true, true)
+            .await
+            .unwrap();
+        let c_ctx = &colorless["draft_contexts"].as_array().unwrap()[0];
+        assert_eq!(c_ctx["color_label"], "Colorless");
+        assert_eq!(c_ctx["rank"], 1);
+        assert_eq!(c_ctx["ranked_total"], 1);
+        let c_pairs = c_ctx["color_pairs"].as_array().unwrap();
+        assert_eq!(c_pairs.len(), 3);
+        assert_eq!(c_pairs[0]["pair"], "UB");
+        assert_eq!(c_pairs[0]["guild"], "Dimir");
+        assert_eq!(c_pairs[0]["gih_wr"], 0.65);
+        assert_eq!(c_pairs[1]["pair"], "WU");
+        assert_eq!(c_pairs[1]["guild"], "Azorius");
+        assert_eq!(c_pairs[1]["gih_wr"], 0.61);
+        assert_eq!(c_pairs[2]["pair"], "BR");
+        assert_eq!(c_pairs[2]["guild"], "Rakdos");
+        assert_eq!(c_pairs[2]["gih_wr"], 0.59);
+
+        // Unrated card: no rank, empty pair list (hide block).
+        let below = card_inspector_stats_for_pool(db.pool(), vec![6007], true, true)
+            .await
+            .unwrap();
+        let b_ctx = &below["draft_contexts"].as_array().unwrap()[0];
+        assert!(b_ctx["target_gih_wr"].is_null());
+        assert!(b_ctx["rank"].is_null());
+        assert_eq!(b_ctx["ranked_total"], 0);
+        assert_eq!(b_ctx["color_pairs"].as_array().unwrap().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn test_card_inspector_stats_lightweight_flags() {
+        let db = DatabaseManager::init().await.expect("db init");
+        seed_card_full(&db, 8001, "Lazy Card", "TST", 4, "5", "Creature").await;
+        seed_collection(&db, 8001, 1, Some("2027-01-01T00:00:00")).await;
+        seed_economy(&db, "2027-01-01T00:00:00", 1, 1, 8, 1).await;
+        seed_deck(&db, "Lazy Deck", "[]").await;
+        seed_match_gf(&db, "lazy-m1", "win", "Lazy Deck", "2027-01-01T10:00:00Z", 1).await;
+        seed_turn_event(&db, "lazy-m1", "play", 8001, 2).await;
+
+        let light = card_inspector_stats_for_pool(db.pool(), vec![8001], false, false)
+            .await
+            .unwrap();
+        assert_eq!(light["first_seen"], "2027-01-01T00:00:00");
+        assert_eq!(light["wildcard_help"]["wildcards_held"], 8);
+        assert_eq!(light["total_deck_count"], 0);
+        assert_eq!(light["deck_stats"].as_array().unwrap().len(), 0);
+        assert_eq!(light["last_results"].as_array().unwrap().len(), 0);
+        assert_eq!(light["overall_win_rate"]["total"], 0);
+        assert!(light["mvp_deck"].is_null());
+
+        let details_only = card_inspector_stats_for_pool(db.pool(), vec![8001], true, false)
+            .await
+            .unwrap();
+        assert_eq!(details_only["total_deck_count"], 1);
+        assert_eq!(details_only["deck_stats"].as_array().unwrap().len(), 1);
+        assert_eq!(details_only["mvp_deck"], serde_json::Value::Null);
+        assert_eq!(details_only["last_results"].as_array().unwrap().len(), 0);
+        assert_eq!(details_only["overall_win_rate"]["total"], 0);
+    }
+
+    #[tokio::test]
+    async fn test_card_inspector_stats_not_cast_win_rate() {
+        let db = DatabaseManager::init().await.expect("db init");
+        seed_card_full(&db, 9001, "Uncast Card", "TST", 4, "5", "Creature").await;
+        seed_deck(&db, "Cast Deck", r#"[{"grp_id":9001,"count":4},{"grp_id":9002,"count":2}]"#).await;
+        seed_deck(&db, "Other Deck", r#"[{"grp_id":9999,"count":4}]"#).await;
+
+        // In Cast Deck, tracked games where the card was never cast: a win with
+        // only opening-hand draws recorded, a loss with a different card played,
+        // and another win where a different card was played.
+        seed_match_gf(&db, "nc-win", "win", "Cast Deck", "2027-01-01T10:00:00Z", 1).await;
+        seed_turn_event(&db, "nc-win", "draw", 9002, 0).await;
+        seed_match_gf(&db, "nc-loss", "loss", "Cast Deck", "2027-01-02T10:00:00Z", 0).await;
+        seed_turn_event(&db, "nc-loss", "play", 9002, 2).await;
+        seed_match_gf(&db, "nc-win2", "win", "Cast Deck", "2027-01-03T10:00:00Z", 1).await;
+        seed_turn_event(&db, "nc-win2", "play", 9002, 2).await;
+        // Legacy/untracked matches with no turn events must NOT be classified as
+        // "not cast" - their missing play event is missing telemetry, not proof.
+        seed_match_gf(&db, "nc-legacy-win", "win", "Cast Deck", "2027-01-08T10:00:00Z", 1).await;
+        seed_match_gf(&db, "nc-legacy-loss", "loss", "Cast Deck", "2027-01-09T10:00:00Z", 0).await;
+        // Opponent-only events do not prove hero play-by-play coverage.
+        seed_match_gf(&db, "nc-opp-only", "win", "Cast Deck", "2027-01-10T10:00:00Z", 1).await;
+        sqlx::query(
+            "INSERT INTO match_turn_events (match_id, turn_number, seat_id, event_type, grp_id, timestamp) \
+             VALUES ('nc-opp-only', 1, 2, 'play', 9002, datetime('now'))",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        // Cast: excluded from not-cast.
+        seed_match_gf(&db, "nc-cast", "win", "Cast Deck", "2027-01-04T10:00:00Z", 1).await;
+        seed_turn_event(&db, "nc-cast", "play", 9001, 2).await;
+        // Unfinished and deck-without-card matches excluded.
+        seed_match_gf(&db, "nc-unknown", "unknown", "Cast Deck", "2027-01-05T10:00:00Z", 1).await;
+        seed_match_gf(&db, "nc-progress", "in_progress", "Cast Deck", "2027-01-06T09:00:00Z", 1).await;
+        seed_match_gf(&db, "nc-other-deck", "win", "Other Deck", "2027-01-07T10:00:00Z", 1).await;
+
+        let res = card_inspector_stats_for_pool(db.pool(), vec![9001], true, true)
+            .await
+            .unwrap();
+        assert_eq!(res["not_cast"]["games"], 3);
+        assert_eq!(res["not_cast"]["wins"], 2);
+        assert_eq!(res["not_cast"]["losses"], 1);
+        assert_eq!(res["not_cast"]["win_rate"], 67);
+    }
+
 }
 

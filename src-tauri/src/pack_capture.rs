@@ -27,6 +27,16 @@ pub async fn capture_memory_booster_openings(
     let Ok(updates) = crate::memory_sync::map_inventory_updates(data) else {
         return 0;
     };
+    let existing_keys: HashSet<String> = sqlx::query_scalar::<_, String>(
+        "SELECT memory_update_key FROM player_booster_openings \
+         WHERE memory_update_key IS NOT NULL AND memory_update_key != ''",
+    )
+    .fetch_all(db.pool())
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .flat_map(|batch| batch.split(',').map(str::to_string).collect::<Vec<_>>())
+    .collect();
     let mut keys = Vec::new();
     let mut changes: BTreeMap<u32, u32> = BTreeMap::new();
     let mut wc_c = 0i32;
@@ -37,26 +47,19 @@ pub async fn capture_memory_booster_openings(
         if u.source != 23 {
             continue;
         }
-        let mut negative = false;
-        for b in &u.booster_changes {
-            if b.count < 0 {
-                negative = true;
-                *changes.entry(b.collation_id as u32).or_insert(0) += (-b.count) as u32;
-            }
-        }
+        let negative = u.booster_changes.iter().any(|b| b.count < 0);
         if !negative {
             continue;
         }
-        let exists: Option<i64> = sqlx::query_scalar(
-            "SELECT id FROM player_booster_openings WHERE memory_update_key = ? LIMIT 1",
-        )
-        .bind(&u.update_key)
-        .fetch_optional(db.pool())
-        .await
-        .ok()
-        .flatten();
-        if exists.is_some() {
+        // The memory activity feed retains earlier updates; only fresh entries
+        // may contribute to this opening's pack count and wheel progression.
+        if existing_keys.contains(&u.update_key) {
             continue;
+        }
+        for b in &u.booster_changes {
+            if b.count < 0 {
+                *changes.entry(b.collation_id as u32).or_insert(0) += (-b.count) as u32;
+            }
         }
         keys.push(u.update_key.clone());
         wc_c += u.wc_common_delta.max(0);
@@ -612,6 +615,65 @@ mod tests {
         // Second pass with same update is idempotent.
         let again = capture_memory_booster_openings(&db, &snapshot, &before, &after, &before_coll, &after_coll).await;
         assert_eq!(again, 0);
+    }
+
+    #[tokio::test]
+    async fn counts_only_fresh_update_when_feed_still_contains_recorded_opening() {
+        let db = DatabaseManager::init().await.unwrap();
+        let feed = |count: usize| InventoryUpdatesSection {
+            updates: (0..count)
+                .map(|_| MemoryInventoryUpdate {
+                    source: 23,
+                    booster_changes: vec![MemoryBoosterChange { collation_id: 100064, count: -1 }],
+                    ..Default::default()
+                })
+                .collect(),
+        };
+        let snapshot = |updates| Snapshot {
+            pid: Some(1), fatal: None,
+            collection: err(), inventory: err(), rank: err(), quests: err(),
+            reward_tracks: err(), mastery_rewards: err(), periodic_rewards: err(),
+            mastery_progress: err(), arena_achievements: err(), arena_decks: err(),
+            cosmetics: err(),
+            inventory_updates: Section::Ok { data: updates },
+        };
+        let before_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1)]).into_iter().collect();
+        let after_coll_1: HashMap<i64, i64> =
+            BTreeMap::from([(100, 1), (101, 1)]).into_iter().collect();
+        let after_coll_2: HashMap<i64, i64> =
+            BTreeMap::from([(100, 1), (101, 1), (102, 1)]).into_iter().collect();
+
+        let first = capture_memory_booster_openings(
+            &db,
+            &snapshot(feed(1)),
+            &eco(2, 2, 156, 5, 2213),
+            &eco(1, 1, 156, 6, 2213),
+            &before_coll,
+            &after_coll_1,
+        )
+        .await;
+        assert_eq!(first, 1);
+
+        // Second opening: the memory feed retains the already-recorded update
+        // and appends an identical new one (mapped to `H` and `H-2`).
+        let second = capture_memory_booster_openings(
+            &db,
+            &snapshot(feed(2)),
+            &eco(1, 1, 156, 6, 2213),
+            &eco(0, 0, 156, 7, 2214),
+            &after_coll_1,
+            &after_coll_2,
+        )
+        .await;
+        assert_eq!(second, 1);
+
+        let rows = db.get_recent_booster_openings(5).await.unwrap();
+        assert_eq!(rows.len(), 2);
+        for row in &rows {
+            assert_eq!(row.pack_count, 1);
+            assert_eq!(row.cards_opened_count, 8);
+            assert!(row.wheel_rewards.is_empty());
+        }
     }
 
     #[tokio::test]
