@@ -2,6 +2,21 @@
 
 All notable changes to Rhystic Tracker are documented here.
 
+## [2.4.1] - 2027-01-01 — 🔧 Packs & Rewards Capture Hotfix
+
+### 📦 Packs & Rewards
+- **Fixed missed repeated pack openings:** memory booster capture now selects the newest Booster Open updates covering the observed pack-count drop and stores sync-scoped keys (`mem:<sync timestamp>:<update keys>`), so a new opening with the same content-hash as a historical opening (for example, another identical Star Trek pack) is recorded instead of skipped.
+- **Stale feed safety preserved:** retained older updates in Arena's memory activity feed are still excluded from the current opening; the v2.4.0 double-count / phantom wheel fix remains intact.
+- **Reconstructed a missed opening:** the unrecorded Star Trek pack opening from v2.4.0 was rebuilt from the pre/post collection and economy snapshots and restored to Pack & Card Reward History with 8 cards opened, the first-pull flag, uncommon wildcard wheel reward and vault progress delta.
+
+### ⚙️ Live Library Sync Reliability
+- **Fixed `completed_at` panic:** `record_quests_update` now selects `completed_at` and `duration_seconds` for existing quests, eliminating the `ColumnNotFound("completed_at")` panic when an already completed quest is received again; original completion timestamp and duration are preserved.
+- **Supervised auto-sync loop:** each 30-second auto-sync now runs in a supervised task; a worker panic is logged without permanently terminating background Live Library Sync.
+
+### 🛠️ Quality
+- Added regression tests for repeated identical pack capture, fresh-update filtering, and completed-quest updates without panic.
+- **464 tests passing** (`193` library + `8` helper + `263` app); version metadata and AUR recipes updated to `2.4.1`.
+
 ## [2.4.0] - 2027-01-01 — 🃏 Card Inspector Overhaul & Community Feedback
 
 ### 🃏 Card Inspector Rebuild

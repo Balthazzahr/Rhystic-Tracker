@@ -1,6 +1,6 @@
 # Rhystic Tracker — Official User Manual & Setup Guide
 
-Welcome to the official manual for **Rhystic Tracker v2.4.0**. This guide covers how Rhystic Tracker works under the hood, how to install and configure it on Linux, macOS, or Windows, and how to use every workspace and feature — including the rebuilt **Card Inspector** with Draft Analytics and Combat & Play Stats, **Smart fold defaults**, the **17Lands Dataset Browser**, the **Ranked Ladder season time axis**, and all v2.3 visual customization features.
+Welcome to the official manual for **Rhystic Tracker v2.4.1**. This guide covers how Rhystic Tracker works under the hood, how to install and configure it on Linux, macOS, or Windows, and how to use every workspace and feature — including the rebuilt **Card Inspector** with Draft Analytics and Combat & Play Stats, **Smart fold defaults**, the **17Lands Dataset Browser**, the **Ranked Ladder season time axis**, and all v2.3 visual customization features.
 
 > **Screenshot note:** Every screenshot in this manual is an exact **1920×1080** capture from the production app. The **Card Inspector — Full View** screenshot is from **v2.4.0**; the remaining workspace showcase retains the approved **v2.3.0** capture baseline. Opponent names are blurred for privacy. Draft and Live Match HUD show their current empty/idle states with clarity watermarks.
 

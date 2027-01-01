@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.4.0-38BDF8?style=flat-square&logo=git" alt="Version 2.4.0" /></a>
+  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.4.1-38BDF8?style=flat-square&logo=git" alt="Version 2.4.1" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Steam%20Deck-1793D1?style=flat-square&logo=linux" alt="Cross-Platform" />
   <img src="https://img.shields.io/badge/built%20with-Tauri%20v2%20%7C%20Rust%20%7C%20React-24C8D8?style=flat-square&logo=tauri" alt="Tauri" />
   <img src="https://img.shields.io/badge/database-SQLite-003B57?style=flat-square&logo=sqlite" alt="SQLite" />
@@ -133,6 +133,7 @@ Every screenshot is an exact **1920×1080** capture from the production app. The
 
 ## 📜 Release History
 
+- **[v2.4.1](docs/releases/v2.4.1.md)** — Packs & Rewards memory-capture hotfix: records repeated identical pack openings reliably and hardens quest/Live Library Sync resilience.
 - **[v2.4.0](docs/releases/v2.4.0.md)** — Card Inspector Overhaul & Community Feedback: rebuilt Card Inspector, Draft Analytics, Combat & Play Stats, Smart defaults, 17Lands Dataset Browser, Ranked Ladder time-axis and Packs fixes.
 - **[v2.3.0](docs/releases/v2.3.0.md)** — A New Look & Live Leaderboards: frame backgrounds, unified surfaces, cached leaderboards with live change animations, settings readability, reward/history fixes.
 - **[v2.2.1](docs/releases/v2.2.1.md)** — Packs & Rewards polish, tabbed Pack & Card Reward History, cosmetic in-game reward capture.

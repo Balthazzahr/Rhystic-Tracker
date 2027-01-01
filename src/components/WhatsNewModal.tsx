@@ -50,7 +50,7 @@ const V240_FEATURES = [
   {
     title: "Packs Fixes & Visual Polish",
     icon: <BoosterPackGlyph className="w-4 h-4 text-amber-400" />,
-    desc: "Fixed memory booster double-counting and phantom wheel rewards with a one-time database repair, sorted reward history cards by rarity with subtle borders, and added modern-frame card placeholders plus a new loading spinner.",
+    desc: "Fixed memory booster capture for repeated identical openings and stale feed entries, repaired over-counted rows, sorted reward history cards by rarity with subtle borders, and added modern-frame card placeholders plus a new loading spinner.",
     badge: "Fixed",
   },
 ];
@@ -77,7 +77,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">
-                  Version 2.4.0 · Major Update
+                  Version 2.4.1 · Major Update
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 bg-emerald-400/10 text-emerald-300 border border-emerald-400/30 rounded-none uppercase">
                   Stable
@@ -100,7 +100,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Content Body */}
         <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar">
           <p className="text-sm text-neutral-300 leading-relaxed font-sans">
-            Welcome to <strong className="text-white">Rhystic Tracker v2.4.0</strong>! The{" "}
+            Welcome to <strong className="text-white">Rhystic Tracker v2.4.1</strong>! The{" "}
             <strong className="text-white">Card Inspector</strong> has been rebuilt from the ground up with three
             responsive layouts, full <strong className="text-white">Draft Analytics</strong> and{" "}
             <strong className="text-white">Combat &amp; Play Stats</strong>, mechanic reminders, previous/next
@@ -155,7 +155,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Footer Actions */}
         <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex items-center justify-between gap-3 flex-wrap">
           <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">
-            Shown once on v2.4.0 · 17Lands Data (CC BY 4.0)
+            Shown once on v2.4.1 · 17Lands Data (CC BY 4.0)
           </span>
           <div className="flex items-center gap-2.5 flex-wrap">
             <button

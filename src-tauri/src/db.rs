@@ -4632,7 +4632,7 @@ impl DatabaseManager {
             let colors_json = serde_json::to_string(&resolved.colors).unwrap_or_else(|_| "[]".to_string());
 
             let existing = sqlx::query(
-                "SELECT first_seen_at, status, current_progress, goal FROM player_quests WHERE quest_id = ?"
+                "SELECT first_seen_at, status, current_progress, goal, completed_at, duration_seconds FROM player_quests WHERE quest_id = ?"
             )
             .bind(&raw.quest_id)
             .fetch_optional(&self.pool)
@@ -8256,6 +8256,44 @@ mod tests {
         assert_eq!(restored_active_item.current_progress, 19);
         assert!(restored_active_item.completed_at.is_none());
         assert_eq!(restored_active.quests[0].quest_id, "q-103"); // Active quest is sorted first!
+    }
+
+    #[tokio::test]
+    async fn test_record_completed_quest_preserves_completion_without_panic() {
+        let db = in_memory_db().await;
+        let completed = parser::RawQuestData {
+            quest_id: "q-completed-repeat".to_string(),
+            loc_key: "Quests/Quest_Nissas_Journey".to_string(),
+            goal: 25,
+            starting_progress: 0,
+            ending_progress: 25,
+            can_swap: false,
+            reward_gold: 500,
+            reward_xp: 500,
+        };
+        db.record_quests_update(&[completed.clone()], false).await.unwrap();
+        let (completed_at, duration): (Option<String>, Option<i64>) = sqlx::query_as(
+            "SELECT completed_at, duration_seconds FROM player_quests WHERE quest_id = ?",
+        )
+        .bind(&completed.quest_id)
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert!(completed_at.is_some());
+
+        // Receiving the same already-completed quest again must preserve its
+        // original completion timestamp/duration instead of panicking on a
+        // missing row column.
+        db.record_quests_update(&[completed], false).await.unwrap();
+        let (completed_at_2, duration_2): (Option<String>, Option<i64>) = sqlx::query_as(
+            "SELECT completed_at, duration_seconds FROM player_quests WHERE quest_id = ?",
+        )
+        .bind("q-completed-repeat")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(completed_at_2, completed_at);
+        assert_eq!(duration_2, duration);
     }
 
     #[tokio::test]

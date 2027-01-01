@@ -1415,6 +1415,7 @@ async fn apply_snapshot(
             after,
             &before_collection,
             &after_collection,
+            &at,
         )
         .await;
         if captured > 0 {
@@ -1999,7 +2000,18 @@ pub async fn auto_sync_loop(app: tauri::AppHandle) {
         } else {
             false
         };
-        let report = run_and_record(&db, false, capture_mastery).await;
+        let db_for_sync = db.clone();
+        let report = match tokio::task::spawn(async move {
+            run_and_record(&db_for_sync, false, capture_mastery).await
+        })
+        .await
+        {
+            Ok(report) => report,
+            Err(e) => {
+                eprintln!("[MEMORY_SYNC] Auto sync task failed: {e}");
+                continue;
+            }
+        };
         emit_if_updated(&app, &report);
     }
 }

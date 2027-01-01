@@ -15,47 +15,58 @@ pub async fn capture_memory_booster_openings(
     after: &EconomySnapshotRecord,
     before_collection: &HashMap<i64, i64>,
     after_collection: &HashMap<i64, i64>,
+    sync_at: &str,
 ) -> usize {
     let before_packs: u32 = before.boosters.iter().map(|b| b.count).sum();
     let after_packs: u32 = after.boosters.iter().map(|b| b.count).sum();
     if after_packs >= before_packs {
         return 0;
     }
+    let pack_count = before_packs - after_packs;
     let Section::Ok { data } = &snapshot.inventory_updates else {
         return 0;
     };
     let Ok(updates) = crate::memory_sync::map_inventory_updates(data) else {
         return 0;
     };
-    let existing_keys: HashSet<String> = sqlx::query_scalar::<_, String>(
-        "SELECT memory_update_key FROM player_booster_openings \
-         WHERE memory_update_key IS NOT NULL AND memory_update_key != ''",
-    )
-    .fetch_all(db.pool())
-    .await
-    .unwrap_or_default()
-    .into_iter()
-    .flat_map(|batch| batch.split(',').map(str::to_string).collect::<Vec<_>>())
-    .collect();
+
+    // The memory activity feed retains earlier entries and appends new ones in
+    // order. Pick the newest Booster Open updates needed to cover the observed
+    // pack-count drop. Identical openings can share the same content-hash key
+    // across sessions, so never filter against historical stored keys here.
+    let mut selected: Vec<&crate::db::InventoryUpdateRecord> = Vec::new();
+    let mut selected_packs: u32 = 0;
+    for u in updates.iter().rev() {
+        if u.source != 23 {
+            continue;
+        }
+        let negative: u32 = u
+            .booster_changes
+            .iter()
+            .filter(|b| b.count < 0)
+            .map(|b| (-b.count) as u32)
+            .sum();
+        if negative == 0 {
+            continue;
+        }
+        selected.push(u);
+        selected_packs = selected_packs.saturating_add(negative);
+        if selected_packs >= pack_count {
+            break;
+        }
+    }
+    selected.reverse();
+    if selected.is_empty() {
+        return 0;
+    }
+
     let mut keys = Vec::new();
     let mut changes: BTreeMap<u32, u32> = BTreeMap::new();
     let mut wc_c = 0i32;
     let mut wc_u = 0i32;
     let mut wc_r = 0i32;
     let mut wc_m = 0i32;
-    for u in &updates {
-        if u.source != 23 {
-            continue;
-        }
-        let negative = u.booster_changes.iter().any(|b| b.count < 0);
-        if !negative {
-            continue;
-        }
-        // The memory activity feed retains earlier updates; only fresh entries
-        // may contribute to this opening's pack count and wheel progression.
-        if existing_keys.contains(&u.update_key) {
-            continue;
-        }
+    for u in &selected {
         for b in &u.booster_changes {
             if b.count < 0 {
                 *changes.entry(b.collation_id as u32).or_insert(0) += (-b.count) as u32;
@@ -67,8 +78,7 @@ pub async fn capture_memory_booster_openings(
         wc_r += u.wc_rare_delta.max(0);
         wc_m += u.wc_mythic_delta.max(0);
     }
-    let pack_count: u32 = changes.values().sum();
-    if pack_count == 0 || keys.is_empty() {
+    if changes.is_empty() || keys.is_empty() {
         return 0;
     }
     let collation_map = db.booster_collation_map().await;
@@ -190,7 +200,7 @@ pub async fn capture_memory_booster_openings(
         wheel_rewards,
         cosmetic_rewards: Vec::new(),
     };
-    let batch_key = keys.join(",");
+    let batch_key = format!("mem:{}:{}", sync_at, keys.join(","));
     match db
         .record_memory_booster_opening(&record, &batch_key, "memory")
         .await
@@ -599,7 +609,7 @@ mod tests {
         let after = eco(1, 0, 155, 2, 2207);
         let before_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1)]).into_iter().collect();
         let after_coll: HashMap<i64, i64> = BTreeMap::from([(100, 2), (101, 1)]).into_iter().collect();
-        let count = capture_memory_booster_openings(&db, &snapshot, &before, &after, &before_coll, &after_coll).await;
+        let count = capture_memory_booster_openings(&db, &snapshot, &before, &after, &before_coll, &after_coll, "2026-12-28T01:24:42Z").await;
         assert_eq!(count, 1);
         let rows = db.get_recent_booster_openings(5).await.unwrap();
         assert_eq!(rows.len(), 1);
@@ -613,7 +623,7 @@ mod tests {
         assert_eq!(rows[0].wheel_rewards[0]["reward"], "uncommon_wildcard");
         assert_eq!(rows[0].vault_delta, Some(0.2));
         // Second pass with same update is idempotent.
-        let again = capture_memory_booster_openings(&db, &snapshot, &before, &after, &before_coll, &after_coll).await;
+        let again = capture_memory_booster_openings(&db, &snapshot, &before, &after, &before_coll, &after_coll, "2026-12-28T01:24:42Z").await;
         assert_eq!(again, 0);
     }
 
@@ -650,6 +660,7 @@ mod tests {
             &eco(1, 1, 156, 6, 2213),
             &before_coll,
             &after_coll_1,
+            "2026-12-28T01:24:42Z",
         )
         .await;
         assert_eq!(first, 1);
@@ -663,6 +674,7 @@ mod tests {
             &eco(0, 0, 156, 7, 2214),
             &after_coll_1,
             &after_coll_2,
+            "2026-12-28T01:25:42Z",
         )
         .await;
         assert_eq!(second, 1);
@@ -674,6 +686,71 @@ mod tests {
             assert_eq!(row.cards_opened_count, 8);
             assert!(row.wheel_rewards.is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn identical_update_content_in_later_session_still_captures_opening() {
+        let db = DatabaseManager::init().await.unwrap();
+        let snapshot = Snapshot {
+            pid: Some(1), fatal: None,
+            collection: err(), inventory: err(), rank: err(), quests: err(),
+            reward_tracks: err(), mastery_rewards: err(), periodic_rewards: err(),
+            mastery_progress: err(), arena_achievements: err(), arena_decks: err(),
+            cosmetics: err(),
+            inventory_updates: Section::Ok { data: InventoryUpdatesSection { updates: vec![MemoryInventoryUpdate {
+                source: 23,
+                booster_changes: vec![MemoryBoosterChange { collation_id: 100064, count: -1 }],
+                wc_uncommon_delta: 1,
+                ..Default::default()
+            }] } },
+        };
+        let before_coll: HashMap<i64, i64> = BTreeMap::from([(100, 1)]).into_iter().collect();
+        let after_coll_1: HashMap<i64, i64> =
+            BTreeMap::from([(100, 1), (101, 1)]).into_iter().collect();
+        let after_coll_2: HashMap<i64, i64> =
+            BTreeMap::from([(100, 1), (101, 1), (102, 1)]).into_iter().collect();
+
+        let first = capture_memory_booster_openings(
+            &db,
+            &snapshot,
+            &eco(2, 1, 154, 1, 2205),
+            &eco(1, 0, 155, 2, 2205),
+            &before_coll,
+            &after_coll_1,
+            "2026-12-28T01:24:42Z",
+        )
+        .await;
+        assert_eq!(first, 1);
+
+        // Later session: the retained/cleared feed yields the exact same
+        // content-hash update key as the earlier opening. The new opening must
+        // still be recorded because the pack count dropped again.
+        let second = capture_memory_booster_openings(
+            &db,
+            &snapshot,
+            &eco(1, 0, 155, 2, 2205),
+            &eco(0, 0, 155, 2, 2205),
+            &after_coll_1,
+            &after_coll_2,
+            "2027-01-01T11:06:57Z",
+        )
+        .await;
+        assert_eq!(second, 1);
+
+        let rows = db.get_recent_booster_openings(5).await.unwrap();
+        assert_eq!(rows.len(), 2);
+        let keys: Vec<String> = sqlx::query_scalar(
+            "SELECT memory_update_key FROM player_booster_openings ORDER BY id",
+        )
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(keys.len(), 2);
+        assert_ne!(keys[0], keys[1]);
+        assert!(keys[0].starts_with("mem:2026-12-28T01:24:42Z:"));
+        assert!(keys[1].starts_with("mem:2027-01-01T11:06:57Z:"));
+        assert_eq!(rows[0].cards, vec![102]);
+        assert_eq!(rows[0].set_code.as_deref(), Some("TRK"));
     }
 
     #[tokio::test]
