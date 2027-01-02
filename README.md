@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.4.1-38BDF8?style=flat-square&logo=git" alt="Version 2.4.1" /></a>
+  <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><img src="https://img.shields.io/badge/version-2.5.0-38BDF8?style=flat-square&logo=git" alt="Version 2.5.0" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Steam%20Deck-1793D1?style=flat-square&logo=linux" alt="Cross-Platform" />
   <img src="https://img.shields.io/badge/built%20with-Tauri%20v2%20%7C%20Rust%20%7C%20React-24C8D8?style=flat-square&logo=tauri" alt="Tauri" />
   <img src="https://img.shields.io/badge/database-SQLite-003B57?style=flat-square&logo=sqlite" alt="SQLite" />
@@ -15,6 +15,7 @@
 </p>
 
 <p align="center">
+  <a href="https://balthazzahr.github.io/Rhystic-Tracker/"><strong>🌐 Official Website</strong></a> &nbsp;•&nbsp;
   <a href="docs/USER_GUIDE.md"><strong>📖 User Guide & Manual</strong></a> &nbsp;•&nbsp;
   <a href="docs/CHANGELOG.md"><strong>📝 Release Changelog</strong></a> &nbsp;•&nbsp;
   <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases"><strong>📦 GitHub Releases</strong></a>
@@ -32,7 +33,23 @@ Built with **Tauri v2**, **Rust**, **React 18**, and **TypeScript**, it delivers
 
 ---
 
-## ✨ New in v2.4.0 — Card Inspector Overhaul & Community Feedback
+## ✨ New in v2.5.0 — One-Click In-App Updates & Official Homepage
+
+**Rhystic Tracker 2.5** adds a signed, single-click in-app updater, moves Linux to a recommended auto-updating AppImage, and launches the official homepage at **[balthazzahr.github.io/Rhystic-Tracker](https://balthazzahr.github.io/Rhystic-Tracker/)**.
+
+- **In-app updates:** production builds check signed GitHub Releases on launch (configurable auto-check, default ON). A dismissible banner shows new versions with an **Update Now** button that downloads with progress, verifies the signature, installs and relaunches — preserving your SQLite database and settings.
+- **Never interrupts a match:** if a live match is active, the update downloads but **Install & Restart** stays locked until the match ends.
+- **Settings → About & Updates:** current version, manual **Check for Updates**, auto-check toggle, inline checking/downloading/ready/error states (offline, timeout, missing manifest, invalid signature, permission) and release-notes/website links.
+- **Test Environment safety:** updates are hard-disabled in Test Environment and debug builds, so test sessions can never overwrite the production app.
+- **Linux AppImage (auto-updating):** CI now builds and signs `rhystic-tracker-linux-x86_64.AppImage` with the `rhystic-memread` helper bundled inside. The one-line installer installs the AppImage with a launcher wrapper and desktop entry. The raw tarball remains available as manual-update legacy.
+- **macOS & Windows:** universal macOS `.app` is ad-hoc signed in CI and updates via a signed `.app.tar.gz` (first launch still right-click → Open; not notarized yet). Windows NSIS setup supports signed passive updates; unsigned installers may show SmartScreen → **More info → Run anyway**.
+- **Official homepage:** OS-specific downloads, copyable install command, approved 1920×1080 screenshots, feature highlights, FAQ, and legal/17Lands/WotC notices — static, fast, and analytics-free.
+- **Community Q&A:** a new Community page powered by **GitHub Discussions** — ask questions, get accepted answers, share ideas and show off decks with your GitHub account.
+- **Verification:** 466 tests passing (193 lib + 8 helper + 265 app); `npm run build` passing; signed AppImage update verified end-to-end.
+
+---
+
+## ✨ v2.4 Highlights — Card Inspector Overhaul & Community Feedback
 
 **Rhystic Tracker 2.4** is a major feature and community-feedback release: the **Card Inspector is rebuilt from the ground up** with three responsive layouts, full **Draft Analytics** and **Combat & Play Stats** panels, mechanic reminders and previous/next navigation; **Smart fold defaults**; a **17Lands Dataset Browser**; a continuous time-axis **Ranked Ladder** chart; and Packs/Rewards fixes.
 
@@ -133,6 +150,7 @@ Every screenshot is an exact **1920×1080** capture from the production app. The
 
 ## 📜 Release History
 
+- **[v2.5.0](docs/releases/v2.5.0.md)** — One-Click In-App Updates & Official Homepage: signed single-click updater, auto-updating Linux AppImage, macOS/Windows update artifacts, Settings → About update center, and the official GitHub Pages homepage.
 - **[v2.4.1](docs/releases/v2.4.1.md)** — Packs & Rewards memory-capture hotfix: records repeated identical pack openings reliably and hardens quest/Live Library Sync resilience.
 - **[v2.4.0](docs/releases/v2.4.0.md)** — Card Inspector Overhaul & Community Feedback: rebuilt Card Inspector, Draft Analytics, Combat & Play Stats, Smart defaults, 17Lands Dataset Browser, Ranked Ladder time-axis and Packs fixes.
 - **[v2.3.0](docs/releases/v2.3.0.md)** — A New Look & Live Leaderboards: frame backgrounds, unified surfaces, cached leaderboards with live change animations, settings readability, reward/history fixes.
@@ -148,40 +166,41 @@ See the full [Changelog](docs/CHANGELOG.md) for detailed notes on every release.
 
 ## 🚀 Quick Start & Installation
 
-### Option 1: One-Line Installer (Recommended)
+### Option 1: One-Line Installer (Recommended — Linux AppImage, Auto-Updating)
 
-Run the automated installer in your terminal. It automatically fetches the latest release, installs the binary, registers the application icon, and sets up your desktop launcher:
+Run the automated installer in your terminal. On Linux it fetches the latest release AppImage, installs it with the bundled `rhystic-memread` helper, creates the launcher icon/desktop entry, and enables signed in-app updates:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/Balthazzahr/Rhystic-Tracker/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Balthazzahr/Rhystic-Tracker/main/install.sh | bash
 ```
 
 _(Alternatively using `wget`: `wget -qO- https://raw.githubusercontent.com/Balthazzahr/Rhystic-Tracker/main/install.sh | bash`)_
 
-The installer copies the binary to `~/.local/bin/rhystic-tracker`, registers high-resolution application icons into `~/.local/share/icons/`, and creates the desktop entry so Rhystic Tracker appears immediately in your application launcher (**GNOME**, **Pop Launcher**, **Cosmic**, **Rofi**, **Wofi**, **KDE Plasma**).
+The installer places the AppImage at `~/.local/bin/rhystic-tracker.AppImage`, creates a `rhystic-tracker` launcher wrapper in `~/.local/bin/`, registers high-resolution application icons into `~/.local/share/icons/`, and creates the desktop entry so Rhystic Tracker appears in your application launcher (**GNOME**, **Pop Launcher**, **Cosmic**, **Rofi**, **Wofi**, **KDE Plasma**).
 
-> **Note:** `install.sh` automatically sets `GDK_BACKEND=x11` in the desktop launcher so the app works correctly on both X11 and Wayland sessions (via XWayland).
+- **In-app updates:** Linux AppImage, Windows NSIS setup and the macOS app bundle update themselves from signed GitHub Releases. Use the update banner (**Update Now**) or **Settings → About & Updates → Check for Updates**. Test Environment builds never update or overwrite production binaries.
+- **X11/Wayland:** the launcher wrapper sets `GDK_BACKEND=x11` and `WEBKIT_DISABLE_COMPOSITING_MODE=1` so the app works on both X11 and Wayland sessions (via XWayland).
+- **Older releases:** if the latest release has no AppImage asset yet, `install.sh` falls back to the legacy tarball automatically.
 
-> **Arch Linux / Omarchy / CachyOS:** Rhystic Tracker is **not currently published on the AUR**. Use the one-line installer above, download the Linux archive from GitHub Releases below, or build from source.
+> **Linux package channels:** Rhystic Tracker is not published in any OS package repository yet. Use the installer/AppImage, direct GitHub Releases downloads, or build from source.
 
 ### Option 2: Manual Download from GitHub Releases
 
-- **Linux (`x86_64`)**:
-  1. Download `rhystic-tracker-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest).
-  2. Extract and run `./install.sh`:
-     ```bash
-     tar -xzf rhystic-tracker-linux-x86_64.tar.gz
-     ./install.sh
-     ```
+- **Linux (`x86_64`) — Auto-Updating AppImage (Recommended):**
+  1. Download `rhystic-tracker-linux-x86_64.AppImage` from [GitHub Releases](https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest) and make it executable (`chmod +x rhystic-tracker-linux-x86_64.AppImage`).
+  2. Run it directly, or use the one-line installer above for desktop integration. In-app updates are supported and replace the AppImage in place.
+  3. **Legacy tarball (manual updates only):** `rhystic-tracker-linux-x86_64.tar.gz` is still published. Extract it and run `./install.sh`; this installs the raw binary and does not auto-update — migrate to the AppImage for one-click updates.
 
 - **macOS (Universal - Apple Silicon & Intel)**:
   1. Download `rhystic-tracker-macos-universal.dmg` from [GitHub Releases](https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest).
   2. Open the `.dmg` and drag **Rhystic Tracker** to your **Applications** folder.
-  3. *First launch Gatekeeper bypass*: Right-click (or Control-click) **Rhystic Tracker** in Applications, select **Open**, and confirm **Open**.
+  3. *First launch Gatekeeper approval*: Right-click (or Control-click) **Rhystic Tracker** in Applications, select **Open**, and confirm **Open** (the app is ad-hoc signed for updates but not notarized yet).
+  4. In-app updates are supported via the signed updater bundle.
 
 - **Windows (`x86_64`)** — *(Community Verified / CI Built)*:
-  1. Download `rhystic-tracker-windows-setup.exe` (or `rhystic-tracker-windows-x86_64.zip`) from [GitHub Releases](https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest).
+  1. Download `rhystic-tracker-windows-setup.exe` (recommended — supports signed in-app updates) or the portable `rhystic-tracker-windows-x86_64.zip` from [GitHub Releases](https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest).
   2. Run the setup installer (or extract the `.zip` archive) and launch `rhystic-tracker.exe`.
+  3. **SmartScreen:** installers are not Authenticode-signed yet, so Windows may show “Unknown publisher” → **More info → Run anyway**.
   > **⚠️ Windows Community Release Note**: Windows binaries are built automatically via GitHub Actions CI from our cross-platform codebase. Since primary development and testing takes place on Linux, Windows releases have not undergone direct local QA. If you discover any bugs or path issues on Windows, please report them on [GitHub Issues](https://github.com/Balthazzahr/Rhystic-Tracker/issues)!
 
 ---

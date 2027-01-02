@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://balthazzahr.github.io/Rhystic-Tracker/sitemap.xml

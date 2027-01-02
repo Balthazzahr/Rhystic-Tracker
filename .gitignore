@@ -1,6 +1,8 @@
 target/
 node_modules/
 dist/
+src-tauri/binaries/
+_site/
 *.db
 *.log
 .env

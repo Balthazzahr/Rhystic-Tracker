@@ -13,6 +13,7 @@ import { listen } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { CardImage } from './CardImage';
 import { APP_VERSION } from '../version';
+import { UpdaterController } from '../hooks/useUpdater';
 import mtgaAvatarCatalog from '../data/mtgaAvatars.json';
 import { GeneralTab, AppearanceTab, ConnectionTab, StorageTab, AboutTab, MTG_COLORS, BG_WINDOWS, SettingsTab } from './settings';
 import { useModalEscape } from '../utils/modalStack';
@@ -28,6 +29,7 @@ interface SettingsViewProps {
   setActiveThemeId: (id: string) => void;
   version?: string;
   isTestEnv?: boolean;
+  updater?: UpdaterController;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ 
@@ -36,6 +38,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   setActiveThemeId,
   version = APP_VERSION,
   isTestEnv = false,
+  updater,
 }) => {
   const accentColor = palette?.accent || '#A855F7';
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
@@ -854,7 +857,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'appearance', label: 'Appearance & Themes', icon: 'ms-ability-party' },
     { id: 'connection', label: 'MTGA Connection', icon: 'ms-ability-adventure' },
     { id: 'storage', label: 'Storage & Database', icon: 'ms-library' },
-    { id: 'about', label: 'About & Legal', icon: 'ms-battle' },
+    { id: 'about', label: 'About & Updates', icon: 'ms-battle' },
   ];
 
   // Search keyword matcher
@@ -903,6 +906,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const matchAboutSummary = matchesSearch(['about', 'version', 'rhystic tracker', 'tauri', 'rust', 'webkit', 'sqlite', 'license', 'open source', 'framework']);
   const matchLegal = matchesSearch(['legal', 'wizards of the coast', 'fan content', 'disclaimer', 'copyright', 'scryfall api', 'attribution', 'policy']);
+  const matchUpdater = matchesSearch(['update', 'updates', 'updater', 'check for updates', 'auto update', 'automatically check', 'update now', 'new version', 'release notes']);
 
   const matchingCount = useMemo(() => {
     if (!q) return 0;
@@ -938,13 +942,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (matchSetCatalog) count++;
     if (matchAboutSummary) count++;
     if (matchLegal) count++;
+    if (matchUpdater) count++;
     return count;
   }, [
     q, matchMinimize, matchAutoSwitch, matchAlwaysOnTop, matchAudioCues, matchExcludeSparky, matchAutoExport,
     matchConfirmDelete, matchAllowDelete, matchStartupTab, matchPersistDashboardPage, matchCardInspectorView, matchSetupWizard, matchThemes, matchGlassOpacity,
     matchManaPipStyle, matchCollectionSort, matchCompactMode, matchDeckFlair, matchBackground,
     matchLogPath, matchLiveSync, matchBo3Sideboard, matchInstallLocations, matchDbStats, matchAutoBackup, matchImageCache,
-    matchCacheQuota, matchCardDbSync, matchSetCatalog, matchAboutSummary, matchLegal
+    matchCacheQuota, matchCardDbSync, matchSetCatalog, matchAboutSummary, matchLegal, matchUpdater
   ]);
 
   const isSearching = q.length > 0;
@@ -1211,14 +1216,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
 
           {/* ========================================================================= */}
-          {/* SECTION: ABOUT & LEGAL                                                   */}
+          {/* SECTION: ABOUT & UPDATES                                                 */}
           {/* ========================================================================= */}
-          {(!isSearching ? activeTab === 'about' : (matchAboutSummary || matchLegal)) && (
+          {(!isSearching ? activeTab === 'about' : (matchAboutSummary || matchLegal || matchUpdater)) && (
             <AboutTab
               isSearching={isSearching}
               matchAboutSummary={matchAboutSummary}
               matchLegal={matchLegal}
+              matchUpdater={matchUpdater}
               version={version}
+              updater={updater}
             />
           )}
 

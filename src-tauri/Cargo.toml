@@ -1,7 +1,7 @@
 [package]
 name = "rhystic-tracker"
 default-run = "rhystic-tracker"
-version = "2.4.1"
+version = "2.5.0"
 description = "Rhystic Tracker Tauri Desktop Application"
 authors = ["Dave Pople"]
 edition = "2021"
@@ -23,6 +23,8 @@ chrono = { version = "0.4", features = ["serde"] }
 sqlx = { version = "0.7", features = ["runtime-tokio-native-tls", "sqlite", "chrono"] }
 dirs = "5.0"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = { version = "0.18", features = ["v3_24"] }

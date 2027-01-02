@@ -1,6 +1,6 @@
 # Rhystic Tracker — Official User Manual & Setup Guide
 
-Welcome to the official manual for **Rhystic Tracker v2.4.1**. This guide covers how Rhystic Tracker works under the hood, how to install and configure it on Linux, macOS, or Windows, and how to use every workspace and feature — including the rebuilt **Card Inspector** with Draft Analytics and Combat & Play Stats, **Smart fold defaults**, the **17Lands Dataset Browser**, the **Ranked Ladder season time axis**, and all v2.3 visual customization features.
+Welcome to the official manual for **Rhystic Tracker v2.5.0**. This guide covers how Rhystic Tracker works under the hood, how to install/update it on Linux, macOS, or Windows, and how to use every workspace and feature — including **single-click signed in-app updates**, the auto-updating Linux **AppImage**, the rebuilt **Card Inspector** with Draft Analytics and Combat & Play Stats, **Smart fold defaults**, the **17Lands Dataset Browser**, the **Ranked Ladder season time axis**, and Live Library Sync.
 
 > **Screenshot note:** Every screenshot in this manual is an exact **1920×1080** capture from the production app. The **Card Inspector — Full View** screenshot is from **v2.4.0**; the remaining workspace showcase retains the approved **v2.3.0** capture baseline. Opponent names are blurred for privacy. Draft and Live Match HUD show their current empty/idle states with clarity watermarks.
 
@@ -136,21 +136,32 @@ On fresh installations (or when the card database is empty), a 3-step setup guid
 
 ## 5. Installation, Updates & Launchers
 
-### One-Line Installer (Recommended — Linux)
+The official homepage is **[balthazzahr.github.io/Rhystic-Tracker](https://balthazzahr.github.io/Rhystic-Tracker/)** with OS-specific downloads, screenshots, FAQ, legal notices, and a **Community Q&A** page powered by GitHub Discussions (ask questions, share ideas, mark accepted answers).
+
+### One-Line Installer (Recommended — Linux AppImage, Auto-Updating)
 ```bash
-curl -sSL https://raw.githubusercontent.com/Balthazzahr/Rhystic-Tracker/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Balthazzahr/Rhystic-Tracker/main/install.sh | bash
 ```
 (or `wget -qO- https://raw.githubusercontent.com/Balthazzahr/Rhystic-Tracker/main/install.sh | bash`)
 
-The installer copies `rhystic-tracker` (and `rhystic-memread` on Linux) to `~/.local/bin/`, installs icons into `~/.local/share/icons/hicolor/512x512/apps/`, creates an XDG desktop entry with `GDK_BACKEND=x11` and `WEBKIT_DISABLE_COMPOSITING_MODE=1`, and refreshes desktop/icon caches.
+On Linux the installer downloads the latest release **AppImage** (`rhystic-tracker-linux-x86_64.AppImage`) to `~/.local/bin/rhystic-tracker.AppImage`, creates a `rhystic-tracker` launcher wrapper in `~/.local/bin/` (sets `GDK_BACKEND=x11`, `WEBKIT_DISABLE_COMPOSITING_MODE=1`, `WEBKIT_DISABLE_DMABUF_RENDERER=1`, `RHYSTIC_ENV=production`), installs icons into `~/.local/share/icons/hicolor/512x512/apps/`, creates an XDG desktop entry, and refreshes desktop/icon caches. The `rhystic-memread` helper is bundled inside the AppImage. If the latest release has no AppImage yet, the installer falls back to the legacy tarball.
 
-### Arch Linux / Omarchy
-Rhystic Tracker is **not currently published on the AUR**. Use the one-line installer above, download the Linux archive from GitHub Releases below, or build from source.
+### In-App Updates (Linux AppImage · macOS · Windows NSIS)
+- **Automatic check:** production installs check signed GitHub Releases shortly after launch (when **Automatically check for updates on launch** is enabled, default ON) and show a dismissible banner when a newer version exists. Offline checks fail silently.
+- **One-click update:** click **Update Now** in the banner (or **Settings → About & Updates → Check for Updates**). The app downloads with live progress, verifies the Tauri Minisign signature, installs, and restarts into the new version. Your database and settings are preserved.
+- **Live match safety:** if a live match is active, the update downloads but **Install & Restart** stays locked until the match ends. Rhystic Tracker never force-restarts mid-match.
+- **Settings → About & Updates:** shows current version, update status (checking / up to date / available / downloading / ready / installing / restarting), actionable errors (offline, timeout, missing manifest, invalid signature, permission denied), the auto-check toggle, release notes and website links.
+- **Test Environment isolation:** update download/install is hard-disabled in Test Environment (`./launch-test.sh`) and debug builds; Settings → About shows “Updates are disabled in Test Environment”. Test builds can never replace your production installation.
+- **Manual updates:** the legacy Linux tarball and portable Windows ZIP do not auto-update; download a newer release manually or switch to the AppImage/NSIS installer.
+
+### Linux Package Channels
+Rhystic Tracker is not published in any OS package repository yet. Use the one-line installer/AppImage, GitHub Releases downloads, or build from source.
 
 ### Manual GitHub Release Downloads
-- **Linux (`x86_64`)**: download `rhystic-tracker-linux-x86_64.tar.gz`, extract, and run `./install.sh`.
-- **macOS (Universal — Apple Silicon & Intel)**: open `rhystic-tracker-macos-universal.dmg`, drag **Rhystic Tracker** into **Applications**. On first launch, right-click (Control-click) the app → **Open** → confirm **Open** (or use **System Settings → Privacy & Security → Open Anyway**, or `xattr -d com.apple.quarantine "/Applications/Rhystic Tracker.app"`).
-- **Windows (`x86_64`)**: run `rhystic-tracker-windows-setup.exe` (or extract `rhystic-tracker-windows-x86_64.zip`) and launch `rhystic-tracker.exe`. Windows builds are compiled automatically via GitHub Actions CI; report any issues on GitHub Issues.
+- **Linux (`x86_64`) — AppImage (recommended, auto-updating):** download `rhystic-tracker-linux-x86_64.AppImage`, run `chmod +x` and launch it, or use the one-line installer for full desktop integration.
+- **Linux (`x86_64`) — legacy tarball (manual updates only):** download `rhystic-tracker-linux-x86_64.tar.gz`, extract, and run `./install.sh`. Installs `~/.local/bin/rhystic-tracker` and `rhystic-memread` without auto-updates.
+- **macOS (Universal — Apple Silicon & Intel):** open `rhystic-tracker-macos-universal.dmg`, drag **Rhystic Tracker** into **Applications**. On first launch, right-click (Control-click) the app → **Open** → confirm **Open** (or use **System Settings → Privacy & Security → Open Anyway**, or `xattr -d com.apple.quarantine "/Applications/Rhystic Tracker.app"`). The bundle is ad-hoc signed for in-app updates but not notarized yet.
+- **Windows (`x86_64`):** run `rhystic-tracker-windows-setup.exe` (supports signed in-app updates) or extract the portable `rhystic-tracker-windows-x86_64.zip`, then launch `rhystic-tracker.exe`. Unsigned installers may show SmartScreen “Unknown publisher” → **More info → Run anyway**. Windows builds are compiled automatically via GitHub Actions CI; report any issues on GitHub Issues.
 
 ### Build from Source
 Install Node.js 18+, Rust, and the Tauri v2 platform dependencies (Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `build-essential`, `libssl-dev`, `libxdo-dev`), then:
@@ -170,9 +181,10 @@ GDK_BACKEND=x11 rhystic-tracker
 
 ### Uninstall
 ```bash
-rm ~/.local/bin/rhystic-tracker ~/.local/bin/rhystic-memread \
-   ~/.local/share/applications/rhystic-tracker.desktop \
-   ~/.local/share/icons/hicolor/512x512/apps/rhystic-tracker.png
+rm -f ~/.local/bin/rhystic-tracker ~/.local/bin/rhystic-tracker.AppImage \
+      ~/.local/bin/rhystic-memread \
+      ~/.local/share/applications/rhystic-tracker.desktop \
+      ~/.local/share/icons/hicolor/512x512/apps/rhystic-tracker.png
 ```
 Your data in `~/.config/rhystic-tracker/rhystic.db` is preserved; delete it separately if desired.
 
@@ -572,7 +584,7 @@ During an active match you get:
 
 **Overlay callouts:**
 1. **Search settings** — filter every setting live across all tabs by keyword.
-2. **Category tabs** — jump between General & Behavior, Appearance & Themes, MTGA Connection, Storage & Database, and About & Legal.
+2. **Category tabs** — jump between General & Behavior, Appearance & Themes, MTGA Connection, Storage & Database, and About & Updates.
 3. **Sections & rows** — grouped settings with clear descriptions and section labels (e.g. Application Behavior, Automated Data Export, Startup & Navigation).
 4. **Switch controls** — square on/off toggles for each behavior.
 
@@ -602,7 +614,8 @@ During an active match you get:
 - MTGA card universe sync, Scryfall set metadata updater, **Synchronize Cosmetics** asset cache controls (Avatars, card sleeves, companions, stickers/emotes, card style art).
 - Automated weekly database backups toggle.
 
-#### About & Legal
+#### About & Updates
+- Software Updates center: current version, Check for Updates, automatic launch-check toggle, download/install status, release notes and website links. Updates are disabled in Test Environment.
 - Version/engine details, Wizards of the Coast Fan Content Policy disclaimer, Scryfall attribution and 17Lands CC BY 4.0 data attribution.
 
 ---

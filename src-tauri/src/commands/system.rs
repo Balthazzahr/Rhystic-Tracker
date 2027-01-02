@@ -1049,6 +1049,7 @@ pub fn is_allowed_external_url(url: &str) -> bool {
     let trimmed = url.trim();
     const ALLOWED_PREFIXES: &[&str] = &[
         "https://github.com/Balthazzahr/Rhystic-Tracker",
+        "https://balthazzahr.github.io/Rhystic-Tracker",
         "https://www.17lands.com",
         "https://creativecommons.org/licenses/by/4.0",
         "https://scryfall.com",
@@ -1094,6 +1095,7 @@ mod external_url_tests {
         assert!(is_allowed_external_url("https://github.com/Balthazzahr/Rhystic-Tracker/issues"));
         assert!(is_allowed_external_url("https://github.com/Balthazzahr/Rhystic-Tracker/issues/new"));
         assert!(is_allowed_external_url("https://github.com/Balthazzahr/Rhystic-Tracker/pulls"));
+        assert!(is_allowed_external_url("https://balthazzahr.github.io/Rhystic-Tracker/"));
         assert!(is_allowed_external_url("https://www.17lands.com/public_datasets"));
         assert!(is_allowed_external_url("https://creativecommons.org/licenses/by/4.0/"));
         assert!(is_allowed_external_url("https://scryfall.com/card/trk/1/xindri-surveyors"));

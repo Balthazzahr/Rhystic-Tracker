@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Rhystic Tracker — Linux & Arch / Omarchy Desktop Installer
+# Rhystic Tracker — Linux Installer (AppImage primary, legacy tarball fallback)
 # ==============================================================================
 set -e
 
@@ -12,9 +12,11 @@ REPO="Balthazzahr/Rhystic-Tracker"
 INSTALL_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
 ICON_DIR="$HOME/.local/share/icons/hicolor/512x512/apps"
+APPIMAGE_NAME="$EXEC_NAME.AppImage"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || echo "")"
 TEMP_DIR=""
+INSTALL_MODE="appimage" # "appimage" | "legacy-binary"
 
 cleanup() {
     if [ -n "$TEMP_DIR" ] && [ -d "$TEMP_DIR" ]; then
@@ -30,27 +32,11 @@ mkdir -p "$INSTALL_DIR"
 mkdir -p "$DESKTOP_DIR"
 mkdir -p "$ICON_DIR"
 
-# 2. Locate binary or AppImage
-BIN_SOURCE=""
-if [ -n "$SCRIPT_DIR" ]; then
-    if [ -f "$SCRIPT_DIR/src-tauri/target/release/$EXEC_NAME" ]; then
-        BIN_SOURCE="$SCRIPT_DIR/src-tauri/target/release/$EXEC_NAME"
-    elif [ -f "$SCRIPT_DIR/$EXEC_NAME" ]; then
-        BIN_SOURCE="$SCRIPT_DIR/$EXEC_NAME"
-    elif [ -f "$SCRIPT_DIR/${EXEC_NAME}-x86_64-linux" ]; then
-        BIN_SOURCE="$SCRIPT_DIR/${EXEC_NAME}-x86_64-linux"
-    elif [ -f "$SCRIPT_DIR/${EXEC_NAME}-aarch64-linux" ]; then
-        BIN_SOURCE="$SCRIPT_DIR/${EXEC_NAME}-aarch64-linux"
-    elif ls "$SCRIPT_DIR"/src-tauri/target/release/bundle/appimage/*.AppImage 1> /dev/null 2>&1; then
-        BIN_SOURCE="$(ls "$SCRIPT_DIR"/src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)"
+DOWNLOAD_CMD=""
+detect_download_cmd() {
+    if [ -n "$DOWNLOAD_CMD" ]; then
+        return 0
     fi
-fi
-
-# If no local binary is found, auto-download the latest release package from GitHub
-if [ -z "$BIN_SOURCE" ]; then
-    echo "  -> No local binary found. Fetching latest release from GitHub ($REPO)..."
-    
-    DOWNLOAD_CMD=""
     if command -v curl >/dev/null 2>&1; then
         DOWNLOAD_CMD="curl"
     elif command -v wget >/dev/null 2>&1; then
@@ -59,57 +45,129 @@ if [ -z "$BIN_SOURCE" ]; then
         echo "❌ Error: Neither 'curl' nor 'wget' was found on your system."
         exit 1
     fi
+}
 
-    # Query GitHub API for latest release tarball URL
+fetch_url() {
+    local url="$1"
+    local dest="$2"
+    detect_download_cmd
     if [ "$DOWNLOAD_CMD" = "curl" ]; then
-        RELEASE_JSON=$(curl -s "https://api.github.com/repos/$REPO/releases/latest")
+        curl -sSL "$url" -o "$dest"
     else
-        RELEASE_JSON=$(wget -qO- "https://api.github.com/repos/$REPO/releases/latest")
+        wget -qO "$dest" "$url"
     fi
+}
 
-    TARBALL_URL=$(echo "$RELEASE_JSON" | grep -o 'https://github.com/'"$REPO"'/releases/download/[^"]*\.tar\.gz' | head -n 1 || true)
+fetch_text() {
+    local url="$1"
+    detect_download_cmd
+    if [ "$DOWNLOAD_CMD" = "curl" ]; then
+        curl -s "$url"
+    else
+        wget -qO- "$url"
+    fi
+}
 
-    if [ -z "$TARBALL_URL" ]; then
-        echo "❌ Error: Could not determine latest release download URL."
-        echo "   Please check https://github.com/$REPO/releases/latest"
+# 2. Locate a local AppImage, local binary, or download from GitHub Releases
+BIN_SOURCE=""
+APPIMAGE_SOURCE=""
+if [ -n "$SCRIPT_DIR" ]; then
+    if ls "$SCRIPT_DIR"/src-tauri/target/release/bundle/appimage/*.AppImage 1> /dev/null 2>&1; then
+        APPIMAGE_SOURCE="$(ls "$SCRIPT_DIR"/src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)"
+    elif [ -f "$SCRIPT_DIR/rhystic-tracker-linux-x86_64.AppImage" ]; then
+        APPIMAGE_SOURCE="$SCRIPT_DIR/rhystic-tracker-linux-x86_64.AppImage"
+    elif ls "$SCRIPT_DIR"/*.AppImage 1> /dev/null 2>&1; then
+        APPIMAGE_SOURCE="$(ls "$SCRIPT_DIR"/*.AppImage | head -n 1)"
+    elif [ -f "$SCRIPT_DIR/src-tauri/target/release/$EXEC_NAME" ]; then
+        INSTALL_MODE="legacy-binary"
+        BIN_SOURCE="$SCRIPT_DIR/src-tauri/target/release/$EXEC_NAME"
+    elif [ -f "$SCRIPT_DIR/$EXEC_NAME" ]; then
+        INSTALL_MODE="legacy-binary"
+        BIN_SOURCE="$SCRIPT_DIR/$EXEC_NAME"
+    elif [ -f "$SCRIPT_DIR/${EXEC_NAME}-x86_64-linux" ]; then
+        INSTALL_MODE="legacy-binary"
+        BIN_SOURCE="$SCRIPT_DIR/${EXEC_NAME}-x86_64-linux"
+    elif [ -f "$SCRIPT_DIR/${EXEC_NAME}-aarch64-linux" ]; then
+        INSTALL_MODE="legacy-binary"
+        BIN_SOURCE="$SCRIPT_DIR/${EXEC_NAME}-aarch64-linux"
+    fi
+fi
+
+if [ -z "$APPIMAGE_SOURCE" ] && [ -z "$BIN_SOURCE" ]; then
+    echo "  -> No local build found. Fetching latest release from GitHub ($REPO)..."
+
+    RELEASE_JSON="$(fetch_text "https://api.github.com/repos/$REPO/releases/latest")"
+    APPIMAGE_URL="$(echo "$RELEASE_JSON" | grep -o 'https://github.com/'"$REPO"'/releases/download/[^"]*rhystic-tracker-linux-x86_64\.AppImage' | head -n 1 || true)"
+
+    if [ -n "$APPIMAGE_URL" ]; then
+        echo "  -> Downloading AppImage: $APPIMAGE_URL"
+        TEMP_DIR=$(mktemp -d)
+        fetch_url "$APPIMAGE_URL" "$TEMP_DIR/$APPIMAGE_NAME"
+        APPIMAGE_SOURCE="$TEMP_DIR/$APPIMAGE_NAME"
+    else
+        # Older releases (pre-v2.5.0) do not ship an AppImage yet; fall back to
+        # the raw tarball (manual updates only).
+        echo "  ⚠  Latest release has no AppImage asset; falling back to the legacy tarball (manual updates only)."
+        TARBALL_URL="$(echo "$RELEASE_JSON" | grep -o 'https://github.com/'"$REPO"'/releases/download/[^"]*\.tar\.gz' | head -n 1 || true)"
+        if [ -z "$TARBALL_URL" ]; then
+            echo "❌ Error: Could not determine latest release download URL."
+            echo "   Please check https://github.com/$REPO/releases/latest"
+            exit 1
+        fi
+        echo "  -> Downloading: $TARBALL_URL"
+        TEMP_DIR=$(mktemp -d)
+        fetch_url "$TARBALL_URL" "$TEMP_DIR/release.tar.gz"
+        echo "  -> Extracting release package..."
+        tar -xzf "$TEMP_DIR/release.tar.gz" -C "$TEMP_DIR"
+        EXTRACTED_BIN=$(find "$TEMP_DIR" -type f \( -name "$EXEC_NAME" -o -name "${EXEC_NAME}-x86_64-linux" -o -name "${EXEC_NAME}-aarch64-linux" \) | head -n 1)
+        if [ -n "$EXTRACTED_BIN" ]; then
+            INSTALL_MODE="legacy-binary"
+            BIN_SOURCE="$EXTRACTED_BIN"
+        fi
+    fi
+fi
+
+if [ "$INSTALL_MODE" = "appimage" ]; then
+    if [ -z "$APPIMAGE_SOURCE" ] || [ ! -f "$APPIMAGE_SOURCE" ]; then
+        echo "❌ Error: Could not locate or download Rhystic Tracker AppImage."
         exit 1
     fi
 
-    echo "  -> Downloading: $TARBALL_URL"
-    TEMP_DIR=$(mktemp -d)
-    
-    if [ "$DOWNLOAD_CMD" = "curl" ]; then
-        curl -sSL "$TARBALL_URL" -o "$TEMP_DIR/release.tar.gz"
-    else
-        wget -qO "$TEMP_DIR/release.tar.gz" "$TARBALL_URL"
+    echo "  -> Installing AppImage to $INSTALL_DIR/$APPIMAGE_NAME"
+    cp -f "$APPIMAGE_SOURCE" "$INSTALL_DIR/$APPIMAGE_NAME"
+    chmod +x "$INSTALL_DIR/$APPIMAGE_NAME"
+
+    # CLI wrapper: keeps the familiar `rhystic-tracker` command while launching
+    # the auto-updating AppImage with the correct environment.
+    echo "  -> Installing launcher command $INSTALL_DIR/$EXEC_NAME"
+    cat <<EOF > "$INSTALL_DIR/$EXEC_NAME"
+#!/usr/bin/env bash
+export GDK_BACKEND=x11
+export WEBKIT_DISABLE_COMPOSITING_MODE=1
+export WEBKIT_DISABLE_DMABUF_RENDERER=1
+export RHYSTIC_ENV=production
+exec "$INSTALL_DIR/$APPIMAGE_NAME" "\$@"
+EOF
+    chmod +x "$INSTALL_DIR/$EXEC_NAME"
+else
+    if [ -z "$BIN_SOURCE" ]; then
+        echo "❌ Error: Could not locate or download Rhystic Tracker binary."
+        exit 1
     fi
 
-    echo "  -> Extracting release package..."
-    tar -xzf "$TEMP_DIR/release.tar.gz" -C "$TEMP_DIR"
-
-    # Search inside extracted directory for the binary
-    EXTRACTED_BIN=$(find "$TEMP_DIR" -type f \( -name "$EXEC_NAME" -o -name "${EXEC_NAME}-x86_64-linux" -o -name "${EXEC_NAME}-aarch64-linux" \) | head -n 1)
-    if [ -n "$EXTRACTED_BIN" ]; then
-        BIN_SOURCE="$EXTRACTED_BIN"
-    fi
+    echo "  -> Installing legacy binary to $INSTALL_DIR/$EXEC_NAME (manual updates only)"
+    cp -f "$BIN_SOURCE" "$INSTALL_DIR/$EXEC_NAME"
+    chmod +x "$INSTALL_DIR/$EXEC_NAME"
 fi
 
-if [ -z "$BIN_SOURCE" ]; then
-    echo "❌ Error: Could not locate or download Rhystic Tracker binary."
-    exit 1
-fi
-
-echo "  -> Installing binary to $INSTALL_DIR/$EXEC_NAME"
-cp -f "$BIN_SOURCE" "$INSTALL_DIR/$EXEC_NAME"
-chmod +x "$INSTALL_DIR/$EXEC_NAME"
-
-# Optional read-only memory helper for Live Library Sync. Lives next to the
-# main binary; without CAP_SYS_PTRACE it still works on direct-read setups.
+# Optional read-only memory helper for Live Library Sync. The AppImage bundles
+# its own sidecar helper; this also installs it next to legacy tarball binaries
+# or when building locally from the repository.
 HELPER_SOURCE=""
 if [ -n "$SCRIPT_DIR" ]; then
     if [ -f "$SCRIPT_DIR/src-tauri/target/release/rhystic-memread" ]; then
         HELPER_SOURCE="$SCRIPT_DIR/src-tauri/target/release/rhystic-memread"
-    elif [ -f "$(dirname "$BIN_SOURCE")/rhystic-memread" ]; then
+    elif [ -n "$BIN_SOURCE" ] && [ -f "$(dirname "$BIN_SOURCE")/rhystic-memread" ]; then
         HELPER_SOURCE="$(dirname "$BIN_SOURCE")/rhystic-memread"
     fi
 fi
@@ -121,9 +179,11 @@ if [ -n "$HELPER_SOURCE" ] && [ -f "$HELPER_SOURCE" ]; then
     cp -f "$HELPER_SOURCE" "$INSTALL_DIR/rhystic-memread"
     chmod +x "$INSTALL_DIR/rhystic-memread"
     echo "     Optional (only if direct memory read is denied): sudo setcap cap_sys_ptrace+ep $INSTALL_DIR/rhystic-memread"
+elif [ "$INSTALL_MODE" = "appimage" ]; then
+    echo "  -> Live Library Sync helper is bundled inside the AppImage."
 fi
 
-# Install helper scripts (e.g. avatar extractor) if present
+# Install helper scripts (e.g. avatar extractor) if present locally
 SCRIPT_SOURCE=""
 if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/src-tauri/scripts/extract_mtga_avatars.py" ]; then
     SCRIPT_SOURCE="$SCRIPT_DIR/src-tauri/scripts/extract_mtga_avatars.py"
@@ -176,12 +236,18 @@ fi
 DESKTOP_FILE="$DESKTOP_DIR/$EXEC_NAME.desktop"
 echo "  -> Creating desktop launcher: $DESKTOP_FILE"
 
+if [ "$INSTALL_MODE" = "appimage" ]; then
+    EXEC_LINE="Exec=$INSTALL_DIR/$EXEC_NAME"
+else
+    EXEC_LINE="Exec=env GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 RHYSTIC_ENV=production $INSTALL_DIR/$EXEC_NAME"
+fi
+
 cat <<EOF > "$DESKTOP_FILE"
 [Desktop Entry]
 Name=$APP_NAME
 GenericName=MTG Arena Tracker
 Comment=Real-time MTGA match tracking and deck analysis companion
-Exec=env GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 RHYSTIC_ENV=production $INSTALL_DIR/$EXEC_NAME
+$EXEC_LINE
 Icon=$ICON_NAME
 Terminal=false
 Type=Application
@@ -201,10 +267,19 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
 fi
 
 echo "✅ $APP_NAME successfully installed!"
-echo "   Binary:  $INSTALL_DIR/$EXEC_NAME"
-echo "   Desktop: $DESKTOP_FILE"
+if [ "$INSTALL_MODE" = "appimage" ]; then
+    echo "   AppImage: $INSTALL_DIR/$APPIMAGE_NAME (auto-updates in-app)"
+    echo "   Command:  $INSTALL_DIR/$EXEC_NAME"
+else
+    echo "   Binary:   $INSTALL_DIR/$EXEC_NAME (manual updates only; AppImage recommended)"
+fi
+echo "   Desktop:  $DESKTOP_FILE"
 echo ""
 echo "You can now launch '$APP_NAME' from your application menu (Rofi, Wofi, GNOME, KDE, etc.) or run 'rhystic-tracker'."
 echo ""
 echo "To uninstall, run:"
-echo "   rm $INSTALL_DIR/$EXEC_NAME $DESKTOP_DIR/$EXEC_NAME.desktop $ICON_DIR/$ICON_NAME.png"
+if [ "$INSTALL_MODE" = "appimage" ]; then
+    echo "   rm $INSTALL_DIR/$APPIMAGE_NAME $INSTALL_DIR/$EXEC_NAME $DESKTOP_DIR/$EXEC_NAME.desktop $ICON_DIR/$ICON_NAME.png"
+else
+    echo "   rm $INSTALL_DIR/$EXEC_NAME $DESKTOP_DIR/$EXEC_NAME.desktop $ICON_DIR/$ICON_NAME.png"
+fi

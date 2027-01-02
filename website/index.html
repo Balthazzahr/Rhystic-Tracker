@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="en" data-theme="blue" data-frame="classic">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rhystic Tracker — Local-First MTG Arena Companion</title>
+  <meta name="description" content="Open-source, local-first Magic: The Gathering Arena companion for Linux, macOS, and Windows. Match logs, Card Inspector, Draft Helper with 17Lands data, Packs &amp; Rewards, Live Library Sync, and Leaderboards in one local SQLite database.">
+  <meta name="theme-color" content="#0F1317">
+  <link rel="canonical" href="https://balthazzahr.github.io/Rhystic-Tracker/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rhystic Tracker">
+  <meta property="og:title" content="Rhystic Tracker — Local-First MTG Arena Companion">
+  <meta property="og:description" content="Local SQLite match tracking, Card Inspector, Draft Helper, Packs &amp; Rewards, and Leaderboards for MTG Arena. No account, no telemetry.">
+  <meta property="og:url" content="https://balthazzahr.github.io/Rhystic-Tracker/">
+  <meta property="og:image" content="https://balthazzahr.github.io/Rhystic-Tracker/screenshots/dashboard.png">
+  <meta property="og:image:width" content="1920">
+  <meta property="og:image:height" content="1080">
+  <meta property="og:image:alt" content="Rhystic Tracker dashboard showing match records, win-rate trend, and format distribution">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Rhystic Tracker — Local-First MTG Arena Companion">
+  <meta name="twitter:description" content="Open-source MTGA companion for Linux, macOS, and Windows. Local SQLite analytics, Draft Helper, Card Inspector, and Packs &amp; Rewards.">
+  <meta name="twitter:image" content="https://balthazzahr.github.io/Rhystic-Tracker/screenshots/dashboard.png">
+  <link rel="icon" type="image/svg+xml" href="assets/RhysticTrackerICON.svg">
+  <link rel="apple-touch-icon" href="assets/icon-128.png">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rt_theme');
+        var f = localStorage.getItem('rt_frame');
+        var themes = { white: 1, blue: 1, black: 1, red: 1, green: 1 };
+        var frames = { classic: 1, modern: 1 };
+        if (themes[t]) document.documentElement.setAttribute('data-theme', t);
+        if (frames[f]) document.documentElement.setAttribute('data-frame', f);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Rhystic Tracker",
+    "operatingSystem": "Linux, macOS, Windows",
+    "applicationCategory": "GameApplication",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "url": "https://balthazzahr.github.io/Rhystic-Tracker/",
+    "downloadUrl": "https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest",
+    "description": "Local-first, open-source Magic: The Gathering Arena match tracker, Card Inspector, and Draft Helper.",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+</head>
+<body>
+  <div class="rt-frame-bg" aria-hidden="true"></div>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- SHARED REUSABLE SVG GLYPHS -->
+  <svg xmlns="http://www.w3.org/2000/svg" hidden style="display:none;position:absolute;width:0;height:0;">
+    <symbol id="glyph-pack" viewBox="0 0 24 24">
+      <path fill-rule="evenodd" clip-rule="evenodd" fill="currentColor" d="M5 3.5L6.75 1.5L8.5 3.5L10.25 1.5L12 3.5L13.75 1.5L15.5 3.5L17.25 1.5L19 3.5V20.5L17.25 22.5L15.5 20.5L13.75 22.5L12 20.5L10.25 22.5L8.5 20.5L6.75 22.5L5 20.5V3.5ZM6.5 6.2H17.5V5.1H6.5V6.2ZM6.5 18.9H17.5V17.8H6.5V18.9ZM12 8.2L13.15 10.85L15.8 12L13.15 13.15L12 15.8L10.85 13.15L8.2 12L10.85 10.85L12 8.2Z"/>
+    </symbol>
+    <symbol id="glyph-draft" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M3 2.5H12.5V5H6.5V15.5H3V2.5Z"/>
+      <path fill="currentColor" d="M7.5 6H17V8.5H11V19H7.5V6Z"/>
+      <path fill-rule="evenodd" clip-rule="evenodd" fill="currentColor" d="M12 9.5H21.5V22H12V9.5ZM13.7 11.2V16.2H19.8V11.2H13.7Z"/>
+    </symbol>
+    <symbol id="pip-w" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="50" fill="#E8E2CC"/>
+      <path fill="#0D0F0F" d="M97.691 57.064c-6.561-3.699-10.768-5.551-12.617-5.551-1.344 0-2.395 1.032-3.154 3.092-.758 2.063-2.27 3.09-4.541 3.09-.926 0-2.818-.336-5.678-1.008-1.598 2.44-2.398 3.996-2.398 4.668 0 .926.689 2.016 2.064 3.281 1.375 1.262 2.535 1.891 3.482 1.891.602 0 1.416-.125 2.449-.379 1.031-.25 1.721-.377 2.064-.377 1.033 0 1.547 1.893 1.547 5.678 0 3.617-.84 9.168-2.523 16.654-2.188-8.58-4.5-12.871-6.938-12.871-.338 0-1.031.252-2.082.76-1.053.502-1.83.754-2.334.754-2.438 0-4.625-2.227-6.561-6.688-3.869.59-5.805 2.567-5.805 5.934 0 1.684.777 3.027 2.336 4.035 1.553 1.008 2.334 1.727 2.334 2.145 0 2.273-3.324 5.764-9.969 10.473-3.531 2.523-5.973 4.289-7.316 5.297 1.174-1.512 2.352-3.487 3.533-5.928 1.344-2.775 2.018-4.92 2.018-6.436 0-.84-.967-2.02-2.902-3.533-1.936-1.512-2.9-3.111-2.9-4.793 0-1.428.502-3.193 1.512-5.299-1.094-1.262-2.395-1.895-3.91-1.895-3.365 0-5.045 1.096-5.045 3.28v3.406c.082 2.776-2.02 4.164-6.311 4.164-3.279 0-8.791-.759-16.527-2.271 8.748-2.188 13.121-4.711 13.121-7.57 0 .336-.168-.672-.504-3.028-.338-2.604 1.514-4.961 5.551-7.063-.758-3.867-2.773-5.806-6.057-5.806-.504 0-1.432.884-2.775 2.647-1.346 1.771-2.607 2.652-3.783 2.652-2.02 0-4.629-2.186-7.822-6.563-1.516-2.184-3.83-5.424-6.941-9.715 1.934 1.012 3.869 2.02 5.805 3.031 2.523 1.176 4.541 1.766 6.057 1.766 1.178 0 2.334-1.031 3.469-3.092 1.135-2.061 2.629-3.092 4.479-3.092.254 0 1.936.504 5.047 1.516 1.596-2.439 2.398-4.248 2.398-5.426 0-1.01-.611-2.166-1.83-3.471-1.221-1.303-2.334-1.955-3.344-1.955-.422 0-1.072.125-1.957.379-.881.252-1.533.379-1.953.379-1.516 0-2.273-1.893-2.273-5.678 0-1.01.969-6.77 2.904-17.285-.086 1.26.461 3.617 1.639 7.064 1.43 4.207 3.111 6.309 5.049 6.309.334 0 1.008-.252 2.018-.758 1.008-.504 1.807-.754 2.396-.754 1.934 0 3.531 1.094 4.795 3.277l1.893 3.406c1.766 0 3.238-.629 4.414-1.891 1.178-1.262 1.768-2.777 1.768-4.543 0-1.85-.777-3.26-2.334-4.227-1.559-.967-2.336-1.703-2.336-2.207 0-1.768 2.777-4.752 8.328-8.958 4.457-3.363 7.359-5.34 8.707-5.93-3.617 4.879-5.426 8.451-5.426 10.724 0 1.178.713 2.441 2.145 3.785 1.766 1.598 2.775 2.734 3.027 3.406.84 1.938.756 4.586-.252 7.949 2.271 1.6 3.994 2.396 5.174 2.396 2.436 0 3.658-1.264 3.658-3.785 0-.252-.105-1.051-.314-2.396-.213-1.344-.273-2.102-.191-2.271.336-1.178 2.65-1.768 6.939-1.768 2.691 0 8.283.758 16.781 2.273-1.852.504-4.627 1.26-8.326 2.27-3.365 1.01-5.049 2.145-5.049 3.406 0 .59.209 1.598.631 3.027.42 1.432.633 2.48.633 3.156 0 1.176-.758 2.27-2.271 3.277l-4.291 3.031c1.01 1.852 1.682 2.945 2.02 3.279.84 1.008 1.975 1.514 3.406 1.514 1.01 0 1.934-.883 2.775-2.648.84-1.768 2.188-2.65 4.037-2.65 2.27 0 4.838 2.104 7.697 6.311 1.593 2.36 4.075 5.933 7.44 10.727z"/>
+    </symbol>
+    <symbol id="pip-u" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="50" fill="#4A7FA3"/>
+      <path fill="#0D0F0F" d="M67.488 83.719c-4.787 4.871-10.684 7.307-17.688 7.307-7.861 0-14.098-2.69-18.711-8.073-4.359-5.127-6.537-11.662-6.537-19.606 0-8.543 3.717-18.286 11.15-29.224 6.064-8.969 13.199-16.83 21.402-23.58-1.197 5.469-1.793 9.355-1.793 11.662 0 5.299 1.664 10.467 4.996 15.508 4.102 5.98 7.219 10.426 9.357 13.328 3.332 5.043 4.998 9.955 4.998 14.737.002 7.093-2.391 13.074-7.174 17.941z"/>
+    </symbol>
+    <symbol id="pip-b" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="50" fill="#A39AA8"/>
+      <path fill="#0D0F0F" d="M90.695 48.14c0 5.463-2.008 9.189-6.02 11.175-1.172.58-4.85 1.365-11.037 2.36-4.012.663-6.018 2.194-6.018 4.592v10.058c0 .418.125 1.698.375 3.85l.377 3.975c0 1.242-.293 3.273-.879 6.085-1.588.33-3.428.702-5.518 1.12-.67-2.486-1.004-4.182-1.004-5.095 0-.411.105-1.034.313-1.863.207-.826.316-1.447.316-1.864 0-.575-.52-2.191-1.559-4.839h-1.945c-.258.414-.344.952-.26 1.613.334 1.408.459 2.607.377 3.6a282.655 282.655 0 0 1-5.895 3.974c-.586-.164-.793-.247-.629-.247v-8.816c-.164-.412-.584-.575-1.254-.497h-1.504l-1.504 11.67c-1.174.083-2.592.083-4.264 0-.588-2.73-1.631-6.785-3.135-12.167h-1.004c-.922 2.9-1.422 4.474-1.506 4.722 0 .33.104.97.314 1.922.207.953.313 1.593.313 1.924 0 .248-.084.868-.25 1.862l-.377 2.98a.862.862 0 0 1-.627.248c-2.508 0-4.182-.62-5.016-1.86-.836-1.244-1.172-2.982-1.004-5.219l1.004-14.898c0-.25.082-.58.25-.994.164-.414.25-.704.25-.868 0-.664-.711-1.989-2.131-3.975-.248-.08-1.549-.373-3.887-.87-1.424-.33-4.225-.909-8.402-1.739-5.771-1.073-8.654-5.668-8.654-13.782 0-12.086 5.018-22.143 15.051-30.173.414 2.236 1.127 5.214 2.129 8.94.754.168 2.385.54 4.891 1.117.504.167 3.053 1.078 7.652 2.733-2.344-1.408-5.393-3.682-9.156-6.83-1.422-1.655-2.133-4.426-2.133-8.316 0-.911 1.59-1.989 4.768-3.232 2.84-1.159 4.975-1.818 6.396-1.986 4.514-.577 7.984-.87 10.41-.87 10.449 0 18.891 2.65 25.328 7.949-2.088 2.402-5.684 4.964-10.783 7.696 2.008.083 4.934-.7 8.779-2.36 3.844-1.653 5.475-2.483 4.891-2.483.668 0 2.008 1.327 4.014 3.975 1.504 1.986 2.715 3.769 3.637 5.337 2.674 4.721 4.471 9.81 5.393 15.274 0 1.906.041 3.272.125 4.098v.994h.002Zm-48.031 2.235c0-3.558-1.568-6.932-4.703-10.122-3.137-3.187-6.502-4.778-10.096-4.778-3.178 0-5.977 1.335-8.402 4-2.426 2.666-3.637 5.625-3.637 8.874 0 2.83 1.379 4.666 4.139 5.498 1.756.5 4.219.793 7.398.874h6.898c5.598.083 8.403-1.366 8.403-4.346Zm13.668 15.4v-3.851a120.953 120.953 0 0 1-1.754-3.354c-.502-1.657-1.422-3.974-2.76-6.955l-1.381 14.529c0 1.16-.25 1.738-.752 1.738-.334 0-.584-.081-.752-.245-.586-8.776-.879-12.584-.879-11.427v-4.344c-.168-.251-.375-.375-.625-.375-2.844 2.901-4.264 7.576-4.264 14.032 0 3.56.33 5.753 1.002 6.582.67-.164 1.422-.455 2.258-.868.334-.167 1.295-.25 2.887-.25 1.584 0 3.51.497 5.766 1.49.836 0 1.254-2.234 1.254-6.703Zm28.344-17.303c0-3.333-1.254-6.312-3.762-8.935-2.51-2.622-5.395-3.936-8.652-3.936-3.512 0-6.795 1.591-9.846 4.778-3.053 3.187-4.578 6.519-4.578 9.996 0 2.9 1.42 4.346 4.264 4.346h14.422c5.433-.081 8.152-2.165 8.152-6.249Z"/>
+    </symbol>
+    <symbol id="pip-r" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="50" fill="#B8503A"/>
+      <path fill="#0D0F0F" d="M91.965 66.617c-3.736 8.912-11.16 13.367-22.275 13.367-2.037 0-4.246.254-6.621.762-3.564.764-5.346 1.828-5.346 3.186 0 .424.295.91.891 1.463.592.553 1.104.826 1.527.826-2.123 0-.68.064 4.326.191 5.008.127 8.148.191 9.422.191-7.383 4.326-19.732 6.319-37.043 5.981-5.688-.084-10.566-2.588-14.639-7.51-3.992-4.669-5.984-9.888-5.984-15.658 0-6.108 2.057-11.308 6.176-15.595 4.113-4.282 9.229-6.427 15.338-6.427 1.357 0 3.16.297 5.41.891 2.248.594 3.756.891 4.518.891 3.139 0 7.045-1.293 11.713-3.883 4.666-2.588 6.875-3.883 6.621-3.883-.85 8.912-3.82 14.896-8.914 17.948-3.648 2.123-5.473 4.201-5.473 6.236 0 1.273.764 2.293 2.291 3.057 1.188.595 2.502.892 3.945.892 2.207 0 4.371-1.356 6.494-4.071 2.119-2.718 3.055-5.177 2.801-7.386-.254-2.545-.084-5.603.51-9.164.168-1.02.783-2.27 1.844-3.754 1.061-1.486 2.016-2.398 2.865-2.738 0 .762-.275 2.037-.828 3.818-.553 1.781-.826 3.1-.826 3.947 0 1.867.508 3.309 1.527 4.326 1.525-.592 2.883-2.502 4.074-5.729 1.016-2.459 1.609-4.836 1.781-7.127-3.566-.17-6.982-1.781-10.248-4.838-3.268-3.057-4.9-6.365-4.9-9.928 0-.594.082-1.188.256-1.783.508.764 1.271 1.953 2.289 3.564 1.443 2.121 2.547 3.182 3.313 3.182 1.016 0 1.525-1.061 1.525-3.182 0-2.715-.723-5.176-2.164-7.383-1.613-2.631-3.693-3.947-6.238-3.947-1.189 0-2.971.637-5.344 1.91-2.379 1.271-4.543 1.91-6.492 1.91-.596 0-3.229-.766-7.895-2.293 8.23-1.355 12.348-2.586 12.348-3.691 0-2.885-5.645-4.838-16.93-5.855-1.105-.084-3.141-.254-6.111-.51.338-.424 2.758-.891 7.258-1.4 3.818-.422 6.492-.637 8.018-.637 20.197 0 33.012 9.805 38.443 29.408.934-.773 1.402-2.066 1.402-3.871 0-2.324-.68-5.25-2.037-8.777-.512-1.375-1.318-3.441-2.42-6.193 6.957 8.867 10.439 17.27 10.439 25.199 0 4.178-.979 7.973-2.93 11.381-1.27 2.303-3.65 5.244-7.127 8.826-3.48 3.58-5.857 6.352-7.131 8.313 4.668-1.271 7.725-2.248 9.168-2.928 3.223-1.44 6.15-3.606 8.783-6.492 0 1.106-.467 2.762-1.4 4.967zm-55.502-50.025c0 1.525-.85 2.502-2.545 2.926l-3.311.51c-1.189.594-2.928 2.928-5.219 7-.256-1.271-.637-3.053-1.146-5.346-.764.086-2.035.764-3.818 2.037-.764.594-1.996 1.484-3.693 2.672.512-3.055 2.207-6.148 5.094-9.293 3.055-3.477 6.025-5.217 8.91-5.217 3.818 0 5.728 1.572 5.728 4.711zm22.15 11.709c0 1.443-.785 2.654-2.355 3.629-1.57.977-3.119 1.465-4.646 1.465-2.037 0-3.863-1.146-5.473-3.438-1.955-2.801-3.947-4.625-5.984-5.477.424-.422.934-.635 1.529-.635.764 0 2.055.594 3.881 1.781 1.824 1.189 2.99 1.783 3.502 1.783.424 0 1.123-.594 2.1-1.783.975-1.188 2.057-1.781 3.246-1.781 2.8.001 4.2 1.487 4.2 4.456z"/>
+    </symbol>
+    <symbol id="pip-g" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="50" fill="#4A7856"/>
+      <path fill="#0D0F0F" d="M93.762 56.225c0 1.668-.645 3.164-1.936 4.498-1.289 1.332-2.77 1.998-4.436 1.998-2.662 0-4.623-1.25-5.869-3.748l-5.871-.25c-1.252 0-3.709.543-7.371 1.625-3.914 1.082-6.164 1.957-6.746 2.623-.916.998-1.664 3.332-2.248 6.996-.502 2.998-.748 5.205-.748 6.621 0 2.246.352 3.893 1.061 4.934.709 1.041 2.166 1.916 4.371 2.623 2.205.707 3.561 1.104 4.061 1.187.332 0 .873-.041 1.625-.125h1.498c1.08 0 2.205.17 3.373.5 1.666.5 2.375 1.166 2.125 2-1.168-.166-3.207.084-6.121.75l3.496 1.748c0 1-1.416 1.498-4.246 1.498-.752 0-1.771-.166-3.063-.498-1.291-.336-2.145-.5-2.559-.5h-1.625c-.082.832-.334 2.08-.75 3.746-1.418-.084-3.08-.918-4.996-2.498-1.918-1.58-3.123-2.373-3.621-2.373-.502 0-1.211.793-2.125 2.373-.918 1.58-1.375 2.664-1.375 3.248-1.082-.584-1.996-1.668-2.75-3.248-.332-1.084-.707-2.166-1.121-3.248-.832.084-2.375 1.834-4.621 5.248h-.627c-.166-.252-.795-2-1.873-5.248-2.582-.832-4.996-1.248-7.246-1.248-1.082 0-2.748.25-4.996.748l-3.496-.248c.498-.5 1.955-1.457 4.371-2.873 2.83-1.666 4.996-2.5 6.496-2.5.246 0 .578.043 1 .125.414.086.75.125 1 .125.578 0 1.518-.312 2.809-.938 1.291-.623 2.039-1.186 2.246-1.684.211-.504.316-1.793.316-3.875 0-4.746-1.25-8.285-3.75-10.617-2.168-2.082-5.746-3.58-10.744-4.498-1.332 4.746-5.08 7.123-11.24 7.123-2 0-3.998-1.207-5.996-3.623-1.996-2.416-2.996-4.623-2.996-6.621 0-3.082 1.287-5.621 3.869-7.623-2.08-2.162-3.121-4.369-3.121-6.617 0-2.084.643-3.914 1.936-5.5 1.291-1.578 2.977-2.496 5.059-2.748-.166-2.662.707-4.496 2.623-5.496-.916-.914-1.373-2.537-1.373-4.869 0-2.748.916-5.039 2.748-6.871 1.83-1.832 4.121-2.75 6.869-2.75 3 0 5.457 1.045 7.371 3.125 2.416-8.244 7.621-12.367 15.613-12.367 4.164 0 7.828 1.666 10.994 4.998 1.166 1.248 1.748 1.916 1.748 1.996-1 0-.498-.188 1.5-.561 1.996-.375 3.453-.563 4.373-.563 3.246 0 6.119 1.207 8.619 3.623 2.164 2.166 3.664 4.912 4.498 8.244.58.084 1.498.332 2.748.748 1.83.92 2.748 2.498 2.748 4.748 0 .418-.336 1.209-1 2.373 5.328 2.998 7.994 7.162 7.994 12.492 0 1.498-.582 3.584-1.748 6.247 2.166 1.247 3.246 3.081 3.246 5.495zm-51.467 5.496v-1.623c0-1.914-.936-3.664-2.809-5.246-1.875-1.582-3.77-2.373-5.684-2.373-2.334 0-4.496.541-6.496 1.621 4.413-.248 9.411 2.293 14.989 7.621zm-2.246-15.489c-1.25-1.418-2.332-2.875-3.25-4.373-3.498.916-5.246 1.957-5.246 3.121 1-.08 2.457.105 4.371.564 1.914.459 3.291.688 4.125.688zm7.621-3.873v-5.496c-2-.332-3.211-.5-3.623-.5v1.873l3.623 4.123zm16.238-3.498c-1-.416-2.875-1.25-5.621-2.498v10.742c3.912-2.25 5.785-4.998 5.621-8.244zm6.867 14.741l-2.746-3.373c-1.664 1.167-3.352 2.354-5.061 3.561-1.709 1.207-3.186 2.563-4.432 4.06 3.747-2.002 7.829-3.414 12.239-4.248z"/>
+    </symbol>
+  </svg>
+
+  <!-- HEADER -->
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#top" aria-label="Rhystic Tracker home">
+        <img class="brand-icon" src="assets/RhysticTrackerICON.svg" alt="" width="44" height="44">
+        <img class="brand-logo" src="assets/RhysticTrackerLogo.svg" alt="Rhystic Tracker" width="129" height="38">
+      </a>
+      <nav class="main-nav" aria-label="Primary navigation">
+        <a class="nav-active" href="#overview">Overview</a>
+        <a href="#screens">Screens</a>
+        <a href="#download">Download</a>
+        <a href="community.html">Community</a>
+        <a href="https://github.com/Balthazzahr/Rhystic-Tracker/blob/main/docs/USER_GUIDE.md" rel="noopener">Docs</a>
+      </nav>
+      <div class="header-controls">
+        <div class="frame-toggle" role="group" aria-label="Card frame texture">
+          <button type="button" data-set-frame="classic" aria-pressed="true" title="Classic 1993 Alpha/Beta frame">Classic 93</button>
+          <button type="button" data-set-frame="modern" aria-pressed="false" title="Modern M15 frame">M15</button>
+        </div>
+        <div class="mana-switcher" role="group" aria-label="Mana colour theme">
+          <button class="mana-pip-btn" type="button" data-set-theme="white" aria-pressed="false" title="White (Order)" aria-label="White mana theme"><svg aria-hidden="true"><use href="#pip-w"/></svg></button>
+          <button class="mana-pip-btn" type="button" data-set-theme="blue" aria-pressed="true" title="Blue (Progress)" aria-label="Blue mana theme"><svg aria-hidden="true"><use href="#pip-u"/></svg></button>
+          <button class="mana-pip-btn" type="button" data-set-theme="black" aria-pressed="false" title="Black (Ambition)" aria-label="Black mana theme"><svg aria-hidden="true"><use href="#pip-b"/></svg></button>
+          <button class="mana-pip-btn" type="button" data-set-theme="red" aria-pressed="false" title="Red (Chaos)" aria-label="Red mana theme"><svg aria-hidden="true"><use href="#pip-r"/></svg></button>
+          <button class="mana-pip-btn" type="button" data-set-theme="green" aria-pressed="false" title="Green (Nature)" aria-label="Green mana theme"><svg aria-hidden="true"><use href="#pip-g"/></svg></button>
+        </div>
+        <a class="header-github" href="https://github.com/Balthazzahr/Rhystic-Tracker" rel="noopener" aria-label="GitHub repository">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+          <span class="gh-label">GitHub</span>
+        </a>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle menu">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobile navigation">
+    <a class="nav-active" href="#overview">Overview</a>
+    <a href="#screens">Screens</a>
+    <a href="#download">Download</a>
+    <a href="community.html">Community</a>
+    <a href="https://github.com/Balthazzahr/Rhystic-Tracker/blob/main/docs/USER_GUIDE.md" rel="noopener">Docs</a>
+    <a href="https://github.com/Balthazzahr/Rhystic-Tracker" rel="noopener">GitHub</a>
+    <div class="mobile-drawer-controls">
+      <div class="frame-toggle" role="group" aria-label="Card frame texture">
+        <button type="button" data-set-frame="classic" aria-pressed="true">Classic 93</button>
+        <button type="button" data-set-frame="modern" aria-pressed="false">M15</button>
+      </div>
+      <div class="mana-switcher" role="group" aria-label="Mana colour theme">
+        <button class="mana-pip-btn" type="button" data-set-theme="white" aria-pressed="false" aria-label="White mana theme"><svg aria-hidden="true"><use href="#pip-w"/></svg></button>
+        <button class="mana-pip-btn" type="button" data-set-theme="blue" aria-pressed="true" aria-label="Blue mana theme"><svg aria-hidden="true"><use href="#pip-u"/></svg></button>
+        <button class="mana-pip-btn" type="button" data-set-theme="black" aria-pressed="false" aria-label="Black mana theme"><svg aria-hidden="true"><use href="#pip-b"/></svg></button>
+        <button class="mana-pip-btn" type="button" data-set-theme="red" aria-pressed="false" aria-label="Red mana theme"><svg aria-hidden="true"><use href="#pip-r"/></svg></button>
+        <button class="mana-pip-btn" type="button" data-set-theme="green" aria-pressed="false" aria-label="Green mana theme"><svg aria-hidden="true"><use href="#pip-g"/></svg></button>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <!-- HERO + INTERACTIVE APP PREVIEW STAGE -->
+    <section class="hero" id="top">
+      <div class="stage-wrap">
+        <div class="hero-lead">
+          <div class="hero-kb" aria-hidden="true">
+            <div class="hero-kb-media" data-hero-kb></div>
+            <div class="hero-kb-scrim"></div>
+          </div>
+          <div class="hero-copy-col">
+            <div class="hero-meta">
+              <span class="hero-version"><span class="status-dot" aria-hidden="true"></span><span class="tabular-nums" data-latest-version>v{{APP_VERSION}}</span></span>
+              <span class="sep">/</span>
+              <span>MIT License</span>
+              <span class="sep">/</span>
+              <span>Linux · macOS · Windows</span>
+              <span class="sep">/</span>
+              <span>Local SQLite</span>
+            </div>
+            <h1>A local-first match &amp; library tracker + draft tool for Magic Arena</h1>
+            <p class="hero-sub">
+              Rhystic Tracker: a robust, private companion app for Magic: The Gathering Arena that keeps everything in a local SQLite database right on your machine. Track your Matches, Combat, Card Library, Packs, Rewards, Cosmetics, Draft Helper, and wider collection straight from your game logs, with no accounts, no cloud uploads, and nothing leaving your PC.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" id="hero-download" href="https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest/download/rhystic-tracker-linux-x86_64.AppImage">
+                <span data-hero-download-label>Download for Linux</span>
+              </a>
+              <a class="btn btn-secondary" href="https://github.com/Balthazzahr/Rhystic-Tracker" rel="noopener">Source on GitHub</a>
+            </div>
+            <div class="hero-install-row">
+              <div class="hero-install" id="hero-install-bar">
+                <code id="hero-install-cmd">curl -fsSL https://raw.githubusercontent.com/Balthazzahr/Rhystic-Tracker/main/install.sh | bash</code>
+                <button class="copy-btn" type="button" data-copy-target="hero-install-cmd">Copy</button>
+              </div>
+              <p class="hero-install-note" id="hero-install-note">Linux AppImage installer · bundles Live Library Sync helper.</p>
+            </div>
+          </div>
+          <button type="button" class="hero-crest" id="hero-emblem" aria-label="Rhystic Tracker emblem — hover or click to trigger an animation">
+            <div class="hero-emblem-stage" id="hero-emblem-stage">
+              <svg id="hero-emblem-svg" class="hero-emblem-svg" viewBox="240 265 1565 1525" role="img" aria-hidden="true">
+                <defs>
+                  <linearGradient id="emblem-foil-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+                    <stop offset="36%" stop-color="#FFFFFF" stop-opacity="0"/>
+                    <stop offset="47%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+                    <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.54"/>
+                    <stop offset="53%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+                    <stop offset="64%" stop-color="#FFFFFF" stop-opacity="0"/>
+                    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+                  </linearGradient>
+                  <mask id="emblem-foil-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048">
+                    <use href="#em-p-left" fill="#FFFFFF"/>
+                    <use href="#em-p-mid" fill="#FFFFFF"/>
+                    <use href="#em-p-front-a" fill="#FFFFFF"/>
+                    <use href="#em-p-front-b" fill="#FFFFFF"/>
+                    <use href="#em-p-quill" fill="#FFFFFF"/>
+                  </mask>
+                </defs>
+                <g class="emblem-cards">
+                  <g class="emblem-part emblem-card-left">
+                    <path id="em-p-left" class="emblem-path" d="M 664.00,1457.00 C 659.69,1454.29 655.67,1445.67 653.26,1441.00 653.26,1441.00 634.75,1405.00 634.75,1405.00 634.75,1405.00 603.26,1344.00 603.26,1344.00 603.26,1344.00 569.74,1278.00 569.74,1278.00 569.74,1278.00 468.26,1081.00 468.26,1081.00 468.26,1081.00 431.74,1009.00 431.74,1009.00 431.74,1009.00 364.75,879.00 364.75,879.00 364.75,879.00 326.78,806.00 326.78,806.00 326.78,806.00 313.69,780.00 313.69,780.00 313.69,780.00 303.69,761.00 303.69,761.00 293.95,742.98 286.68,731.07 285.18,710.00 284.95,706.66 285.52,705.12 285.83,702.00 287.65,683.80 294.32,666.61 309.00,654.81 309.00,654.81 356.00,627.70 356.00,627.70 356.00,627.70 434.00,584.69 434.00,584.69 434.00,584.69 485.00,556.69 485.00,556.69 492.14,552.82 502.60,546.11 510.00,544.00 510.00,544.00 524.41,627.00 524.41,627.00 524.41,627.00 550.41,783.00 550.41,783.00 550.41,783.00 628.92,1250.00 628.92,1250.00 628.92,1250.00 650.58,1380.00 650.58,1380.00 650.58,1380.00 664.00,1457.00 664.00,1457.00 Z"/>
+                  </g>
+                  <g class="emblem-part emblem-card-mid">
+                    <path id="em-p-mid" class="emblem-path" d="M 689.00,1319.00 C 686.94,1312.77 685.50,1301.79 684.41,1295.00 684.41,1295.00 677.58,1255.00 677.58,1255.00 677.58,1255.00 651.92,1104.00 651.92,1104.00 651.92,1104.00 580.92,679.00 580.92,679.00 580.92,679.00 556.92,537.00 556.92,537.00 556.92,537.00 551.34,499.00 551.34,499.00 551.34,485.17 556.06,469.30 564.04,458.00 581.06,433.92 603.62,431.40 630.00,425.79 630.00,425.79 706.00,409.20 706.00,409.20 706.00,409.20 792.00,390.42 792.00,390.42 792.00,390.42 957.00,354.58 957.00,354.58 957.00,354.58 1050.00,334.20 1050.00,334.20 1050.00,334.20 1127.00,317.35 1127.00,317.35 1148.18,312.55 1165.59,307.09 1187.00,315.46 1204.34,322.24 1218.52,335.67 1225.55,353.00 1230.10,364.22 1232.25,378.96 1234.42,391.00 1234.42,391.00 1242.00,433.00 1242.00,433.00 1230.58,432.47 1186.26,421.56 1172.00,418.42 1172.00,418.42 1039.00,389.79 1039.00,389.79 1024.86,386.79 990.56,378.15 978.00,378.00 978.00,378.00 969.00,378.00 969.00,378.00 927.58,378.20 887.04,410.47 870.31,447.00 862.46,464.13 859.33,486.35 855.60,505.00 855.60,505.00 835.58,604.00 835.58,604.00 835.58,604.00 826.00,651.00 826.00,651.00 826.00,651.00 793.20,813.00 793.20,813.00 793.20,813.00 732.60,1112.00 732.60,1112.00 732.60,1112.00 703.40,1257.00 703.40,1257.00 703.40,1257.00 695.00,1298.00 695.00,1298.00 693.71,1304.43 692.76,1313.72 689.00,1319.00 Z"/>
+                  </g>
+                  <g class="emblem-part emblem-card-front">
+                    <path id="em-p-front-a" class="emblem-path" d="M 794.00,1409.00 C 794.00,1409.00 774.00,1426.42 774.00,1426.42 771.92,1428.22 767.56,1432.76 765.00,1433.09 760.97,1433.61 752.74,1424.83 750.04,1422.00 739.45,1410.89 731.18,1392.49 731.00,1377.00 731.00,1377.00 731.00,1366.00 731.00,1366.00 731.00,1366.00 739.80,1316.00 739.80,1316.00 739.80,1316.00 758.20,1224.00 758.20,1224.00 758.20,1224.00 875.60,642.00 875.60,642.00 875.60,642.00 902.60,508.00 902.60,508.00 908.57,478.15 910.72,453.64 939.00,435.44 965.84,418.17 988.56,426.74 1017.00,432.79 1017.00,432.79 1160.00,463.79 1160.00,463.79 1160.00,463.79 1268.00,487.58 1268.00,487.58 1268.00,487.58 1298.00,494.00 1298.00,494.00 1303.36,495.11 1309.64,495.50 1314.00,499.00 1314.00,499.00 1290.00,515.13 1290.00,515.13 1286.93,517.43 1280.55,522.85 1277.00,523.40 1274.07,523.85 1255.17,519.14 1251.00,518.13 1251.00,518.13 1199.00,506.65 1199.00,506.65 1199.00,506.65 1057.00,475.58 1057.00,475.58 1057.00,475.58 1015.00,466.58 1015.00,466.58 1006.96,464.81 991.65,461.09 984.00,461.00 964.10,460.77 947.99,470.79 941.09,490.00 941.09,490.00 929.79,543.00 929.79,543.00 929.79,543.00 906.60,658.00 906.60,658.00 906.60,658.00 793.80,1219.00 793.80,1219.00 793.80,1219.00 773.20,1322.00 773.20,1322.00 768.13,1347.38 757.47,1374.41 778.17,1395.91 782.76,1400.67 788.35,1403.75 794.00,1407.00 794.00,1407.00 794.00,1409.00 794.00,1409.00 Z"/>
+                    <path id="em-p-front-b" class="emblem-path" d="M 1648.00,776.00 C 1648.66,779.63 1645.68,788.03 1644.58,792.00 1644.58,792.00 1635.15,826.00 1635.15,826.00 1635.15,826.00 1600.88,951.00 1600.88,951.00 1600.88,951.00 1565.42,1079.00 1565.42,1079.00 1565.42,1079.00 1473.85,1412.00 1473.85,1412.00 1473.85,1412.00 1444.42,1519.00 1444.42,1519.00 1441.53,1529.41 1437.92,1545.68 1433.69,1555.00 1425.84,1572.28 1409.92,1587.78 1392.00,1594.31 1385.32,1596.74 1377.13,1598.73 1370.00,1598.96 1359.10,1599.30 1334.26,1592.55 1323.00,1589.42 1323.00,1589.42 1255.00,1571.15 1255.00,1571.15 1255.00,1571.15 1035.00,1512.12 1035.00,1512.12 1035.00,1512.12 964.00,1492.85 964.00,1492.85 964.00,1492.85 931.00,1484.00 931.00,1484.00 931.07,1476.21 933.50,1465.41 936.00,1458.00 936.81,1455.60 938.47,1450.40 940.64,1449.03 942.70,1447.72 945.85,1448.99 948.00,1449.58 948.00,1449.58 966.00,1454.42 966.00,1454.42 966.00,1454.42 1039.00,1474.12 1039.00,1474.12 1039.00,1474.12 1235.00,1527.15 1235.00,1527.15 1235.00,1527.15 1293.00,1542.87 1293.00,1542.87 1293.00,1542.87 1333.00,1553.71 1333.00,1553.71 1352.32,1559.20 1369.43,1565.17 1387.00,1550.67 1391.66,1546.83 1396.57,1541.32 1399.48,1536.00 1403.27,1529.09 1409.87,1502.19 1412.42,1493.00 1412.42,1493.00 1447.88,1363.00 1447.88,1363.00 1447.88,1363.00 1483.85,1232.00 1483.85,1232.00 1483.85,1232.00 1555.58,970.00 1555.58,970.00 1555.58,970.00 1585.29,862.00 1585.29,862.00 1585.29,862.00 1593.58,832.00 1593.58,832.00 1594.75,827.91 1596.78,819.37 1598.99,816.17 1601.47,812.60 1612.88,804.79 1617.00,801.58 1617.00,801.58 1638.00,784.57 1638.00,784.57 1638.00,784.57 1648.00,776.00 1648.00,776.00 Z"/>
+                  </g>
+                </g>
+                <g class="emblem-part emblem-quill">
+                  <path id="em-p-quill" class="emblem-path" d="M 1402.00,564.00 C 1405.94,554.91 1415.03,540.45 1420.67,532.00 1464.82,465.80 1530.33,435.54 1606.00,420.40 1619.77,417.64 1645.47,413.16 1659.00,413.00 1659.00,413.00 1679.00,412.00 1679.00,412.00 1697.39,411.97 1715.96,412.37 1734.00,416.21 1743.62,418.26 1752.26,420.30 1758.15,429.00 1763.74,437.26 1763.11,447.50 1763.00,457.00 1762.90,465.27 1759.30,484.43 1757.42,493.00 1751.99,517.76 1746.37,536.28 1737.42,560.00 1700.60,657.60 1632.92,746.28 1539.00,794.74 1508.38,810.54 1476.24,821.34 1443.00,830.12 1443.00,830.12 1403.00,840.58 1403.00,840.58 1396.46,842.45 1387.65,844.52 1382.00,848.00 1413.80,861.48 1449.09,863.29 1483.00,858.72 1483.00,858.72 1519.00,851.00 1519.00,851.00 1518.03,860.39 1508.09,877.29 1503.30,886.00 1490.23,909.81 1475.99,933.11 1459.88,955.00 1408.09,1025.37 1349.32,1081.88 1268.00,1116.57 1240.54,1128.29 1211.75,1137.58 1183.00,1145.58 1183.00,1145.58 1134.00,1160.00 1134.00,1160.00 1134.00,1160.00 1154.00,1165.53 1154.00,1165.53 1164.98,1168.26 1175.79,1169.32 1187.00,1170.09 1187.00,1170.09 1197.00,1171.00 1197.00,1171.00 1213.29,1171.19 1233.09,1169.13 1249.00,1165.58 1249.00,1165.58 1272.00,1159.00 1272.00,1159.00 1268.76,1165.05 1263.71,1169.91 1259.16,1175.00 1249.03,1186.35 1239.50,1195.23 1228.00,1205.13 1179.40,1246.96 1121.55,1275.47 1060.00,1292.58 1039.46,1298.29 1018.03,1302.60 997.00,1306.08 990.92,1307.09 973.20,1308.31 969.18,1311.51 966.30,1313.81 959.46,1325.20 957.05,1329.00 957.05,1329.00 932.40,1370.00 932.40,1370.00 932.40,1370.00 907.80,1411.00 907.80,1411.00 907.80,1411.00 892.93,1438.00 892.93,1438.00 889.39,1447.00 884.39,1474.33 882.39,1485.00 877.73,1509.91 873.82,1535.73 872.00,1561.00 872.00,1561.00 872.00,1569.00 872.00,1569.00 872.00,1569.00 871.00,1580.00 871.00,1580.00 871.00,1580.00 870.00,1609.00 870.00,1609.00 869.99,1612.21 870.18,1616.04 868.69,1618.96 866.06,1624.09 851.60,1630.72 846.00,1633.77 824.04,1645.71 803.45,1660.36 784.00,1676.00 767.17,1689.54 752.24,1704.76 737.00,1720.00 729.25,1727.75 723.57,1736.71 712.00,1737.00 714.22,1729.20 720.49,1719.22 724.58,1712.00 724.58,1712.00 741.72,1681.00 741.72,1681.00 741.72,1681.00 770.58,1630.00 770.58,1630.00 770.58,1630.00 785.09,1605.10 785.09,1605.10 789.12,1599.78 793.49,1600.02 799.00,1597.48 803.93,1595.22 807.75,1591.65 810.52,1587.00 819.98,1571.16 807.66,1549.82 789.00,1551.10 786.19,1551.29 782.51,1552.30 780.00,1553.56 777.57,1554.78 775.96,1556.16 774.02,1558.04 768.52,1563.37 766.20,1568.35 766.01,1576.00 765.81,1584.55 768.70,1589.64 764.63,1598.00 764.63,1598.00 757.30,1611.00 757.30,1611.00 757.30,1611.00 736.42,1648.00 736.42,1648.00 736.42,1648.00 693.00,1726.00 693.00,1726.00 685.14,1721.68 689.41,1711.08 691.13,1704.00 691.13,1704.00 704.25,1639.00 704.25,1639.00 704.25,1639.00 710.00,1582.00 710.00,1582.00 710.00,1582.00 711.00,1558.00 711.00,1558.00 711.00,1558.00 710.00,1545.00 710.00,1545.00 709.96,1541.07 709.55,1533.42 711.31,1530.09 713.28,1526.38 719.38,1523.37 723.00,1521.20 723.00,1521.20 748.00,1505.14 748.00,1505.14 775.70,1485.32 801.61,1463.84 827.00,1441.16 827.00,1441.16 851.96,1418.00 851.96,1418.00 859.47,1410.11 874.66,1382.90 881.20,1372.00 881.20,1372.00 932.69,1289.00 932.69,1289.00 986.14,1206.02 1043.15,1124.97 1102.37,1046.00 1175.26,948.82 1259.18,847.68 1343.04,760.00 1343.04,760.00 1363.99,739.00 1363.99,739.00 1363.99,739.00 1375.00,727.00 1375.00,727.00 1375.00,727.00 1417.00,685.96 1417.00,685.96 1417.00,685.96 1438.00,665.04 1438.00,665.04 1438.00,665.04 1480.00,626.17 1480.00,626.17 1480.00,626.17 1525.00,586.16 1525.00,586.16 1525.00,586.16 1552.00,562.00 1552.00,562.00 1535.58,569.08 1505.17,590.95 1490.00,602.12 1454.04,628.58 1419.68,656.43 1386.00,685.72 1312.93,749.26 1245.79,819.38 1181.85,892.00 1133.89,946.47 1087.43,1002.95 1043.87,1061.00 1004.80,1113.08 966.45,1165.82 930.33,1220.00 930.33,1220.00 899.69,1266.00 899.69,1266.00 895.91,1271.87 889.88,1283.90 884.00,1287.00 859.20,1212.61 854.68,1135.02 879.67,1060.00 884.89,1044.32 890.36,1029.83 897.75,1015.00 900.88,1008.73 904.00,1000.90 909.00,996.00 909.00,996.00 909.91,1009.00 909.91,1009.00 912.24,1042.89 918.82,1083.35 940.00,1111.00 940.00,1066.46 938.74,1023.92 948.42,980.00 954.22,953.70 963.45,926.22 975.26,902.00 998.66,854.00 1038.38,806.70 1073.84,767.00 1073.84,767.00 1105.01,733.00 1105.01,733.00 1105.01,733.00 1131.00,707.99 1131.00,707.99 1138.70,700.47 1155.64,683.99 1165.00,680.00 1165.00,680.00 1163.08,691.00 1163.08,691.00 1163.08,691.00 1160.28,710.00 1160.28,710.00 1160.28,710.00 1159.00,745.00 1159.00,745.00 1159.01,754.02 1161.42,771.23 1163.73,780.00 1163.73,780.00 1169.00,798.00 1169.00,798.00 1169.00,798.00 1171.00,798.00 1171.00,798.00 1171.00,798.00 1177.63,774.00 1177.63,774.00 1194.90,705.77 1215.28,649.19 1265.09,597.01 1265.09,597.01 1274.00,588.91 1274.00,588.91 1295.85,568.59 1317.81,551.92 1343.00,535.95 1343.00,535.95 1384.00,512.14 1384.00,512.14 1391.17,508.16 1402.53,501.13 1410.00,499.00 1410.00,499.00 1405.23,517.00 1405.23,517.00 1403.02,526.35 1401.79,535.47 1400.83,545.00 1400.15,551.80 1398.64,557.63 1402.00,564.00 Z"/>
+                </g>
+                <path id="em-ink-stroke" class="emblem-ink-stroke" d="M 698 1744 C 845 1800, 1020 1712, 1215 1756 C 1355 1788, 1505 1744, 1635 1704" fill="none"/>
+                <g mask="url(#emblem-foil-mask)">
+                  <rect id="em-foil-band" class="emblem-foil-band" x="-400" y="0" width="2400" height="2100" fill="url(#emblem-foil-grad)"/>
+                </g>
+              </svg>
+            </div>
+            <span class="hero-emblem-caption" id="hero-emblem-caption" aria-live="polite"></span>
+          </button>
+        </div>
+
+        <!-- Real 1920x1080 Interactive App Preview Stage -->
+        <div class="preview-stage" id="overview">
+          <div class="stage-tabs" role="tablist" aria-label="Application views">
+            <button class="stage-tab" type="button" role="tab" aria-selected="true"
+              data-stage-src="screenshots/dashboard.png"
+              data-stage-title="Dashboard"
+              data-stage-caption="All-time win rate, streak strip, trending chart, recent matches, and format split."
+              data-stage-glyph="ms-ability-party">
+              <span class="ms ms-ability-party" aria-hidden="true"></span>Dashboard
+            </button>
+            <button class="stage-tab" type="button" role="tab" aria-selected="false"
+              data-stage-src="screenshots/card_inspector.png"
+              data-stage-title="Card Inspector"
+              data-stage-caption="Single, double, and triple layouts with 17Lands grades and lifetime combat record."
+              data-stage-glyph="ms-library">
+              <span class="ms ms-library" aria-hidden="true"></span>Card Inspector
+            </button>
+            <button class="stage-tab" type="button" role="tab" aria-selected="false"
+              data-stage-src="screenshots/packs_openings.png"
+              data-stage-title="Packs &amp; Rewards"
+              data-stage-caption="Unopened pack shelf, wildcard wheels, vault progress, and per-set pull charts."
+              data-stage-glyph="pack">
+              <svg class="custom-glyph" aria-hidden="true"><use href="#glyph-pack"/></svg>Packs &amp; Rewards
+            </button>
+            <button class="stage-tab" type="button" role="tab" aria-selected="false"
+              data-stage-src="screenshots/ranked_ladder.png"
+              data-stage-title="Ranked Ladder"
+              data-stage-caption="Season progression plotted on a true calendar time axis with projected rewards."
+              data-stage-glyph="ms-ability-ascend">
+              <span class="ms ms-ability-ascend" aria-hidden="true"></span>Ranked Ladder
+            </button>
+            <button class="stage-tab" type="button" role="tab" aria-selected="false"
+              data-stage-src="screenshots/deck_library_cards.png"
+              data-stage-title="Deck Library"
+              data-stage-caption="Played deck boxes with commander cover art, format tags, and curve breakdowns."
+              data-stage-glyph="ms-ability-adventure">
+              <span class="ms ms-ability-adventure" aria-hidden="true"></span>Deck Library
+            </button>
+            <button class="stage-tab" type="button" role="tab" aria-selected="false"
+              data-stage-src="screenshots/leaderboards.png"
+              data-stage-title="Leaderboards"
+              data-stage-caption="Nine combat and spell Hall-of-Fame categories backed by cached SQLite snapshots."
+              data-stage-glyph="ms-ability-kicker">
+              <span class="ms ms-ability-kicker" aria-hidden="true"></span>Leaderboards
+            </button>
+            <button class="stage-tab" type="button" role="tab" aria-selected="false"
+              data-stage-src="screenshots/match_history.png"
+              data-stage-title="Match History"
+              data-stage-caption="Commanders, play/draw tags, colors, turn counts, and match duration in one table."
+              data-stage-glyph="ms-battle">
+              <span class="ms ms-battle" aria-hidden="true"></span>Match History
+            </button>
+            <button class="stage-tab" type="button" role="tab" aria-selected="false"
+              data-stage-src="screenshots/cosmetics_overview.png"
+              data-stage-title="Cosmetics"
+              data-stage-caption="Equipped avatar, sleeve, companion, title, stickers, and emotes from the live client."
+              data-stage-glyph="ms-ability-constellation">
+              <span class="ms ms-ability-constellation" aria-hidden="true"></span>Cosmetics
+            </button>
+            <button class="stage-tab" type="button" role="tab" aria-selected="false"
+              data-stage-src="screenshots/achievements_cards.png"
+              data-stage-title="Achievements"
+              data-stage-caption="Twenty-six tiered card trophies alongside Arena's native achievement tracks."
+              data-stage-glyph="ms-ability-duels-renowned">
+              <span class="ms ms-ability-duels-renowned" aria-hidden="true"></span>Achievements
+            </button>
+          </div>
+          <div class="stage-bar">
+            <div class="stage-bar-left">
+              <span class="stage-bar-title" id="stage-title">Dashboard</span>
+              <span class="stage-bar-caption" id="stage-caption">All-time win rate, streak strip, trending chart, recent matches, and format split.</span>
+            </div>
+            <div class="stage-bar-right">
+              <span class="stage-res tabular-nums">1920×1080</span>
+              <button class="stage-expand" type="button" id="stage-expand">Expand</button>
+            </div>
+          </div>
+          <button class="stage-viewport" type="button" id="stage-open-lightbox" aria-label="Open Dashboard screenshot in fullscreen viewer">
+            <img id="stage-img" src="screenshots/dashboard.png" alt="Rhystic Tracker Dashboard showing all-time win rate, streak strip, trending win rate chart, recent matches, and format distribution" width="1920" height="1080" fetchpriority="high">
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- BAND 1: CARD INSPECTOR (60/40 IMAGE LEFT) -->
+    <section class="band" id="card-inspector">
+      <div class="container">
+        <div class="band-panel split-inspector">
+          <div>
+            <button class="split-media" type="button" data-open-src="screenshots/card_inspector.png" aria-label="Open Card Inspector screenshot">
+              <img src="screenshots/card_inspector.png" alt="Card Inspector displaying Carnivorous Cultivator with 17Lands grade scale, best color pairs, and combat win rates" width="1920" height="1080" loading="lazy">
+              <div class="split-media-caption">
+                <span>CARD INSPECTOR — FULL VIEW</span>
+                <span class="tabular-nums">1920×1080</span>
+              </div>
+            </button>
+          </div>
+          <div class="split-copy">
+            <h2 class="section-heading"><span class="ms ms-library" aria-hidden="true"></span>Card Inspector</h2>
+            <p class="lead">
+              Click any card anywhere in the app — collection, decklist, pack history, match log, or leaderboard — to inspect its printings, draft numbers, and actual record in your decks.
+            </p>
+            <dl class="spec-ledger">
+              <div class="spec-row">
+                <dt>Layouts</dt>
+                <dd>Single, double, and triple-column views with Smart accordion defaults that open draft or combat stats only when data exists.</dd>
+              </div>
+              <div class="spec-row">
+                <dt>17Lands Data</dt>
+                <dd>GIH and OH win rates, IWD, rank inside color and rarity, seen-vs-taken averages, and best color pairs.</dd>
+              </div>
+              <div class="spec-row">
+                <dt>Combat Record</dt>
+                <dd>Games cast, win rate when cast versus not cast, impactful games, deck win rate delta, and damage dealt.</dd>
+              </div>
+              <div class="spec-row">
+                <dt>Navigation</dt>
+                <dd>Step through any filtered list with arrow keys or header controls. Mechanic chips show bundled offline rules reminders.</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BAND 2: PACKS & REWARDS (40/60 REVERSED WITH LIVE TOGGLE) -->
+    <section class="band" id="packs">
+      <div class="container">
+        <div class="band-panel split-packs">
+          <div class="split-copy">
+            <h2 class="section-heading"><svg class="custom-glyph" aria-hidden="true"><use href="#glyph-pack"/></svg>Packs &amp; Rewards</h2>
+            <p class="lead">
+              Track unopened boosters, wildcard wheels, vault progress, and every card pulled — including daily win ICRs and cosmetic unlocks — with first-copy tags and rarity-sorted strips.
+            </p>
+            <div class="inline-toggle" role="tablist" aria-label="Packs view">
+              <button type="button" role="tab" aria-selected="true"
+                data-packs-src="screenshots/packs_openings.png"
+                data-packs-label="PACK OPENINGS — ANALYTICS &amp; TOP PULLS"
+                data-packs-alt="Packs and Rewards view showing wildcard wheels, vault progress, golden pack counter, stacked set chart, and Top Pulls">
+                Pack Openings
+              </button>
+              <button type="button" role="tab" aria-selected="false"
+                data-packs-src="screenshots/packs_reward_history.png"
+                data-packs-label="PACK &amp; CARD REWARD HISTORY"
+                data-packs-alt="Pack and card reward history tab showing dated daily win rewards, cosmetic unlocks, and rarity-sorted pack strips">
+                Reward History
+              </button>
+            </div>
+            <dl class="spec-ledger">
+              <div class="spec-row">
+                <dt>Wheels &amp; Vault</dt>
+                <dd>Uncommon and Rare/Mythic wheel pips, golden pack counter, and vault percentage tracked from live snapshots.</dd>
+              </div>
+              <div class="spec-row">
+                <dt>Memory Capture</dt>
+                <dd>On Linux, Live Library Sync records pack openings even when Arena omits <code>CrackBoostersV3</code> from <code>Player.log</code>.</dd>
+              </div>
+              <div class="spec-row">
+                <dt>History Strips</dt>
+                <dd>Filter by packs, rewards, rares/mythics, wildcards, or duplicates; cards sort Mythic down to Common.</dd>
+              </div>
+            </dl>
+          </div>
+          <div class="split-media-wrap">
+            <button class="split-media" type="button" id="packs-media-btn" data-open-src="screenshots/packs_openings.png" aria-label="Open Packs screenshot">
+              <img id="packs-img" src="screenshots/packs_openings.png" alt="Packs and Rewards view showing wildcard wheels, vault progress, golden pack counter, stacked set chart, and Top Pulls" width="1920" height="1080" loading="lazy">
+              <div class="split-media-caption">
+                <span id="packs-label">PACK OPENINGS — ANALYTICS &amp; TOP PULLS</span>
+                <span class="tabular-nums">1920×1080</span>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BAND 3: CLASSIC 1993 vs MODERN M15 + 2-COLUMN FEATURE LEDGER -->
+    <section class="band" id="themes">
+      <div class="container">
+        <div class="band-panel">
+          <h2 class="section-heading"><span class="ms ms-ability-prototype" aria-hidden="true"></span>Card-Frame Themes &amp; Feature Index</h2>
+          <p class="rt-label" style="margin-top: 16px;">Click a frame texture or mana pip to switch this page live</p>
+
+          <div class="frame-compare">
+            <button class="frame-swatch" type="button" data-set-frame="classic" data-swatch-frame="classic" aria-pressed="true">
+              <div class="frame-swatch-meta">
+                <span class="frame-swatch-title">Classic 1993 (Alpha / Beta)</span>
+                <span class="frame-swatch-state" data-frame-state="classic">Active</span>
+              </div>
+              <p>Tileable 2048px marbled frame texture inspired by the original 1993 card borders, under a 50% ink scrim.</p>
+            </button>
+            <button class="frame-swatch" type="button" data-set-frame="modern" data-swatch-frame="modern" aria-pressed="false">
+              <div class="frame-swatch-meta">
+                <span class="frame-swatch-title">Modern M15</span>
+                <span class="frame-swatch-state" data-frame-state="modern">Select</span>
+              </div>
+              <p>Quieter 2015-era cardstock grain for players who prefer lower visual texture behind dense tables.</p>
+            </button>
+          </div>
+
+          <div class="mana-row">
+            <span class="rt-label">WUBRG surface &amp; accent tint</span>
+            <div class="mana-row-btns" role="group" aria-label="Theme preview buttons">
+              <button class="mana-chip" type="button" data-set-theme="white" aria-pressed="false"><svg aria-hidden="true"><use href="#pip-w"/></svg>White · Order</button>
+              <button class="mana-chip" type="button" data-set-theme="blue" aria-pressed="true"><svg aria-hidden="true"><use href="#pip-u"/></svg>Blue · Progress</button>
+              <button class="mana-chip" type="button" data-set-theme="black" aria-pressed="false"><svg aria-hidden="true"><use href="#pip-b"/></svg>Black · Ambition</button>
+              <button class="mana-chip" type="button" data-set-theme="red" aria-pressed="false"><svg aria-hidden="true"><use href="#pip-r"/></svg>Red · Chaos</button>
+              <button class="mana-chip" type="button" data-set-theme="green" aria-pressed="false"><svg aria-hidden="true"><use href="#pip-g"/></svg>Green · Nature</button>
+            </div>
+          </div>
+
+          <div class="feature-ledger">
+            <div class="ledger-item">
+              <span class="ms ms-battle" aria-hidden="true"></span>
+              <div>
+                <h3>Match Analytics &amp; Opponent H2H</h3>
+                <p>Face versus permanent combat splits, spell damage, turn-by-turn timelines, mulligan records, commander filters, and lifetime head-to-head results.</p>
+              </div>
+            </div>
+            <div class="ledger-item">
+              <svg class="custom-glyph" aria-hidden="true"><use href="#glyph-draft"/></svg>
+              <div>
+                <h3>Draft Helper &amp; 17Lands <span class="mini-tag">In Testing</span></h3>
+                <p>Offline-cached 17Lands CC BY 4.0 datasets, pick spotlights, archetype detection, floating draft overlay, 40-card deck builder, and pick replays.</p>
+              </div>
+            </div>
+            <div class="ledger-item">
+              <span class="ms ms-ability-surveil" aria-hidden="true"></span>
+              <div>
+                <h3>Live Library Sync <span class="mini-tag">Linux</span></h3>
+                <p>Opt-in, read-only profile reader for exact per-printing counts, Gold, Gems, Wildcards, Vault, Mastery rewards, and checksummed rollback snapshots.</p>
+              </div>
+            </div>
+            <div class="ledger-item">
+              <span class="ms ms-ability-ascend" aria-hidden="true"></span>
+              <div>
+                <h3>Ranked Ladder</h3>
+                <p>Constructed and Limited progression plotted on a continuous calendar axis with season transitions, rolling windows, and deck impact rows.</p>
+              </div>
+            </div>
+            <div class="ledger-item">
+              <span class="ms ms-ability-kicker" aria-hidden="true"></span>
+              <div>
+                <h3>Leaderboards &amp; Achievements</h3>
+                <p>Nine cached Hall-of-Fame categories with rank-move indicators, 26 tiered card trophies, and grouped Arena native achievements.</p>
+              </div>
+            </div>
+            <div class="ledger-item">
+              <span class="ms ms-ability-constellation" aria-hidden="true"></span>
+              <div>
+                <h3>Collection &amp; Cosmetics</h3>
+                <p>Virtualized 10,000+ card library, 1+ copy and 4× playset completion rings, plus an owned/unowned gallery for avatars, sleeves, pets, titles, and styles.</p>
+              </div>
+            </div>
+            <div class="ledger-item">
+              <span class="ms ms-instant" aria-hidden="true"></span>
+              <div>
+                <h3>Live Match HUD &amp; Deck Overlay</h3>
+                <p>Real-time life totals, turn log, and combat attributions inside the main window, paired with a compact always-on-top deck tracker overlay.</p>
+              </div>
+            </div>
+            <div class="ledger-item">
+              <span class="ms ms-saga" aria-hidden="true"></span>
+              <div>
+                <h3>Local-First SQLite Storage</h3>
+                <p>Everything lives in <code>~/.config/rhystic-tracker/rhystic.db</code>. Back it up, copy it, or delete it whenever you want — nothing leaves your disk.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN ARCHIVE (ALL 21 APPROVED 1920x1080 CAPTURES) -->
+    <section class="band" id="screens">
+      <div class="container">
+        <div class="band-panel">
+          <div class="archive-head">
+            <div>
+              <h2 class="section-heading"><span class="ms ms-ability-adventure" aria-hidden="true"></span>Screen Archive</h2>
+              <p class="archive-sub">All 21 unretouched 1920×1080 production captures (opponent names redacted). Click any frame to inspect full size.</p>
+            </div>
+            <span class="rt-label tabular-nums" id="archive-count">Showing 21 of 21</span>
+          </div>
+
+          <div class="filter-bar" role="group" aria-label="Filter screenshots by category">
+            <button class="filter-btn" type="button" data-filter="all" aria-pressed="true">All <span class="count tabular-nums">21</span></button>
+            <button class="filter-btn" type="button" data-filter="matches" aria-pressed="false">Matches &amp; Draft <span class="count tabular-nums">4</span></button>
+            <button class="filter-btn" type="button" data-filter="cards" aria-pressed="false">Cards &amp; Decks <span class="count tabular-nums">5</span></button>
+            <button class="filter-btn" type="button" data-filter="packs" aria-pressed="false">Packs &amp; Cosmetics <span class="count tabular-nums">5</span></button>
+            <button class="filter-btn" type="button" data-filter="trophies" aria-pressed="false">Trophies, HUD &amp; Settings <span class="count tabular-nums">7</span></button>
+            <button class="filter-btn" type="button" data-filter="tables" aria-pressed="false">Table Views <span class="count tabular-nums">4</span></button>
+          </div>
+
+          <div class="archive-grid" id="archive-grid">
+            <button class="shot shot-lead" type="button" data-cats="matches" data-title="Dashboard" data-caption="All-time win rate, active streak strip, trending chart, recent matches, and format distribution." data-lightbox="screenshots/dashboard.png">
+              <img src="screenshots/dashboard.png" alt="Dashboard with match records, win-rate trend, recent matches, and format distribution" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Dashboard</span><span class="shot-cat">Matches &amp; Draft</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="cards" data-title="Card Inspector" data-caption="Full three-column layout with 17Lands grade bar, best color pairs, mechanic reminders, and combat record." data-lightbox="screenshots/card_inspector.png">
+              <img src="screenshots/card_inspector.png" alt="Card Inspector full three-column view" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Card Inspector</span><span class="shot-cat">Cards &amp; Decks</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="matches tables" data-title="Match History" data-caption="Paginated match table with deck names, redacted opponents, commanders, play/draw tags, colors, turns, and duration." data-lightbox="screenshots/match_history.png">
+              <img src="screenshots/match_history.png" alt="Match History table view" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Match History</span><span class="shot-cat">Table View</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="matches" data-title="Ranked Ladder" data-caption="Constructed tier progression plotted on a real calendar time axis with projected season rewards." data-lightbox="screenshots/ranked_ladder.png">
+              <img src="screenshots/ranked_ladder.png" alt="Ranked Ladder season progression chart" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Ranked Ladder</span><span class="shot-cat">Matches &amp; Draft</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="matches" data-title="Draft Helper" data-caption="Draft workspace ready for 17Lands-backed pick scoring and replay (idle screenshot — no drafts recorded yet)." data-lightbox="screenshots/draft.png">
+              <img src="screenshots/draft.png" alt="Draft Helper idle workspace" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Draft Helper</span><span class="shot-cat">In Testing</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="cards" data-title="Card Library — Grid" data-caption="Virtualized collection grid displaying printings, alternate titles, set symbols, and ownership diamonds." data-lightbox="screenshots/card_library_cards.png">
+              <img src="screenshots/card_library_cards.png" alt="Card Library virtualized card grid" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Card Library (Cards)</span><span class="shot-cat">Cards &amp; Decks</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="cards tables" data-title="Card Library — Table" data-caption="Sortable ledger with art crop, mana cost, card type, set, release date, rarity pill, and owned count." data-lightbox="screenshots/card_library_table.png">
+              <img src="screenshots/card_library_table.png" alt="Card Library table view" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Card Library (Table)</span><span class="shot-cat">Table View</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="cards" data-title="Deck Library — Boxes" data-caption="Custom commander cover-art deck boxes sorted by last played." data-lightbox="screenshots/deck_library_cards.png">
+              <img src="screenshots/deck_library_cards.png" alt="Deck Library deck boxes grid" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Deck Library (Boxes)</span><span class="shot-cat">Cards &amp; Decks</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="cards tables" data-title="Deck Library — Table" data-caption="Key cards, color identity, format, games, W/L split, win rate, and inline mana-curve histograms." data-lightbox="screenshots/deck_library_table.png">
+              <img src="screenshots/deck_library_table.png" alt="Deck Library table view with inline mana curves" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Deck Library (Table)</span><span class="shot-cat">Table View</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="packs" data-title="Packs &amp; Rewards" data-caption="Unopened shelf, wildcard wheels, vault progress, golden pack track, stacked set chart, and Top Pulls." data-lightbox="screenshots/packs_openings.png">
+              <img src="screenshots/packs_openings.png" alt="Packs and Rewards openings view" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Packs &amp; Rewards</span><span class="shot-cat">Packs &amp; Cosmetics</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="packs" data-title="Reward History" data-caption="Chronological feed of booster openings, daily win ICRs, cosmetic unlocks, and wheel rewards." data-lightbox="screenshots/packs_reward_history.png">
+              <img src="screenshots/packs_reward_history.png" alt="Pack and card reward history tab" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Reward History</span><span class="shot-cat">Packs &amp; Cosmetics</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="packs" data-title="Cosmetics — Overview" data-caption="Equipped avatar, card sleeve, companion, title plaque, stickers, and emotes." data-lightbox="screenshots/cosmetics_overview.png">
+              <img src="screenshots/cosmetics_overview.png" alt="Cosmetics overview page" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Cosmetics (Overview)</span><span class="shot-cat">Packs &amp; Cosmetics</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="packs" data-title="Cosmetics — Avatars" data-caption="Owned and unowned avatar busts with localization names, unlock sources, and search." data-lightbox="screenshots/cosmetics_avatars.png">
+              <img src="screenshots/cosmetics_avatars.png" alt="Cosmetics avatars gallery" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Cosmetics (Avatars)</span><span class="shot-cat">Packs &amp; Cosmetics</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="packs" data-title="Cosmetics — Titles" data-caption="Arena-styled title plaques showing equipped selection, set code, and ownership status." data-lightbox="screenshots/cosmetics_titles.png">
+              <img src="screenshots/cosmetics_titles.png" alt="Cosmetics titles grid" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Cosmetics (Titles)</span><span class="shot-cat">Packs &amp; Cosmetics</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="trophies" data-title="Live Match HUD" data-caption="Idle waiting screen before a match starts (active games show live life totals and combat timeline)." data-lightbox="screenshots/live_hud_idle.png">
+              <img src="screenshots/live_hud_idle.png" alt="Live Match HUD idle screen" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Live Match HUD</span><span class="shot-cat">Idle Screen</span></span>
+            </button>
+            <button class="shot shot-lead" type="button" data-cats="trophies" data-title="Leaderboards" data-caption="Nine cached Hall-of-Fame boards tracking highest single-hit swings, match combat records, spell totals, and card draw." data-lightbox="screenshots/leaderboards.png">
+              <img src="screenshots/leaderboards.png" alt="Leaderboards Hall of Fame grid" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Leaderboards</span><span class="shot-cat">Trophies &amp; HUD</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="trophies" data-title="Leaderboard Top 25 Modal" data-caption="Expanded floating-header modal listing top performers with searchable card filtering." data-lightbox="screenshots/leaderboards_single_hit_modal.png">
+              <img src="screenshots/leaderboards_single_hit_modal.png" alt="Leaderboards Top 25 single-hit strike modal" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Top 25 Modal</span><span class="shot-cat">Trophies &amp; HUD</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="trophies" data-title="Achievements — Cards" data-caption="Twenty-six combat and deck trophies displaying highest unlocked tier and MVP card." data-lightbox="screenshots/achievements_cards.png">
+              <img src="screenshots/achievements_cards.png" alt="Rhystic Achievements card grid" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Achievements (Cards)</span><span class="shot-cat">Trophies &amp; HUD</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="trophies tables" data-title="Achievements — Table" data-caption="Breakdown of cards earned across Iron, Bronze, Silver, Gold, Platinum, and Legend tiers." data-lightbox="screenshots/achievements_table.png">
+              <img src="screenshots/achievements_table.png" alt="Rhystic Achievements table view" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Achievements (Table)</span><span class="shot-cat">Table View</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="trophies" data-title="Achievements — Arena" data-caption="Arena's native achievements grouped into Core, WPN, set categories, and Color Masteries." data-lightbox="screenshots/achievements_arena.png">
+              <img src="screenshots/achievements_arena.png" alt="MTG Arena native achievements view" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Arena Achievements</span><span class="shot-cat">Trophies &amp; HUD</span></span>
+            </button>
+            <button class="shot" type="button" data-cats="trophies" data-title="Settings" data-caption="Behavior toggles, themes, MTGA connection, storage, and updater controls." data-lightbox="screenshots/settings_general.png">
+              <img src="screenshots/settings_general.png" alt="Settings general tab" width="1920" height="1080" loading="lazy">
+              <span class="shot-meta"><span class="shot-name">Settings</span><span class="shot-cat">Trophies &amp; HUD</span></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOAD & SIGNED UPDATES (ASYMMETRIC 62/38) -->
+    <section class="band" id="download">
+      <div class="container">
+        <div class="download-grid">
+          <div class="download-panel">
+            <div class="os-tabs" role="tablist" aria-label="Operating system">
+              <button class="os-tab" type="button" role="tab" id="tab-linux" aria-controls="panel-linux" aria-selected="true" data-os="linux">Linux</button>
+              <button class="os-tab" type="button" role="tab" id="tab-macos" aria-controls="panel-macos" aria-selected="false" data-os="macos">macOS</button>
+              <button class="os-tab" type="button" role="tab" id="tab-windows" aria-controls="panel-windows" aria-selected="false" data-os="windows">Windows</button>
+            </div>
+
+            <div class="os-panel" id="panel-linux" role="tabpanel" aria-labelledby="tab-linux" data-os="linux">
+              <div class="os-head">
+                <div>
+                  <h3>Linux <span class="os-badge">Recommended · Auto-updating</span></h3>
+                  <p>Install the AppImage with the script below. It configures the launcher entry and supports single-click in-app updates.</p>
+                </div>
+                <a class="btn btn-primary" href="https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest/download/rhystic-tracker-linux-x86_64.AppImage">Download AppImage</a>
+              </div>
+              <div class="os-cmd">
+                <code id="install-cmd">curl -fsSL https://raw.githubusercontent.com/Balthazzahr/Rhystic-Tracker/main/install.sh | bash</code>
+                <button class="copy-btn" type="button" data-copy-target="install-cmd">Copy</button>
+              </div>
+              <ul class="os-notes">
+                <li><strong>Sidecar included:</strong> the read-only <code>rhystic-memread</code> helper is bundled inside the AppImage for Live Library Sync.</li>
+                <li><strong>Legacy tarball:</strong> <code>rhystic-tracker-linux-x86_64.tar.gz</code> remains on GitHub Releases for manual updates, but does not auto-update.</li>
+                <li><strong>Display servers:</strong> runs on X11 and Wayland (via XWayland), including Steam Deck.</li>
+                <li><strong>Package managers:</strong> none yet — use the installer script or direct AppImage above.</li>
+              </ul>
+            </div>
+
+            <div class="os-panel" id="panel-macos" role="tabpanel" aria-labelledby="tab-macos" data-os="macos" hidden>
+              <div class="os-head">
+                <div>
+                  <h3>macOS <span class="mini-tag">Universal · Apple Silicon &amp; Intel</span></h3>
+                  <p>Open the DMG, drag Rhystic Tracker into Applications, and approve it once on first launch.</p>
+                </div>
+                <a class="btn btn-primary" href="https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest/download/rhystic-tracker-macos-universal.dmg">Download DMG</a>
+              </div>
+              <div class="os-cmd">
+                <code id="mac-xattr-cmd">xattr -dr com.apple.quarantine "/Applications/Rhystic Tracker.app"</code>
+                <button class="copy-btn" type="button" data-copy-target="mac-xattr-cmd">Copy</button>
+              </div>
+              <ul class="os-notes">
+                <li><strong>First launch:</strong> Control-click <strong>Rhystic Tracker</strong> in Applications &rarr; <strong>Open</strong> &rarr; confirm, or run the command above once.</li>
+                <li><strong>Signing note:</strong> ad-hoc signed, not Apple-notarized yet. Gatekeeper asks once on initial install; in-app updates verify via Minisign.</li>
+                <li><strong>Feature scope:</strong> Live Library Sync memory reading is Linux-only today; macOS uses <code>Player.log</code> parsing and bundled Mastery schedules.</li>
+              </ul>
+            </div>
+
+            <div class="os-panel" id="panel-windows" role="tabpanel" aria-labelledby="tab-windows" data-os="windows" hidden>
+              <div class="os-head">
+                <div>
+                  <h3>Windows <span class="mini-tag">x86_64</span></h3>
+                  <p>Use the NSIS setup installer for in-app updates, or grab the standalone portable ZIP.</p>
+                </div>
+                <div class="btn-row">
+                  <a class="btn btn-primary" href="https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest/download/rhystic-tracker-windows-setup.exe">Setup .exe</a>
+                  <a class="btn btn-secondary" href="https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest/download/rhystic-tracker-windows-x86_64.zip">Portable .zip</a>
+                </div>
+              </div>
+              <ul class="os-notes">
+                <li><strong>SmartScreen:</strong> the installer is unsigned, so Windows may display "Unknown publisher". Select <strong>More info &rarr; Run anyway</strong>.</li>
+                <li><strong>Auto-updates:</strong> NSIS installs receive single-click updates; the portable ZIP requires manual replacement.</li>
+                <li><strong>Builds:</strong> compiled automatically on GitHub Actions. Report Windows-specific bugs on GitHub Issues.</li>
+              </ul>
+            </div>
+          </div>
+
+          <aside class="updates-aside">
+            <span class="rt-label">Updater</span>
+            <h3>Single-click updates, signature-checked.</h3>
+            <p>
+              Production builds check GitHub Releases for a <code>latest.json</code> manifest containing signatures for its updater artifacts. Manage checks in <strong>Settings &rarr; About &amp; Updates</strong>.
+            </p>
+            <ul class="updates-list">
+              <li><strong>Verification</strong><span>Every downloaded artifact is checked against the embedded Minisign public key before install.</span></li>
+              <li><strong>Match Safety</strong><span>Installs defer automatically while a live MTG Arena match is in progress.</span></li>
+              <li><strong>Formats</strong><span>Linux AppImage, Windows NSIS, and the macOS app bundle update in place and relaunch.</span></li>
+              <li><strong>Isolation</strong><span>Test Environment and debug builds are hard-blocked from overwriting your production install.</span></li>
+            </ul>
+            <p class="updates-foot">Pre-v2.5.0 macOS and Windows installs need one manual upgrade to v2.5.0 to gain the updater.</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ & COMMUNITY SPLIT (STICKY 35/65) -->
+    <section class="band" id="faq">
+      <div class="container">
+        <div class="band-panel faq-split">
+          <div class="faq-aside">
+            <h2 class="section-heading"><span class="ms ms-ability-investigate" aria-hidden="true"></span>Questions</h2>
+            <p class="aside-copy">Straight answers about privacy, platform support, updates, and how the app talks to MTG Arena.</p>
+            <div class="faq-community-box">
+              <span class="rt-label">Community Q&amp;A</span>
+              <p>Running into a setup quirk or want to share a feature idea? Discussions live on GitHub with accepted answers.</p>
+              <div class="btn-row">
+                <a class="btn btn-primary" href="community.html">Open Community</a>
+                <a class="btn btn-secondary" href="https://github.com/Balthazzahr/Rhystic-Tracker/discussions" target="_blank" rel="noopener">GitHub Discussions</a>
+              </div>
+            </div>
+          </div>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary>Is Rhystic Tracker free and open source?</summary>
+              <p>Yes. Released under the MIT license. Source code, releases, and issue tracking live on <a href="https://github.com/Balthazzahr/Rhystic-Tracker" rel="noopener">GitHub</a>.</p>
+            </details>
+            <details class="faq-item">
+              <summary>What data leaves my computer?</summary>
+              <p>None of your match history, decks, or collection leaves your machine. Everything sits in local SQLite. Outbound requests are limited to Scryfall card metadata, 17Lands public draft datasets, optional cosmetic assets, and GitHub Releases update checks. Zero accounts, zero analytics.</p>
+            </details>
+            <details class="faq-item">
+              <summary>How do in-app updates work?</summary>
+              <p>Each release attaches a <code>latest.json</code> manifest containing signatures for its Minisign-signed artifacts. Production builds check on launch (toggleable in <strong>Settings &rarr; About &amp; Updates</strong>), verify the download signature, install, and relaunch. The raw Linux tarball and portable Windows ZIP stay manual-update downloads.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Why does macOS show an unidentified developer warning?</summary>
+              <p>It isn't notarized with Apple yet (paid Developer ID). The bundle is ad-hoc signed so Gatekeeper only asks once via Control-click &rarr; Open, and future in-app updates are verified via Minisign.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Does it touch game files or read hidden information?</summary>
+              <p>No. Match tracking parses MTGA's own <code>Player.log</code>. Live Library Sync (Linux only, opt-in) performs read-only reads of your own visible profile data — never opponent hands, never hidden decks, no injection, no hooks, no writes.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Is it available in a Linux package manager or Winget?</summary>
+              <p>Not currently. Install via the Linux AppImage script or direct GitHub Releases downloads for Linux, macOS, and Windows.</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="#top" aria-label="Rhystic Tracker home">
+            <img class="brand-icon" src="assets/RhysticTrackerICON.svg" alt="" width="32" height="32">
+            <img class="brand-logo" src="assets/RhysticTrackerLogo.svg" alt="Rhystic Tracker" width="95" height="28">
+          </a>
+          <p class="footer-desc">Local-first companion and combat analytics engine for Magic: The Gathering Arena.</p>
+          <p class="footer-links">
+            <a href="community.html">Community</a>
+            <a href="https://github.com/Balthazzahr/Rhystic-Tracker/discussions" rel="noopener">Discussions</a>
+            <a href="https://github.com/Balthazzahr/Rhystic-Tracker" rel="noopener">GitHub</a>
+            <a href="https://github.com/Balthazzahr/Rhystic-Tracker/releases" rel="noopener">Releases</a>
+            <a href="https://github.com/Balthazzahr/Rhystic-Tracker/issues" rel="noopener">Issues</a>
+            <a href="https://github.com/Balthazzahr/Rhystic-Tracker/blob/main/docs/USER_GUIDE.md" rel="noopener">User Guide</a>
+            <a href="https://github.com/Balthazzahr/Rhystic-Tracker/blob/main/docs/CHANGELOG.md" rel="noopener">Changelog</a>
+          </p>
+        </div>
+        <div class="footer-legal">
+          <p><strong>Fan Content Policy.</strong> Rhystic Tracker is unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. Not approved or endorsed by Wizards of the Coast. Portions of the materials used are property of Wizards of the Coast. &copy; Wizards of the Coast LLC.</p>
+          <p><strong>Data attributions.</strong> Card metadata, symbol artwork, and mana pips come from Scryfall under Scryfall's Free Attribution License. Draft ratings and archetype win rates are aggregated from <a href="https://www.17lands.com/public_datasets" rel="noopener">17Lands Public Data Sets</a> under <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>. Not affiliated with or endorsed by 17Lands.</p>
+          <p><strong>License.</strong> MIT License &mdash; <a href="https://github.com/Balthazzahr/Rhystic-Tracker/blob/main/LICENSE" rel="noopener">read the license</a>.</p>
+          <p class="footer-colophon">“Do you pay the 1?” — Every statistic kept on your own disk.</p>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; <span id="year">2027</span> Rhystic Tracker Contributors</span>
+        <span>Tauri v2 · Rust · React · SQLite · Zero telemetry</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- RHYSTIC FLOATING-HEADER LIGHTBOX MODAL -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-title" hidden>
+    <div class="lightbox-backdrop" data-lightbox-close></div>
+    <div class="lightbox-shell">
+      <div class="lightbox-header">
+        <div class="lightbox-title-wrap">
+          <h2 class="lightbox-title" id="lightbox-title">Screenshot</h2>
+          <span class="lightbox-counter tabular-nums" id="lightbox-counter">1 / 21</span>
+        </div>
+        <button class="lightbox-close" type="button" aria-label="Close viewer" data-lightbox-close>&times;</button>
+      </div>
+      <div class="lightbox-frame">
+        <img id="lightbox-img" src="" alt="">
+        <div class="lightbox-footer">
+          <p class="lightbox-caption" id="lightbox-caption"></p>
+          <div class="lightbox-nav-group">
+            <button class="lightbox-nav" type="button" data-lightbox-prev>&larr; Prev</button>
+            <button class="lightbox-nav" type="button" data-lightbox-next>Next &rarr;</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

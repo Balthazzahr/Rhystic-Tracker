@@ -274,19 +274,21 @@ fn platform() -> String {
 /// `security.wrappers` entry, then wherever packaging or the user put it,
 /// then next to our own binary.
 fn helper_candidates() -> Vec<PathBuf> {
-    let mut dirs = vec![
-        PathBuf::from("/run/wrappers/bin"),
+    let mut dirs = vec![PathBuf::from("/run/wrappers/bin")];
+    // Prefer the helper bundled beside our own executable (AppImage sidecar /
+    // tarball install dir) over potentially stale copies in other PATH entries.
+    if let Some(own) = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from)) {
+        dirs.push(own);
+    }
+    dirs.extend([
         PathBuf::from("/usr/local/bin"),
         PathBuf::from("/usr/bin"),
-    ];
+    ]);
     if let Some(home) = dirs::home_dir() {
         dirs.push(home.join(".local/bin"));
     }
     if let Some(path) = std::env::var_os("PATH") {
         dirs.extend(std::env::split_paths(&path));
-    }
-    if let Some(own) = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from)) {
-        dirs.push(own);
     }
     let mut seen = std::collections::HashSet::new();
     dirs.into_iter()

@@ -2,6 +2,37 @@
 
 All notable changes to Rhystic Tracker are documented here.
 
+## [2.5.0] - 2027-01-02 — 🚀 One-Click In-App Updates & Official Homepage
+
+### ⬆️ In-App Single-Click Updates
+- Added Tauri v2 updater + process plugins with Rust-owned update commands (`get_updater_info`, `check_for_updates`, `download_update`, `install_update`, `discard_downloaded_update`) and a hard environment guard: updates are disabled in Test Environment and debug builds.
+- Configured signed update endpoint `https://github.com/Balthazzahr/Rhystic-Tracker/releases/latest/download/latest.json` with the project Minisign public key, `createUpdaterArtifacts: true`, and Windows NSIS `passive` install mode.
+- Added a non-blocking startup check (auto-check toggle, default ON), a dismissible update banner with **Update Now** → download progress → install → relaunch, and safe live-match handling (downloads may proceed, but Install & Restart stays locked while a match is active).
+- Rebuilt **Settings → About & Updates** with a Software Updates center: current version, manual **Check for Updates**, status and actionable error states (offline/timeout/missing manifest/signature/permission), auto-check toggle, release-notes link and official website link.
+- Test Environment shows “Updates are disabled in Test Environment” and can never overwrite production binaries.
+
+### 🐧 Linux AppImage & Packaging
+- Added a signed Linux AppImage build (`rhystic-tracker-linux-x86_64.AppImage`) with the `rhystic-memread` helper bundled as an external sidecar and scripts included as Tauri resources.
+- Updated `install.sh` to install the auto-updating AppImage to `~/.local/bin/rhystic-tracker.AppImage` with a `rhystic-tracker` wrapper, desktop entry and icon; older releases without an AppImage fall back to the legacy tarball. The raw tarball remains published as manual-update legacy.
+- Helper lookup now prefers the binary bundled beside the app (AppImage sidecar / install directory) before other PATH locations.
+
+### 🍎 macOS & 🪟 Windows Release Pipeline
+- macOS universal app is ad-hoc signed in CI (`APPLE_SIGNING_IDENTITY="-"`), produces a signed updater `.app.tar.gz` + `.sig`, and still builds the DMG with `hdiutil`.
+- Windows NSIS setup + `.sig` are published alongside the portable ZIP; updater uses the NSIS setup asset.
+- Release workflow now generates `latest.json` from signed updater artifacts (linux-x86_64, windows-x86_64, darwin-aarch64, darwin-x86_64 using the universal macOS bundle) via `scripts/generate_latest_json.py`, adds AppImage + `.sig` files to the release and checksums.
+
+### 🌐 Official Homepage & Community
+- Added static site in `website/` with OS-specific download tabs, one-line Linux installer command with copy button, approved 1920×1080 screenshots gallery/lightbox, feature sections, FAQ, legal attributions, SEO/Open Graph metadata, sitemap and robots.
+- Added **Community Q&A** page (`website/community.html`) powered by **GitHub Discussions**: enabled repo Discussions with Q&A/General/Ideas/Show and tell/Announcements/Polls categories; the page shows category cards (Ask a Question / new-post links) and latest discussions with answered badges, generated at build time by `scripts/generate_community.py` (GitHub Actions refreshes on discussion activity + daily schedule; graceful fallback without API access).
+- Added `scripts/stage_website.sh` and `.github/workflows/pages.yml` to deploy the site to GitHub Pages at `https://balthazzahr.github.io/Rhystic-Tracker/` (no analytics).
+- Updated the in-app external URL allowlist to permit the official site; added a Website link in About.
+- Renamed the Settings tab **About & Legal → About & Updates** throughout the app and docs.
+
+### 🛠️ Quality
+- Version bumped to `2.5.0`; one-time What’s New modal updated for v2.5.0; Tauri npm packages aligned to 2.12 (`@tauri-apps/api` 2.12.5, `@tauri-apps/cli` 2.12.6).
+- Replaced the legacy purple witch-hat Test Environment icon with the current Rhystic Tracker logo recolored purple with **TEST** in front (`icon_test.png` + `icon_test.svg`), used for the Test Environment launcher, window icon and system tray; production keeps the standard white brand icon. Test Environment is also labelled by launcher name, window title, tooltip/menu and TEST ENV badge.
+- Added updater guard/error-mapping tests and website allowlist test. **466 tests passing** (`193` library + `8` helper + `265` app); `npm run build` passing; signed AppImage update verified end-to-end.
+
 ## [2.4.1] - 2027-01-01 — 🔧 Packs & Rewards Capture Hotfix
 
 ### 📦 Packs & Rewards

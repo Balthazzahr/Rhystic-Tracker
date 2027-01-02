@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Tag name (e.g. v1.1.5)'
+        description: 'Tag name (e.g. v2.5.0)'
         required: false
         default: ''
 
@@ -36,25 +36,41 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
-      - name: Build Linux Binary
+      - name: Build Linux AppImage, Binary & Helper
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          npm run build
-          npx @tauri-apps/cli build --no-bundle --features production-env
-          cargo build --release --manifest-path src-tauri/Cargo.toml --bin rhystic-memread
+          cargo build --release --manifest-path src-tauri/Cargo.toml --bin rhystic-memread --features production-env
+          mkdir -p src-tauri/binaries
+          cp src-tauri/target/release/rhystic-memread src-tauri/binaries/rhystic-memread-x86_64-unknown-linux-gnu
+          npx @tauri-apps/cli build --bundles appimage --features production-env --config src-tauri/tauri.linux-appimage.conf.json
 
-      - name: Package Linux Artifact
+      - name: Package Linux Artifacts
         run: |
           mkdir -p dist-release/scripts
           cp src-tauri/target/release/rhystic-tracker dist-release/rhystic-tracker
           cp src-tauri/target/release/rhystic-memread dist-release/rhystic-memread
           cp src-tauri/scripts/extract_mtga_avatars.py dist-release/scripts/extract_mtga_avatars.py
           tar -czvf rhystic-tracker-linux-x86_64.tar.gz -C dist-release rhystic-tracker rhystic-memread scripts
+          APPIMAGE=$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)
+          test -n "$APPIMAGE"
+          cp "$APPIMAGE" rhystic-tracker-linux-x86_64.AppImage
+          cp "${APPIMAGE}.sig" rhystic-tracker-linux-x86_64.AppImage.sig
 
-      - name: Upload Linux Artifact
+      - name: Upload Linux Tarball Artifact
         uses: actions/upload-artifact@v5
         with:
           name: linux-artifact
           path: rhystic-tracker-linux-x86_64.tar.gz
+
+      - name: Upload Linux AppImage Artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: linux-appimage
+          path: |
+            rhystic-tracker-linux-x86_64.AppImage
+            rhystic-tracker-linux-x86_64.AppImage.sig
 
   build-macos:
     name: Build macOS (Universal)
@@ -78,6 +94,13 @@ jobs:
         run: npm ci
 
       - name: Build macOS Bundle
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # No paid Apple Developer ID yet: ad-hoc sign the universal app so
+          # Gatekeeper/Tauri updater accept the bundle. Users still approve
+          # first launch via right-click -> Open (documented in the User Guide).
+          APPLE_SIGNING_IDENTITY: "-"
         run: |
           npx @tauri-apps/cli build --target universal-apple-darwin --features production-env --no-bundle
           cargo build --release --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --features production-env --bin rhystic-memread
@@ -88,7 +111,8 @@ jobs:
             src-tauri/target/x86_64-apple-darwin/release/rhystic-memread \
             -output src-tauri/target/universal-apple-darwin/release/rhystic-memread
           chmod +x src-tauri/target/universal-apple-darwin/release/rhystic-memread
-          # Build only the .app bundle; create the DMG directly with hdiutil.
+          # Build only the .app bundle (this also emits the signed updater
+          # .app.tar.gz + .sig); create the DMG directly with hdiutil because
           # Tauri's bundle_dmg.sh relies on Finder/AppleScript helpers that can
           # fail on headless macOS CI runners.
           npx @tauri-apps/cli bundle --target universal-apple-darwin --features production-env --bundles app
@@ -104,7 +128,10 @@ jobs:
         run: |
           mkdir -p dist-release
           cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/rhystic-tracker-macos-universal.dmg dist-release/rhystic-tracker-macos-universal.dmg
-          tar -czvf dist-release/rhystic-tracker-macos-universal-app.tar.gz -C "src-tauri/target/universal-apple-darwin/release/bundle/macos" "Rhystic Tracker.app"
+          APP_TAR=$(ls src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz 2>/dev/null | head -n 1)
+          test -n "$APP_TAR"
+          cp "$APP_TAR" dist-release/rhystic-tracker-macos-universal-app.tar.gz
+          cp "${APP_TAR}.sig" dist-release/rhystic-tracker-macos-universal-app.tar.gz.sig
 
       - name: Upload macOS DMG Artifact
         uses: actions/upload-artifact@v5
@@ -116,7 +143,9 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: macos-app
-          path: dist-release/rhystic-tracker-macos-universal-app.tar.gz
+          path: |
+            dist-release/rhystic-tracker-macos-universal-app.tar.gz
+            dist-release/rhystic-tracker-macos-universal-app.tar.gz.sig
 
   build-windows:
     name: Build Windows (x86_64)
@@ -138,6 +167,9 @@ jobs:
         run: npm ci
 
       - name: Build Windows Bundle & Standalone Executable
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           npx @tauri-apps/cli build --features production-env
 
@@ -151,7 +183,9 @@ jobs:
           7z a ../rhystic-tracker-windows-x86_64.zip rhystic-tracker.exe scripts
           cd ..
           if compgen -G "src-tauri/target/release/bundle/nsis/*.exe" > /dev/null; then
-            cp src-tauri/target/release/bundle/nsis/*.exe ./rhystic-tracker-windows-setup.exe
+            SETUP=$(ls src-tauri/target/release/bundle/nsis/*.exe | head -n 1)
+            cp "$SETUP" ./rhystic-tracker-windows-setup.exe
+            cp "${SETUP}.sig" ./rhystic-tracker-windows-setup.exe.sig
           fi
           if compgen -G "src-tauri/target/release/bundle/msi/*.msi" > /dev/null; then
             cp src-tauri/target/release/bundle/msi/*.msi ./rhystic-tracker-windows-setup.msi
@@ -168,7 +202,9 @@ jobs:
         if: hashFiles('rhystic-tracker-windows-setup.exe') != ''
         with:
           name: windows-setup
-          path: rhystic-tracker-windows-setup.exe
+          path: |
+            rhystic-tracker-windows-setup.exe
+            rhystic-tracker-windows-setup.exe.sig
 
   publish-release:
     name: Publish GitHub Release
@@ -180,10 +216,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Download Linux Artifact
+      - name: Download Linux Tarball Artifact
         uses: actions/download-artifact@v5
         with:
           name: linux-artifact
+
+      - name: Download Linux AppImage Artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: linux-appimage
 
       - name: Download macOS DMG Artifact
         uses: actions/download-artifact@v5
@@ -202,13 +243,30 @@ jobs:
 
       - name: Download Windows Setup Artifact
         uses: actions/download-artifact@v5
-        continue-on-error: true
         with:
           name: windows-setup
 
+      - name: Generate Updater Manifest (latest.json)
+        run: |
+          TAG="${{ inputs.tag_name || github.ref_name }}"
+          VERSION="${TAG#v}"
+          python3 scripts/generate_latest_json.py \
+            --version "$VERSION" \
+            --tag "$TAG" \
+            --repo "Balthazzahr/Rhystic-Tracker" \
+            --dir . \
+            --output latest.json
+
       - name: Generate Checksums
         run: |
-          sha256sum rhystic-tracker-linux-x86_64.tar.gz rhystic-tracker-macos-universal.dmg rhystic-tracker-macos-universal-app.tar.gz rhystic-tracker-windows-x86_64.zip $([ -f rhystic-tracker-windows-setup.exe ] && echo rhystic-tracker-windows-setup.exe) > SHA256SUMS.txt
+          sha256sum \
+            rhystic-tracker-linux-x86_64.tar.gz \
+            rhystic-tracker-linux-x86_64.AppImage \
+            rhystic-tracker-macos-universal.dmg \
+            rhystic-tracker-macos-universal-app.tar.gz \
+            rhystic-tracker-windows-x86_64.zip \
+            rhystic-tracker-windows-setup.exe \
+            latest.json > SHA256SUMS.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -216,10 +274,15 @@ jobs:
           tag_name: ${{ inputs.tag_name || github.ref_name }}
           files: |
             rhystic-tracker-linux-x86_64.tar.gz
+            rhystic-tracker-linux-x86_64.AppImage
+            rhystic-tracker-linux-x86_64.AppImage.sig
             rhystic-tracker-macos-universal.dmg
             rhystic-tracker-macos-universal-app.tar.gz
+            rhystic-tracker-macos-universal-app.tar.gz.sig
             rhystic-tracker-windows-x86_64.zip
             rhystic-tracker-windows-setup.exe
+            rhystic-tracker-windows-setup.exe.sig
+            latest.json
             SHA256SUMS.txt
           generate_release_notes: true
           make_latest: "true"

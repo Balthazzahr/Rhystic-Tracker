@@ -17,6 +17,7 @@ mod quest_catalog;
 mod memread;
 mod memory_sync;
 mod draft;
+mod updater;
 
 use tokio::sync::mpsc;
 use std::path::PathBuf;
@@ -831,8 +832,11 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(shared_state)
         .manage(shared_draft_rt)
+        .manage(updater::UpdaterState::default())
         .setup(move |app| {
             let assembler_ref = shared_assembler.clone();
             let draft_rt_ref = draft_rt_for_setup.clone();
@@ -901,18 +905,26 @@ fn main() {
             }
 
             // 1. Build and register System Tray Icon
-            let icon_bytes = if is_prod {
-                include_bytes!("../icons/icon.png").as_slice()
+            // Test Environment uses the purple scroll/cards/TEST icon for the
+            // tray (and window icon) so it can never be confused with production.
+            let (icon_bytes, icon_live_bytes): (&[u8], &[u8]) = if is_prod {
+                (
+                    include_bytes!("../icons/icon.png").as_slice(),
+                    include_bytes!("../icons/icon_live.png").as_slice(),
+                )
             } else {
-                include_bytes!("../icons/icon_test.png").as_slice()
-            };
-            let icon_live_bytes = if is_prod {
-                include_bytes!("../icons/icon_live.png").as_slice()
-            } else {
-                include_bytes!("../icons/icon_test.png").as_slice()
+                (
+                    include_bytes!("../icons/icon_test.png").as_slice(),
+                    include_bytes!("../icons/icon_test.png").as_slice(),
+                )
             };
             let default_tray_icon = Image::from_bytes(icon_bytes)?;
             let live_tray_icon = Image::from_bytes(icon_live_bytes)?;
+            if !is_prod {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_icon(default_tray_icon.clone());
+                }
+            }
 
             let open_label = if is_prod { "Open Rhystic Tracker" } else { "Open Rhystic Tracker (Test)" };
             let open_item = MenuItem::with_id(app, "open", open_label, true, None::<&str>)?;
@@ -1038,6 +1050,11 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_app_environment,
+            updater::get_updater_info,
+            updater::check_for_updates,
+            updater::download_update,
+            updater::install_update,
+            updater::discard_downloaded_update,
             get_draft_state,
             get_draft_sim_status,
             draft_sim_start,

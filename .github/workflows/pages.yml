@@ -1,0 +1,60 @@
+name: Deploy Website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'docs/screenshots/*.png'
+      - 'docs/assets/RhysticTracker*.svg'
+      - 'src-tauri/icons/128x128.png'
+      - 'src/assets/fonts/*.woff'
+      - 'src/assets/keyrune/keyrune.woff2'
+      - 'src/assets/backgrounds/*.webp'
+      - 'scripts/stage_website.sh'
+      - 'scripts/generate_community.py'
+      - 'package.json'
+      - '.github/workflows/pages.yml'
+  discussion:
+  discussion_comment:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  discussions: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Build & Deploy GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Stage static site
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/stage_website.sh _site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -10,6 +10,8 @@ import { ManaPip } from './components/ManaPip';
 import { getCardStylePref } from './utils/cardStylePrefs';
 import { cleanCardName } from './utils/cardImageCache';
 import { SettingsView } from './components/SettingsView';
+import { UpdateBanner } from './components/UpdateBanner';
+import { useUpdater } from './hooks/useUpdater';
 import { CardItem } from './components/CardBreakdown';
 import { FullMatchInfoModal } from './components/FullMatchInfoModal';
 import { OpponentH2HModal } from './components/OpponentH2HModal';
@@ -463,17 +465,17 @@ export default function App() {
     setActiveTab('settings');
   };
 
-  // One-time What's New Splash Modal for v2.4.0 (Card Inspector overhaul, smart defaults, Draft datasets)
+  // One-time What's New Splash Modal for v2.5.0 (in-app updates, AppImage, official homepage)
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   useEffect(() => {
-    const seen = localStorage.getItem('rhystic_whats_new_2_4_0_seen');
+    const seen = localStorage.getItem('rhystic_whats_new_2_5_0_seen');
     if (!seen) {
       setShowWhatsNew(true);
     }
   }, []);
 
   const handleDismissWhatsNew = () => {
-    localStorage.setItem('rhystic_whats_new_2_4_0_seen', 'true');
+    localStorage.setItem('rhystic_whats_new_2_5_0_seen', 'true');
     setShowWhatsNew(false);
   };
 
@@ -1144,6 +1146,8 @@ export default function App() {
     reason_label?: string;
   } | null>(null);
 
+  const updater = useUpdater(liveMatchState?.status === 'IN_MATCH');
+
   useEffect(() => {
     loadTheme(activeThemeId);
     loadData();
@@ -1723,6 +1727,9 @@ export default function App() {
       {/* COLUMN 2: Main Workspace Container */}
       <main ref={workspaceRef} className="flex-1 min-w-[400px] h-full p-6 overflow-hidden flex flex-col space-y-4 relative">
         
+        {/* IN-APP UPDATE BANNER (non-intrusive, never blocks the app) */}
+        <UpdateBanner updater={updater} />
+
         {/* VIEW 1: Dashboard (default landing view) */}
         {activeTab === 'dashboard' && (
           dashboardMode === '2.0' ? (
@@ -1765,6 +1772,7 @@ export default function App() {
             setActiveThemeId={setActiveThemeId}
             version={APP_VERSION}
             isTestEnv={envInfo?.is_test}
+            updater={updater}
           />
         )}
 
@@ -2087,7 +2095,7 @@ export default function App() {
         <AvatarOnboardingModal onClose={() => setShowAvatarOnboarding(false)} />
       )}
 
-      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.4.0) */}
+      {/* ONE-TIME WHAT'S NEW SPLASH MODAL (v2.5.0) */}
       {setupStatusChecked && showWhatsNew && !showSplash && !showSetupWizard && !showAvatarOnboarding && !showLiveSyncWelcome && (
         <WhatsNewModal
           isOpen={showWhatsNew}

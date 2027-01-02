@@ -1,13 +1,14 @@
 import React from "react";
-import { X, ExternalLink, Sparkles, ArrowRight } from "lucide-react";
+import { X, ExternalLink, Sparkles, ArrowRight, RefreshCw, Globe } from "lucide-react";
 import symbolIcon from "../assets/RhysticTrackerICON.svg";
-import { BoosterPackGlyph } from "./common/SectionGlyphs";
 import { useModalEscape } from "../utils/modalStack";
 
 export const RHYSTIC_GITHUB_ISSUES_URL =
   "https://github.com/Balthazzahr/Rhystic-Tracker/issues";
 export const RHYSTIC_GITHUB_PULLS_URL =
   "https://github.com/Balthazzahr/Rhystic-Tracker/pulls";
+export const RHYSTIC_WEBSITE_URL =
+  "https://balthazzahr.github.io/Rhystic-Tracker/";
 
 interface WhatsNewModalProps {
   isOpen: boolean;
@@ -16,42 +17,42 @@ interface WhatsNewModalProps {
   onOpenGitHubIssues?: () => void;
 }
 
-const V240_FEATURES = [
+const V250_FEATURES = [
   {
-    title: "Card Inspector Rebuilt",
-    icon: <i className="ms ms-ability-scry text-amber-300 text-base" />,
-    desc: "Single, double and triple-column layouts with a larger title bar, printing/style controls, mechanic chips with offline rules reminders, keyword-highlighted Oracle text, Legal In chips, deck rows and deck round-trip navigation.",
+    title: "Single-Click In-App Updates",
+    icon: <RefreshCw className="w-4 h-4 text-emerald-400" />,
+    desc: "Signed GitHub Releases updates check quietly on launch, show a non-intrusive banner, and download, verify, install and restart in one click. Never interrupts an active match.",
     badge: "New",
   },
   {
-    title: "Draft Analytics & Play Stats",
-    icon: <i className="ms ms-ability-constellation text-emerald-400 text-base" />,
-    desc: "17Lands format selector in the header, grade scale and pick advice, color-pair insights, Last Seen vs Taken, weighted Deck Win Rate / Card Impact, Last 10 Played, mulligans, turn heat and damage splits.",
+    title: "Settings → About Update Center",
+    icon: <i className="ms ms-ability-prototype text-amber-300 text-base" />,
+    desc: "Check for Updates manually, see current version and update status, toggle automatic launch checks, and read release notes — with actionable offline and signature errors.",
     badge: "New",
   },
   {
-    title: "Smart Accordion Defaults",
-    icon: <i className="ms ms-ability-prototype text-sky-400 text-base" />,
-    desc: "Choose Expanded, Collapsed or Smart independently for Draft Analytics and Combat & Play Stats. Smart opens Draft for the newest standard sets with ratings and Play Stats when Games Cast is at least one.",
-    badge: "New",
-  },
-  {
-    title: "17Lands Dataset Browser",
-    icon: <i className="ms ms-ability-adventure text-teal-300 text-base" />,
-    desc: "Browse every published set from the datasets branch, check cached/update/missing status, and download single sets or all missing/outdated datasets on demand for Draft and Card Inspector ratings.",
-    badge: "New",
-  },
-  {
-    title: "Ranked Ladder & Toughest Matchups",
-    icon: <i className="ms ms-planeswalker text-violet-300 text-base" />,
-    desc: "Ranked Ladder plots season progression on a true time axis from official season dates with fixed rolling windows. Fun Facts Toughest Matchups now uses art crops with commander names and rotates the top three every 5s.",
+    title: "Auto-Updating Linux AppImage",
+    icon: <i className="ms ms-planeswalker text-sky-400 text-base" />,
+    desc: "The one-line installer now installs the AppImage with bundled rhystic-memread helper, desktop launcher and in-app updates. The raw tarball remains available as manual-update legacy.",
     badge: "Improved",
   },
   {
-    title: "Packs Fixes & Visual Polish",
-    icon: <BoosterPackGlyph className="w-4 h-4 text-amber-400" />,
-    desc: "Fixed memory booster capture for repeated identical openings and stale feed entries, repaired over-counted rows, sorted reward history cards by rarity with subtle borders, and added modern-frame card placeholders plus a new loading spinner.",
-    badge: "Fixed",
+    title: "Official Homepage",
+    icon: <Globe className="w-4 h-4 text-violet-300" />,
+    desc: "A new static homepage at balthazzahr.github.io/Rhystic-Tracker with OS-specific downloads, approved screenshots, feature highlights, FAQ and legal attributions — no analytics.",
+    badge: "New",
+  },
+  {
+    title: "macOS & Windows Updates",
+    icon: <i className="ms ms-ability-duels-renowned text-amber-400 text-base" />,
+    desc: "Windows NSIS installs and the ad-hoc signed macOS app bundle now receive signed updates through the same manifest. Gatekeeper and SmartScreen steps are documented on the site.",
+    badge: "New",
+  },
+  {
+    title: "Test Environment Guard",
+    icon: <i className="ms ms-ability-scry text-emerald-300 text-base" />,
+    desc: "Updates are hard-disabled in Test Environment builds, so rhystic_dev.db sessions can never download or overwrite your production installation.",
+    badge: "Safe",
   },
 ];
 
@@ -77,14 +78,14 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400">
-                  Version 2.4.1 · Major Update
+                  Version 2.5.0 · Major Update
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 bg-emerald-400/10 text-emerald-300 border border-emerald-400/30 rounded-none uppercase">
                   Stable
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-display font-bold uppercase tracking-wider text-white">
-                Card Inspector Overhaul &amp; Community Feedback
+                One-Click Updates &amp; Official Homepage
               </h2>
             </div>
           </div>
@@ -100,26 +101,22 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Content Body */}
         <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar">
           <p className="text-sm text-neutral-300 leading-relaxed font-sans">
-            Welcome to <strong className="text-white">Rhystic Tracker v2.4.1</strong>! The{" "}
-            <strong className="text-white">Card Inspector</strong> has been rebuilt from the ground up with three
-            responsive layouts, full <strong className="text-white">Draft Analytics</strong> and{" "}
-            <strong className="text-white">Combat &amp; Play Stats</strong>, mechanic reminders, previous/next
-            navigation and <strong className="text-white">Smart fold defaults</strong>. Draft adds a 17Lands{" "}
-            <strong className="text-white">Dataset Browser</strong>, Ranked Ladder moves to a true season time axis,
-            and Packs/Rewards get important reliability fixes.
+            Welcome to <strong className="text-white">Rhystic Tracker v2.5.0</strong>! Rhystic Tracker can now{" "}
+            <strong className="text-white">update itself with one click</strong>: signed releases are verified and
+            installed from GitHub Releases, then the app restarts into the new version. Linux moves to a recommended
+            auto-updating AppImage, and there is a new official homepage with downloads and documentation.
           </p>
 
-          {/* Frame backgrounds highlight */}
+          {/* Update tip */}
           <div className="p-3.5 bg-amber-500/10 border border-amber-400/40 rounded-none text-xs text-amber-100 leading-relaxed font-sans">
-            <strong className="text-amber-300 uppercase font-mono tracking-wider">Card Inspector Tip:</strong>{" "}
-            Open any card, switch between Single / Double / Triple layouts from the title bar, click a mechanic chip
-            for its rules reminder, and set Expanded / Collapsed / Smart defaults in Settings → General → Card
-            Inspector.
+            <strong className="text-amber-300 uppercase font-mono tracking-wider">Update Tip:</strong>{" "}
+            Open <strong>Settings → About &amp; Updates</strong> to check for updates manually and choose whether to check
+            automatically on launch. If a live match is active, the update waits until the match ends before restarting.
           </div>
 
           {/* Feature Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {V240_FEATURES.map((feat) => (
+            {V250_FEATURES.map((feat) => (
               <div
                 key={feat.title}
                 className="p-3.5 bg-white/[0.02] border border-white/10 hover:border-white/20 transition-all flex flex-col gap-1.5 rounded-none"
@@ -145,9 +142,9 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
           <div className="p-3.5 bg-sky-950/20 border border-sky-500/30 flex items-start gap-3 rounded-none">
             <Sparkles className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
             <p className="text-xs text-neutral-300 leading-relaxed font-sans">
-              <strong className="text-white">The Live Draft Helper is still here</strong> — now with an in-app 17Lands
-              Dataset Browser to download missing sets and historical ratings on demand, alongside pick spotlights,
-              Live Draft Overlay, Multi-Build 40-Card Deck Builder and Pick-by-Pick Replay.
+              <strong className="text-white">Everything from v2.4.x is still here</strong> — Card Inspector, Draft
+              Helper with 17Lands datasets, Live Library Sync, Packs &amp; Rewards, Leaderboards, Achievements and all
+              your local data in SQLite. Your database and settings are preserved across updates.
             </p>
           </div>
         </div>
@@ -155,7 +152,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         {/* Footer Actions */}
         <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex items-center justify-between gap-3 flex-wrap">
           <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">
-            Shown once on v2.4.1 · 17Lands Data (CC BY 4.0)
+            Shown once on v2.5.0 · 17Lands Data (CC BY 4.0)
           </span>
           <div className="flex items-center gap-2.5 flex-wrap">
             <button
